@@ -1,16 +1,16 @@
 //! WinUI 3 `BreadcrumbBar`.
 
-use rune::{Color, Cursor, El, el, row};
+use rune::{Cursor, El, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiTheme, WinUiType};
 
 use crate::winui_text;
 
-use super::{IndexCallback, interactive_fill};
+use super::IndexCallback;
 
 /// Horizontal WinUI 3 breadcrumb trail.
 ///
-/// Every item before the final current item is interactive. The current item uses the strong
+/// Every item before the final current item is interactive. The current item uses the normal
 /// body style and does not invoke the click callback.
 pub struct BreadcrumbBar<S: 'static> {
     theme: WinUiTheme,
@@ -73,7 +73,7 @@ impl<S: 'static> BreadcrumbBar<S> {
                         .center()
                         .child(winui_text(
                             item.clone(),
-                            typography.body_strong,
+                            typography.body,
                             self.theme.colors.text_primary,
                         )),
                 );
@@ -81,9 +81,9 @@ impl<S: 'static> BreadcrumbBar<S> {
                 let text = winui_text(
                     item.clone(),
                     typography.body,
-                    self.theme.colors.text_secondary,
+                    self.theme.colors.text_primary,
                 )
-                .group_color(self.theme.colors.text_primary);
+                .group_color(self.theme.colors.text_secondary);
                 let button = row()
                     .key(format!("{}-item-{index}", self.key))
                     .role("button")
@@ -97,8 +97,8 @@ impl<S: 'static> BreadcrumbBar<S> {
                     .center_y()
                     .radius(4.0)
                     .hover_group()
+                    .press_color(self.theme.colors.text_tertiary)
                     .child(text);
-                let button = interactive_fill(button, &self.theme, true, Color::TRANSPARENT);
                 let button = crate::apply_focus_visual(button, &self.theme, 4.0);
                 let button = if let Some(callback) = &self.on_item_clicked {
                     let callback = callback.clone();

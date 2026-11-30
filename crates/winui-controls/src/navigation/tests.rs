@@ -1,4 +1,4 @@
-use rune::{Cx, El, Env, Runtime, col, el, text};
+use rune::{Color, Cx, El, ElementInfo, Env, Runtime, col, el, text};
 use winui_icons::FluentIcon;
 use winui_tokens::{AccentPalette, HighContrastScheme, WinUiTheme};
 
@@ -10,6 +10,41 @@ fn rect<S>(rt: &Runtime<S>, key: &str) -> [f32; 4] {
     rt.presented(key)
         .unwrap_or_else(|| panic!("missing {key}"))
         .0
+}
+
+fn element<S>(rt: &Runtime<S>, key: &str) -> ElementInfo {
+    rt.elements()
+        .into_iter()
+        .find(|entry| entry.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("missing element {key}"))
+}
+
+fn text_element<S>(rt: &Runtime<S>, text: &str) -> ElementInfo {
+    rt.elements()
+        .into_iter()
+        .find(|entry| entry.text.as_deref() == Some(text))
+        .unwrap_or_else(|| panic!("missing text {text}"))
+}
+
+fn shadow_count<S>(rt: &Runtime<S>, key: &str) -> usize {
+    rt.presented_pose(key)
+        .unwrap_or_else(|| panic!("missing pose {key}"))
+        .shadows()
+        .len()
+}
+
+fn assert_color_close(actual: Color, expected: Color) {
+    for (actual, expected, channel) in [
+        (actual.r, expected.r, "r"),
+        (actual.g, expected.g, "g"),
+        (actual.b, expected.b, "b"),
+        (actual.a, expected.a, "a"),
+    ] {
+        assert!(
+            (actual - expected).abs() < 0.015,
+            "channel {channel}: {actual:?} != {expected:?}"
+        );
+    }
 }
 
 fn assert_rect(actual: [f32; 4], expected: [f32; 4]) {
@@ -164,6 +199,7 @@ fn navigation_view_left_expanded_layout_items_footer_and_callbacks() {
     assert_rect(rect(&rt, "nav-content-host"), [320.0, 0.0, 440.0, 500.0]);
     assert_rect(rect(&rt, "nav-pane-header"), [0.0, 0.0, 320.0, 40.0]);
     assert_rect(rect(&rt, "nav-search-area"), [0.0, 40.0, 320.0, 40.0]);
+    assert_rect(rect(&rt, "nav-search-box"), [16.0, 44.0, 288.0, 32.0]);
     assert_size(rect(&rt, "nav-item-home"), 312.0, 36.0);
     assert_size(rect(&rt, "nav-selection-pill"), 3.0, 16.0);
     assert!(rt.presented("nav-item-favorite-recent").is_some());
@@ -216,6 +252,7 @@ fn navigation_view_compact_uses_48px_rail_and_search_icon() {
     );
     rt.frame(0.0);
     assert_size(rect(&rt, "nav-pane"), 48.0, 420.0);
+    assert_rect(rect(&rt, "nav-content-host"), [48.0, 0.0, 572.0, 420.0]);
     assert!(rt.presented("nav-compact-search").is_some());
     assert!(rt.presented("nav-search-box").is_none());
     assert_size(rect(&rt, "nav-item-home"), 40.0, 36.0);
@@ -223,7 +260,23 @@ fn navigation_view_compact_uses_48px_rail_and_search_icon() {
     click(&mut rt, "nav-compact-search");
     assert!(rt.state.pane_open);
     settle(&mut rt);
-    assert_size(rect(&rt, "nav-pane"), 320.0, 420.0);
+    assert_rect(rect(&rt, "nav-pane"), [0.0, 0.0, 320.0, 420.0]);
+    assert_rect(rect(&rt, "nav-content-host"), [48.0, 0.0, 572.0, 420.0]);
+    assert_rect(rect(&rt, "nav-pane-inline-space"), [0.0, 0.0, 48.0, 420.0]);
+    assert_rect(rect(&rt, "nav-light-dismiss"), [0.0, 0.0, 620.0, 420.0]);
+    assert_eq!(shadow_count(&rt, "nav-pane"), 2);
+    assert_eq!(
+        element(&rt, "nav-pane").border_color,
+        Some(WinUiTheme::light().colors.surface_stroke_flyout)
+    );
+
+    click(&mut rt, "nav-item-library");
+    assert_eq!(rt.state.selected, "library");
+
+    rt.pointer_down(500.0, 210.0);
+    rt.pointer_up(500.0, 210.0);
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.pane_open);
 }
 
 fn minimal_closed_nav_view(s: &NavState, _: &mut Cx<NavState>) -> El {
@@ -235,7 +288,7 @@ fn minimal_closed_nav_view(s: &NavState, _: &mut Cx<NavState>) -> El {
 }
 
 #[test]
-fn navigation_view_left_minimal_closed_has_no_inline_pane() {
+fn navigation_view_left_minimal_closed_reopens_and_open_overlays_content() {
     let initial = NavState {
         pane_open: false,
         ..NavState::new()
@@ -249,8 +302,35 @@ fn navigation_view_left_minimal_closed_has_no_inline_pane() {
     rt.frame(0.0);
     assert_size(rect(&rt, "nav-pane"), 0.0, 420.0);
     assert_rect(rect(&rt, "nav-content-host"), [0.0, 0.0, 620.0, 420.0]);
+    assert!(rt.presented("nav-minimal-header").is_some());
+    assert!(rt.presented("nav-pane-toggle").is_some());
+
+    click(&mut rt, "nav-pane-toggle");
+    assert!(rt.state.pane_open);
+    settle(&mut rt);
+    assert_rect(rect(&rt, "nav-pane"), [0.0, 0.0, 320.0, 420.0]);
+    assert_rect(rect(&rt, "nav-content-host"), [0.0, 0.0, 620.0, 420.0]);
+    assert_rect(rect(&rt, "nav-light-dismiss"), [0.0, 0.0, 620.0, 420.0]);
+    assert_eq!(shadow_count(&rt, "nav-pane"), 2);
+    assert_eq!(
+        element(&rt, "nav-pane").border_color,
+        Some(WinUiTheme::dark().colors.surface_stroke_flyout)
+    );
+
+    rt.pointer_down(500.0, 210.0);
+    rt.pointer_up(500.0, 210.0);
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.pane_open);
+    settle(&mut rt);
+    assert_size(rect(&rt, "nav-pane"), 0.0, 420.0);
+    assert!(rt.presented("nav-pane-toggle").is_some());
+
     assert_eq!(
         NavigationView::<()>::pane_width(PaneDisplayMode::LeftMinimal, false),
+        0.0
+    );
+    assert_eq!(
+        NavigationView::<()>::pane_width(PaneDisplayMode::LeftMinimal, true),
         0.0
     );
     assert_eq!(
@@ -258,7 +338,7 @@ fn navigation_view_left_minimal_closed_has_no_inline_pane() {
         320.0
     );
     assert_eq!(
-        NavigationView::<()>::pane_width(PaneDisplayMode::LeftCompact, false),
+        NavigationView::<()>::pane_width(PaneDisplayMode::LeftCompact, true),
         48.0
     );
 }
@@ -279,6 +359,12 @@ fn navigation_view_top_mode_uses_48px_strip_and_horizontal_pill() {
     assert_rect(rect(&rt, "nav-pane"), [0.0, 0.0, 720.0, 48.0]);
     assert_rect(rect(&rt, "nav-content-host"), [0.0, 48.0, 720.0, 372.0]);
     assert_size(rect(&rt, "nav-top-pill"), 16.0, 3.0);
+    let item = rect(&rt, "nav-item-home");
+    let pill = rect(&rt, "nav-top-pill");
+    assert!(
+        ((pill[1] + pill[3]) - (item[1] + item[3])).abs() < 0.01,
+        "top selection pill {pill:?} is not flush with item bottom {item:?}"
+    );
 
     click(&mut rt, "nav-item-library");
     assert_eq!(rt.state.selected, "library");
@@ -332,10 +418,18 @@ fn tab_view_geometry_select_close_and_add_callbacks() {
     );
     rt.frame(0.0);
     assert_rect(rect(&rt, "tabs-strip"), [0.0, 0.0, 640.0, 40.0]);
+    assert_rect(rect(&rt, "tabs-bottom-seam"), [0.0, 39.0, 640.0, 1.0]);
+    assert_color_close(
+        element(&rt, "tabs-bottom-seam").fill,
+        WinUiTheme::dark().colors.card_stroke_default,
+    );
+    assert_eq!(element(&rt, "tabs-items").scroll_axes, [true, false]);
     let selected = rect(&rt, "tabs-tab-overview");
     assert_eq!(selected[1], 8.0);
     assert_size(selected, selected[2], 32.0);
     assert!(selected[2] >= 100.0 && selected[2] <= 240.01);
+    assert_size(rect(&rt, "tabs-tab-tokens-close"), 32.0, 24.0);
+    assert_size(rect(&rt, "tabs-add"), 32.0, 24.0);
     assert_rect(rect(&rt, "tabs-content-panel"), [0.0, 40.0, 640.0, 200.0]);
     assert!(rt.presented("tab-page").is_some());
     assert!(rt.presented("tabs-divider-1").is_some());
@@ -348,6 +442,39 @@ fn tab_view_geometry_select_close_and_add_callbacks() {
 
     click(&mut rt, "tabs-add");
     assert_eq!(rt.state.added, 1);
+}
+
+fn many_tabs_view(_: &TabsState, _: &mut Cx<TabsState>) -> El {
+    TabView::<TabsState>::new(WinUiTheme::dark())
+        .key("many-tabs")
+        .tabs(
+            (0..8)
+                .map(|index| TabItem::new(format!("tab-{index}"), format!("Tab {index}")))
+                .collect(),
+        )
+        .selected("tab-0")
+        .add_button(true)
+        .content(el())
+        .build()
+}
+
+#[test]
+fn tab_view_overflowing_tabs_keep_minimum_width_inside_horizontal_scroll() {
+    let mut rt = Runtime::new(
+        TabsState::new(),
+        many_tabs_view,
+        (420.0, 160.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert_eq!(element(&rt, "many-tabs-items").scroll_axes, [true, false]);
+    for index in 0..4 {
+        let tab = rect(&rt, &format!("many-tabs-tab-tab-{index}"));
+        assert!(
+            tab[2] >= 100.0,
+            "tab {index} squished below minimum width: {tab:?}"
+        );
+    }
 }
 
 #[derive(Default)]
@@ -381,6 +508,20 @@ fn breadcrumb_bar_clicks_intermediate_items_but_not_current_item() {
         rect(&rt, "crumbs-item-3"),
         rect(&rt, "crumbs-item-3")[2],
         26.0,
+    );
+    let theme = WinUiTheme::light();
+    for label in ["Home", "Library", "Controls"] {
+        let text = text_element(&rt, label);
+        assert_eq!(text.text_style.unwrap().weight, 400.0);
+        assert_color_close(text.text_color.unwrap(), theme.colors.text_primary);
+    }
+
+    let library = rect(&rt, "crumbs-item-1");
+    rt.pointer_move(library[0] + library[2] * 0.5, library[1] + library[3] * 0.5);
+    settle(&mut rt);
+    assert_color_close(
+        text_element(&rt, "Library").text_color.unwrap(),
+        theme.colors.text_secondary,
     );
 
     click(&mut rt, "crumbs-item-1");
@@ -436,6 +577,26 @@ fn selector_bar_has_exact_pill_geometry_and_selects_enabled_items() {
         rect(&rt, "selector-item-recent")[2],
         40.0,
     );
+    let theme = WinUiTheme::dark();
+    let selected_text = text_element(&rt, "Recent");
+    assert_eq!(selected_text.text_style.unwrap().weight, 400.0);
+    assert_color_close(selected_text.text_color.unwrap(), theme.colors.text_primary);
+    assert_color_close(
+        text_element(&rt, "Shared").text_color.unwrap(),
+        theme.colors.text_secondary,
+    );
+
+    let shared = rect(&rt, "selector-item-shared");
+    rt.pointer_move(shared[0] + shared[2] * 0.5, shared[1] + shared[3] * 0.5);
+    settle(&mut rt);
+    assert_color_close(
+        element(&rt, "selector-item-shared").fill,
+        Color::TRANSPARENT,
+    );
+    assert_color_close(
+        text_element(&rt, "Shared").text_color.unwrap(),
+        theme.colors.text_primary,
+    );
 
     click(&mut rt, "selector-item-shared");
     assert_eq!(rt.state.selected, "shared");
@@ -480,12 +641,15 @@ fn pivot_renders_subtitle_headers_underline_and_selected_content() {
     rt.frame(0.0);
     assert_size(rect(&rt, "pivot-headers"), 500.0, 40.0);
     assert_size(rect(&rt, "pivot-selection-pill"), 24.0, 3.0);
+    assert!(rt.presented("pivot-content-one").is_some());
     assert!(rt.presented("pivot-page-one").is_some());
     assert!(rt.presented("pivot-page-two").is_none());
 
     click(&mut rt, "pivot-header-two");
     assert_eq!(rt.state.selected, "two");
     settle(&mut rt);
+    assert!(rt.presented("pivot-content-two").is_some());
+    assert!(rt.presented("pivot-content-one").is_none());
     assert!(rt.presented("pivot-page-two").is_some());
 }
 
@@ -500,6 +664,7 @@ fn pips_view(s: &PipsState, _: &mut Cx<PipsState>) -> El {
         .number_of_pages(8)
         .selected_page(s.page)
         .max_visible_pips(5)
+        .navigation_buttons(true)
         .on_page_changed(|s: &mut PipsState, page| s.page = page)
         .build()
 }
@@ -540,6 +705,7 @@ fn vertical_pips_view(s: &PipsState, _: &mut Cx<PipsState>) -> El {
         .number_of_pages(4)
         .selected_page(s.page)
         .orientation(crate::Orientation::Vertical)
+        .navigation_buttons(true)
         .on_page_changed(|s: &mut PipsState, page| s.page = page)
         .build()
 }
@@ -556,6 +722,70 @@ fn pips_pager_vertical_targets_match_winui_orientation() {
     assert_size(rect(&rt, "vpips-pip-0"), 24.0, 12.0);
     assert_size(rect(&rt, "vpips-previous"), 24.0, 24.0);
     assert_size(rect(&rt, "vpips-next"), 24.0, 24.0);
+}
+
+fn default_pips_view(s: &PipsState, _: &mut Cx<PipsState>) -> El {
+    PipsPager::<PipsState>::new(WinUiTheme::dark())
+        .key("default-pips")
+        .number_of_pages(4)
+        .selected_page(s.page)
+        .build()
+}
+
+#[test]
+fn pips_pager_hides_navigation_buttons_by_default() {
+    let mut rt = Runtime::new(
+        PipsState { page: 1 },
+        default_pips_view,
+        (180.0, 60.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert!(rt.presented("default-pips-previous").is_none());
+    assert!(rt.presented("default-pips-next").is_none());
+    assert!(rt.presented("default-pips-pip-0").is_some());
+}
+
+fn empty_window_pips_view(_: &PipsState, _: &mut Cx<PipsState>) -> El {
+    PipsPager::<PipsState>::new(WinUiTheme::dark())
+        .key("empty-pips")
+        .number_of_pages(8)
+        .selected_page(4)
+        .max_visible_pips(0)
+        .build()
+}
+
+#[test]
+fn pips_pager_zero_max_visible_pips_is_an_empty_window() {
+    assert_eq!(visible_pip_range(8, 0, 4), 0..0);
+    let mut rt = Runtime::new(
+        PipsState::default(),
+        empty_window_pips_view,
+        (180.0, 60.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert!(rt.presented("empty-pips").is_some());
+    assert!(rt.presented("empty-pips-pip-0").is_none());
+    assert!(rt.presented("empty-pips-pip-7").is_none());
+}
+
+#[test]
+fn pips_pager_clamps_out_of_range_selection_for_rendering_and_callbacks() {
+    let mut rt = Runtime::new(
+        PipsState { page: 20 },
+        pips_view,
+        (300.0, 60.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert!(rt.presented("pips-pip-2").is_none());
+    assert!(rt.presented("pips-pip-7").is_some());
+
+    click(&mut rt, "pips-previous");
+    assert_eq!(rt.state.page, 6);
+    click(&mut rt, "pips-next");
+    assert_eq!(rt.state.page, 7);
 }
 
 #[derive(Clone, Copy)]

@@ -1,11 +1,11 @@
 //! WinUI 3 `SelectorBar` with the animated 16 x 3 accent selection pill.
 
-use rune::{Color, Cursor, El, col, el, row};
+use rune::{Cursor, El, col, el, row};
 use winui_tokens::{WinUiMetrics, WinUiTheme, WinUiType};
 
 use crate::{IconSource, selection_pill_horizontal, winui_text};
 
-use super::{IdCallback, interactive_fill};
+use super::IdCallback;
 
 /// One item in a [`SelectorBar`].
 #[derive(Clone, Debug, PartialEq)]
@@ -118,18 +118,21 @@ impl<S: 'static> SelectorBar<S> {
         } else {
             self.theme.colors.text_secondary
         };
-        let style = if selected {
-            typography.body_strong
-        } else {
-            typography.body
-        };
+        let style = typography.body;
 
         let mut content = row()
             .h(20.0)
             .center_y()
             .gap(metrics.selector_bar_item_spacing);
         if let Some(icon) = item.icon {
-            content.push_child(icon.el(16.0 * metrics.selector_bar_icon_scale, ink));
+            content.push_child(
+                icon.el(16.0 * metrics.selector_bar_icon_scale, ink)
+                    .group_color(if item.enabled {
+                        self.theme.colors.text_primary
+                    } else {
+                        self.theme.colors.text_disabled
+                    }),
+            );
         }
         content.push_child(
             winui_text(item.text.clone(), style, ink)
@@ -168,9 +171,9 @@ impl<S: 'static> SelectorBar<S> {
             .items_center()
             .radius(4.0)
             .hover_group()
+            .press_color(self.theme.colors.text_tertiary)
             .child(content)
             .child(pill);
-        let button = interactive_fill(button, &self.theme, item.enabled, Color::TRANSPARENT);
         let button = crate::apply_focus_visual(button, &self.theme, 4.0);
         let button = if item.enabled {
             button

@@ -1,6 +1,6 @@
 //! WinUI 3 `TabView` tab strip and seamless content surface.
 
-use rune::{Color, Cursor, El, col, el, row, spacer};
+use rune::{Color, Cursor, El, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiTheme, WinUiType};
 
@@ -147,6 +147,14 @@ impl<S: 'static> TabView<S> {
             .pt(8.0)
             .items_end();
 
+        strip.push_child(
+            el().key(format!("{}-bottom-seam", self.key))
+                .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                .h(1.0)
+                .fill(theme.colors.card_stroke_default)
+                .a11y_hidden(),
+        );
+
         if let Some(leading) = self.leading.clone() {
             strip.push_child(
                 el().h(metrics.tab_item_min_height)
@@ -155,15 +163,22 @@ impl<S: 'static> TabView<S> {
             );
         }
 
+        let mut items = row()
+            .key(format!("{}-items", self.key))
+            .grow(1.0)
+            .min_w(0.0)
+            .h(metrics.tab_item_min_height)
+            .items_end()
+            .scroll_x();
         for index in 0..self.tabs.len() {
             let tab = &self.tabs[index];
             let selected = selected_id.as_deref() == Some(tab.id.as_str());
-            strip.push_child(self.tab_element(tab, selected));
+            items.push_child(self.tab_element(tab, selected));
             if index + 1 < self.tabs.len() {
                 let next_selected =
                     selected_id.as_deref() == Some(self.tabs[index + 1].id.as_str());
                 if !selected && !next_selected {
-                    strip.push_child(
+                    items.push_child(
                         el().key(format!("{}-divider-{index}", self.key))
                             .w(1.0)
                             .h(16.0)
@@ -174,19 +189,20 @@ impl<S: 'static> TabView<S> {
                 }
             }
         }
+        strip.push_child(items);
 
         if self.show_add_button {
             let add = small_subtle_button(
                 format!("{}-add", self.key),
                 "Add tab",
                 metrics.tab_add_button_width,
-                28.0,
+                metrics.tab_add_button_height,
                 &theme,
                 true,
             )
             .ml(4.0)
-            .mb(2.0)
-            .child(FluentIcon::Add.el(12.0, theme.colors.text_primary));
+            .mb(4.0)
+            .child(FluentIcon::Add.el(14.0, theme.colors.text_primary));
             let add = if let Some(callback) = &self.on_add {
                 let callback = callback.clone();
                 add.on_press(move |s: &mut S| callback(s))
@@ -196,7 +212,6 @@ impl<S: 'static> TabView<S> {
             strip.push_child(add);
         }
 
-        strip.push_child(spacer().h(1.0));
         if let Some(trailing) = self.trailing.clone() {
             strip.push_child(
                 el().h(metrics.tab_item_min_height)
@@ -268,12 +283,12 @@ impl<S: 'static> TabView<S> {
             let close = small_subtle_button(
                 format!("{}-tab-{}-close", self.key, tab.id),
                 format!("Close {}", tab.header),
-                24.0,
-                24.0,
+                metrics.tab_close_target_width,
+                metrics.tab_close_target_height,
                 &theme,
                 true,
             )
-            .child(FluentIcon::Dismiss.el(10.0, secondary));
+            .child(FluentIcon::Dismiss.el(12.0, secondary));
             let close = if let Some(callback) = &self.on_close {
                 let callback = callback.clone();
                 let id = tab.id.clone();

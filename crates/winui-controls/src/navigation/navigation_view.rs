@@ -1,11 +1,11 @@
 //! WinUI 3 `NavigationView`: left, compact, minimal, and top panes with hierarchical
 //! items, footer actions, an animated selection pill, and a rounded content host.
 
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row};
+use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme, WinUiType};
 
-use crate::{divider_h, divider_v, selection_pill_horizontal, winui_text};
+use crate::{apply_elevation_shadow, divider_h, divider_v, selection_pill_horizontal, winui_text};
 
 use super::navigation_view_items::push_item_rows;
 use super::{IdCallback, NavItem, PressCallback, interactive_fill, small_subtle_button};
@@ -153,25 +153,20 @@ impl<S: 'static> NavigationView<S> {
         self
     }
 
-    /// Effective inline pane width in points. `Top` has no left pane and returns zero.
+    /// Effective inline pane width in points. Overlaying compact and minimal expansion does
+    /// not reserve the open-pane width; `Top` has no left pane and returns zero.
     pub fn pane_width(mode: PaneDisplayMode, open: bool) -> f32 {
         let metrics = WinUiMetrics::default();
         match mode {
-            PaneDisplayMode::Left | PaneDisplayMode::LeftCompact => {
+            PaneDisplayMode::Left => {
                 if open {
                     metrics.nav_pane_open_width
                 } else {
                     metrics.nav_pane_compact_width
                 }
             }
-            PaneDisplayMode::LeftMinimal => {
-                if open {
-                    metrics.nav_pane_open_width
-                } else {
-                    0.0
-                }
-            }
-            PaneDisplayMode::Top => 0.0,
+            PaneDisplayMode::LeftCompact => metrics.nav_pane_compact_width,
+            PaneDisplayMode::LeftMinimal | PaneDisplayMode::Top => 0.0,
         }
     }
 
@@ -187,15 +182,41 @@ impl<S: 'static> NavigationView<S> {
                 .child(pane)
                 .child(content)
         } else {
-            let pane = self.left_pane();
+            let overlay_open = self.overlay_open();
             let content = self.content_host();
-            row()
-                .key(self.key)
+            let mut root = row()
+                .key(self.key.clone())
                 .w_full()
                 .h_full()
-                .fill(self.theme.colors.solid_bg_base)
-                .child(pane)
-                .child(content)
+                .fill(self.theme.colors.solid_bg_base);
+
+            if overlay_open {
+                let inline_width = Self::pane_width(self.mode, self.pane_open);
+                root.push_child(
+                    el().key(format!("{}-pane-inline-space", self.key))
+                        .w(inline_width)
+                        .h_full()
+                        .a11y_hidden(),
+                );
+                root.push_child(content);
+                root.push_child(self.light_dismiss_layer());
+                root.push_child(
+                    self.left_pane(WinUiMetrics::default().nav_pane_open_width, false, true)
+                        .absolute(0.0, 0.0)
+                        .h_full(),
+                );
+            } else {
+                root.push_child(self.left_pane(
+                    Self::pane_width(self.mode, self.pane_open),
+                    self.compact(),
+                    false,
+                ));
+                root.push_child(content);
+                if self.mode == PaneDisplayMode::LeftMinimal && !self.pane_open {
+                    root.push_child(self.minimal_closed_header().absolute(0.0, 0.0));
+                }
+            }
+            root
         }
     }
 
@@ -207,25 +228,37 @@ impl<S: 'static> NavigationView<S> {
         self.mode != PaneDisplayMode::Top && !self.pane_open
     }
 
+    fn overlay_open(&self) -> bool {
+        matches!(
+            self.mode,
+            PaneDisplayMode::LeftCompact | PaneDisplayMode::LeftMinimal
+        ) && self.pane_open
+    }
+
     fn selection_pill_id(&self) -> String {
         format!("{}-selection-pill-flight", self.key)
     }
 
-    fn left_pane(&self) -> El {
-        let width = Self::pane_width(self.mode, self.pane_open);
+    fn left_pane(&self, width: f32, compact: bool, overlay: bool) -> El {
         let pane_key = format!("{}-pane", self.key);
         if width <= 0.0 {
             return el().key(pane_key).w(0.0).h_full().a11y_hidden();
         }
 
-        let compact = self.compact();
         let mut pane = col()
             .key(pane_key)
             .w(width)
             .h_full()
             .min_h(0.0)
-            .fill(self.theme.colors.solid_bg_base)
-            .child(self.pane_header());
+            .fill(self.theme.colors.solid_bg_base);
+        if overlay {
+            pane = pane.border_sides(
+                [0.0, 1.0, 0.0, 0.0],
+                self.theme.colors.surface_stroke_flyout,
+            );
+            pane = apply_elevation_shadow(pane, &self.theme, ElevationLevel::Flyout);
+        }
+        pane.push_child(self.pane_header(compact));
 
         if self.search_box.is_some() {
             pane.push_child(self.search_area(compact));
@@ -404,6 +437,7 @@ impl<S: 'static> NavigationView<S> {
                     .items_center()
                     .radius(4.0)
                     .child(content)
+                    .child(spacer())
                     .child(pill);
                 let button = interactive_fill(
                     button,
@@ -438,7 +472,35 @@ impl<S: 'static> NavigationView<S> {
         }
     }
 
-    fn pane_header(&self) -> El {
+    fn light_dismiss_layer(&self) -> El {
+        let layer = el()
+            .key(format!("{}-light-dismiss", self.key))
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .fill(Color::TRANSPARENT)
+            .hit()
+            .a11y_hidden();
+        if let Some(callback) = &self.on_toggle_pane {
+            let callback = callback.clone();
+            layer.on_press(move |s: &mut S| callback(s))
+        } else {
+            layer
+        }
+    }
+
+    fn minimal_closed_header(&self) -> El {
+        let mut header = row()
+            .key(format!("{}-minimal-header", self.key))
+            .h(40.0)
+            .center_y()
+            .pl(4.0);
+        if self.show_back_button {
+            header.push_child(self.back_button_el());
+        }
+        header.push_child(self.hamburger_button());
+        header
+    }
+
+    fn pane_header(&self, compact: bool) -> El {
         let mut header = row()
             .key(format!("{}-pane-header", self.key))
             .w_full()
@@ -449,7 +511,7 @@ impl<S: 'static> NavigationView<S> {
             header.push_child(self.back_button_el());
         }
         header.push_child(self.hamburger_button());
-        if !self.compact() {
+        if !compact {
             if let Some(title) = &self.pane_title {
                 header.push_child(el().h(36.0).px(8.0).center().child(winui_text(
                     title.clone(),
@@ -527,7 +589,7 @@ impl<S: 'static> NavigationView<S> {
         el().key(format!("{}-search-area", self.key))
             .w_full()
             .h(WinUiMetrics::default().nav_auto_suggest_area_height)
-            .px(4.0)
+            .px(16.0)
             .center_y()
             .child(search.w_full().h(32.0))
     }

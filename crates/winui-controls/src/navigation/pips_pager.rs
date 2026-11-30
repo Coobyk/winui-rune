@@ -18,10 +18,10 @@ pub fn visible_pip_range(
     max_visible_pips: usize,
     selected_page: usize,
 ) -> std::ops::Range<usize> {
-    if number_of_pages == 0 {
+    if number_of_pages == 0 || max_visible_pips == 0 {
         return 0..0;
     }
-    let visible = max_visible_pips.max(1).min(number_of_pages);
+    let visible = max_visible_pips.min(number_of_pages);
     if number_of_pages <= visible {
         return 0..number_of_pages;
     }
@@ -54,7 +54,7 @@ impl<S: 'static> PipsPager<S> {
             selected_page: 0,
             max_visible_pips: 5,
             orientation: Orientation::Horizontal,
-            navigation_buttons: true,
+            navigation_buttons: false,
             on_page_changed: None,
         }
     }
@@ -75,7 +75,7 @@ impl<S: 'static> PipsPager<S> {
     }
 
     pub fn max_visible_pips(mut self, max_visible: usize) -> Self {
-        self.max_visible_pips = max_visible.max(1);
+        self.max_visible_pips = max_visible;
         self
     }
 
@@ -94,6 +94,11 @@ impl<S: 'static> PipsPager<S> {
         self
     }
 
+    fn clamped_selected_page(&self) -> usize {
+        self.selected_page
+            .min(self.number_of_pages.saturating_sub(1))
+    }
+
     pub fn build(self) -> El {
         let horizontal = self.orientation == Orientation::Horizontal;
         let mut pager = if horizontal {
@@ -110,7 +115,7 @@ impl<S: 'static> PipsPager<S> {
         let range = visible_pip_range(
             self.number_of_pages,
             self.max_visible_pips,
-            self.selected_page,
+            self.clamped_selected_page(),
         );
         for page in range {
             pager.push_child(self.pip(page));
@@ -129,10 +134,11 @@ impl<S: 'static> PipsPager<S> {
     fn navigation_button(&self, previous: bool) -> El {
         let horizontal = self.orientation == Orientation::Horizontal;
         let metrics = WinUiMetrics::default();
+        let selected_page = self.clamped_selected_page();
         let at_edge = if previous {
-            self.selected_page == 0 || self.number_of_pages == 0
+            selected_page == 0 || self.number_of_pages == 0
         } else {
-            self.selected_page + 1 >= self.number_of_pages
+            selected_page + 1 >= self.number_of_pages
         };
         let icon = match (horizontal, previous) {
             (true, true) => FluentIcon::ChevronLeft,
@@ -161,9 +167,9 @@ impl<S: 'static> PipsPager<S> {
         if let Some(callback) = &self.on_page_changed {
             let callback = callback.clone();
             let target = if previous {
-                self.selected_page.saturating_sub(1)
+                selected_page.saturating_sub(1)
             } else {
-                (self.selected_page + 1).min(self.number_of_pages.saturating_sub(1))
+                (selected_page + 1).min(self.number_of_pages.saturating_sub(1))
             };
             button.on_press(move |s: &mut S| callback(s, target))
         } else {
@@ -174,17 +180,13 @@ impl<S: 'static> PipsPager<S> {
     fn pip(&self, page: usize) -> El {
         let metrics = WinUiMetrics::default();
         let horizontal = self.orientation == Orientation::Horizontal;
-        let selected = page == self.selected_page;
+        let selected = page == self.clamped_selected_page();
         let diameter = if selected {
             metrics.pips_selected_glyph_size
         } else {
             metrics.pips_normal_glyph_size
         };
-        let ink = if selected {
-            self.theme.colors.text_primary
-        } else {
-            self.theme.colors.text_tertiary
-        };
+        let ink = self.theme.colors.control_strong_fill_default;
         let target_size = if horizontal {
             (12.0, 24.0)
         } else {
@@ -194,7 +196,6 @@ impl<S: 'static> PipsPager<S> {
             .size(diameter, diameter)
             .radius(diameter * 0.5)
             .fill(ink)
-            .group_color(self.theme.colors.text_secondary)
             .a11y_hidden();
         let button = el()
             .key(format!("{}-pip-{page}", self.key))

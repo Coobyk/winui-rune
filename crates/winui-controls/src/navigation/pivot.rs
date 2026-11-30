@@ -113,13 +113,21 @@ impl<S: 'static> Pivot<S> {
         }
 
         root.push_child(headers);
+        let content_key = self
+            .items
+            .iter()
+            .find(|item| selected_id.as_deref() == Some(item.id.as_str()))
+            .map_or_else(
+                || format!("{}-content-empty", self.key),
+                |item| format!("{}-content-{}", self.key, item.id),
+            );
         root.child(
             el().key(format!("{}-content-host", self.key))
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
                 .child(
-                    el().key(format!("{}-content", self.key))
+                    el().key(content_key)
                         .w_full()
                         .h_full()
                         .child(selected_content.unwrap_or_else(el).w_full().h_full()),
