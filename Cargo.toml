@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/winui-tokens",
+    "crates/winui-icons",
+    "crates/winui-controls",
+    "crates/winui-rune",
+    "apps/winui-gallery",
+]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "b21a08132521107137e3adfeb8d17886753c5d23" }
+winui-tokens = { path = "crates/winui-tokens" }
+winui-icons = { path = "crates/winui-icons" }
+winui-controls = { path = "crates/winui-controls" }
+winui-rune = { path = "crates/winui-rune" }
+
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "b21a08132521107137e3adfeb8d17886753c5d23" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "b21a08132521107137e3adfeb8d17886753c5d23" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "b21a08132521107137e3adfeb8d17886753c5d23" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "b21a08132521107137e3adfeb8d17886753c5d23" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "b21a08132521107137e3adfeb8d17886753c5d23" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "b21a08132521107137e3adfeb8d17886753c5d23" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "b21a08132521107137e3adfeb8d17886753c5d23" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "b21a08132521107137e3adfeb8d17886753c5d23" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.test]
+opt-level = 2
+
+[profile.test.package."*"]
+opt-level = 2
