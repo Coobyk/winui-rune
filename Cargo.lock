@@ -4403,6 +4403,9 @@ dependencies = [
 [[package]]
 name = "winui-icons"
 version = "0.1.0"
+dependencies = [
+ "rune",
+]
 
 [[package]]
 name = "winui-rune"
