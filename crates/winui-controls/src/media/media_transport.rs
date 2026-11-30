@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use rune::{
     Align, Color, Cursor, Drag, El, Key, KeyEvent, Phase, Shape, Tx, canvas_with, col, el, row,
-    spacer, text,
+    text,
 };
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiRadii, WinUiTheme, WinUiType, accent_control_elevation_border};
@@ -17,6 +17,12 @@ use crate::primitives::{
 
 type Press<S> = Rc<dyn Fn(&mut S) + 'static>;
 type ValueChanged<S> = Rc<dyn Fn(&mut S, f32) + 'static>;
+
+#[derive(Clone, Copy)]
+enum BufferedInput {
+    Seconds,
+    Fraction,
+}
 
 fn clamp01(value: f32) -> f32 {
     if value.is_finite() {
@@ -363,7 +369,7 @@ fn volume_control<S: 'static>(
         .label("Volume")
         .range_value(f64::from(volume), 0.0, 1.0)
         .range_step(0.05)
-        .size(64.0, 18.0)
+        .size(100.0, 18.0)
         .hit()
         .focusable(enabled)
         .cursor(Cursor::Pointer)
@@ -428,7 +434,9 @@ pub struct MediaTransportControls<S> {
     key: String,
     elapsed: f32,
     duration: f32,
-    buffered_fraction: f32,
+    buffered_seconds: Option<f32>,
+    buffered_fraction: Option<f32>,
+    buffered_input: Option<BufferedInput>,
     playing: bool,
     muted: bool,
     volume: f32,
@@ -453,11 +461,13 @@ impl<S: 'static> MediaTransportControls<S> {
             key: key.into(),
             elapsed: 0.0,
             duration: 0.0,
-            buffered_fraction: 0.0,
+            buffered_seconds: None,
+            buffered_fraction: None,
+            buffered_input: None,
             playing: false,
             muted: false,
             volume: 1.0,
-            width: Some(560.0),
+            width: None,
             disabled: false,
             show_volume: true,
             show_stop: true,
@@ -483,21 +493,34 @@ impl<S: 'static> MediaTransportControls<S> {
         self
     }
 
-    /// Sets the buffered position in seconds, clamped against duration during build.
+    /// Sets the buffered position in seconds, clamped against the final duration during build.
     pub fn buffered(mut self, seconds: f32) -> Self {
-        let duration = finite_nonnegative(self.duration);
-        self.buffered_fraction = if duration > 0.0 {
-            clamp01(finite_nonnegative(seconds) / duration)
-        } else {
-            0.0
-        };
+        self.buffered_seconds = Some(finite_nonnegative(seconds));
+        self.buffered_input = Some(BufferedInput::Seconds);
         self
     }
 
     /// Sets the buffered position directly as a 0..1 fraction of the seek track.
     pub fn buffered_fraction(mut self, fraction: f32) -> Self {
-        self.buffered_fraction = clamp01(fraction);
+        self.buffered_fraction = Some(clamp01(fraction));
+        self.buffered_input = Some(BufferedInput::Fraction);
         self
+    }
+
+    pub(crate) fn effective_buffered_fraction(&self) -> f32 {
+        match self.buffered_input {
+            Some(BufferedInput::Seconds) => {
+                let duration = finite_nonnegative(self.duration);
+                let seconds = self.buffered_seconds.unwrap_or(0.0);
+                if duration > f32::EPSILON {
+                    clamp01(seconds / duration)
+                } else {
+                    0.0
+                }
+            }
+            Some(BufferedInput::Fraction) => self.buffered_fraction.unwrap_or(0.0),
+            None => 0.0,
+        }
     }
 
     pub fn playing(mut self, playing: bool) -> Self {
@@ -619,7 +642,7 @@ impl<S: 'static> MediaTransportControls<S> {
             theme,
             elapsed,
             duration,
-            self.buffered_fraction,
+            self.effective_buffered_fraction(),
             enabled,
             self.on_seek.clone(),
         );
@@ -640,7 +663,7 @@ impl<S: 'static> MediaTransportControls<S> {
             if self.muted { "Unmute" } else { "Mute" },
             mute_icon,
             theme,
-            32.0,
+            40.0,
             false,
             enabled,
             self.on_toggle_mute.clone(),
@@ -657,6 +680,8 @@ impl<S: 'static> MediaTransportControls<S> {
         }
         let left = row()
             .key(key_suffix(&self.key, "left-controls"))
+            .grow(1.0)
+            .min_w(0.0)
             .center_y()
             .gap(4.0)
             .children(left_children);
@@ -666,7 +691,7 @@ impl<S: 'static> MediaTransportControls<S> {
             "Previous",
             FluentIcon::Previous,
             theme,
-            32.0,
+            40.0,
             false,
             enabled,
             self.on_previous.clone(),
@@ -680,7 +705,7 @@ impl<S: 'static> MediaTransportControls<S> {
                 FluentIcon::Play
             },
             theme,
-            36.0,
+            40.0,
             true,
             enabled,
             self.on_play_pause.clone(),
@@ -690,7 +715,7 @@ impl<S: 'static> MediaTransportControls<S> {
             "Next",
             FluentIcon::Next,
             theme,
-            32.0,
+            40.0,
             false,
             enabled,
             self.on_next.clone(),
@@ -702,7 +727,7 @@ impl<S: 'static> MediaTransportControls<S> {
                 "Stop",
                 FluentIcon::Stop,
                 theme,
-                32.0,
+                40.0,
                 false,
                 enabled,
                 self.on_stop.clone(),
@@ -719,7 +744,7 @@ impl<S: 'static> MediaTransportControls<S> {
             "Full screen",
             FluentIcon::FullScreen,
             theme,
-            32.0,
+            40.0,
             false,
             enabled,
             self.on_fullscreen.clone(),
@@ -729,22 +754,25 @@ impl<S: 'static> MediaTransportControls<S> {
             "More options",
             FluentIcon::More,
             theme,
-            32.0,
+            40.0,
             false,
             enabled,
             self.on_more.clone(),
         );
         let right = row()
             .key(key_suffix(&self.key, "right-controls"))
+            .grow(1.0)
+            .min_w(0.0)
             .center_y()
             .gap(4.0)
+            .justify_end()
             .children([fullscreen, more]);
 
         let controls = row()
             .key(key_suffix(&self.key, "controls"))
-            .h(36.0)
+            .h(40.0)
             .center_y()
-            .children([left, spacer(), center, spacer(), right]);
+            .children([left, center, right]);
 
         let content = col().w_full().gap(8.0).children([timeline, controls]);
         let mut root = surface_flyout(theme)
@@ -757,7 +785,7 @@ impl<S: 'static> MediaTransportControls<S> {
         if let Some(width) = self.width.and_then(finite_positive) {
             root = root.w(width);
         } else {
-            root = root.w_full().min_w(360.0);
+            root = root.w_full().min_w(296.0).max_w(720.0);
         }
         root.disabled(self.disabled)
     }

@@ -1,4 +1,4 @@
-use rune::{Color, Cx, El, Env, Pixels, Runtime, col, row};
+use rune::{Color, Cx, El, ElementInfo, Env, Pixels, Runtime, col, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{AccentPalette, HighContrastScheme, WinUiTheme};
 
@@ -16,6 +16,27 @@ fn assert_size(actual: [f32; 4], w: f32, h: f32) {
         (actual[2] - w).abs() < 0.01 && (actual[3] - h).abs() < 0.01,
         "size {actual:?} != {w}x{h}"
     );
+}
+
+fn element<S>(rt: &Runtime<S>, key: &str) -> ElementInfo {
+    rt.elements()
+        .into_iter()
+        .find(|entry| entry.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("missing element {key}"))
+}
+
+fn assert_color_close(actual: Color, expected: Color) {
+    for (actual, expected, channel) in [
+        (actual.r, expected.r, "r"),
+        (actual.g, expected.g, "g"),
+        (actual.b, expected.b, "b"),
+        (actual.a, expected.a, "a"),
+    ] {
+        assert!(
+            (actual - expected).abs() < 0.003,
+            "{channel}: {actual} != {expected}"
+        );
+    }
 }
 
 fn click<S>(rt: &mut Runtime<S>, key: &str) {
@@ -68,6 +89,7 @@ fn matrix_view(s: &ThemeCase, _: &mut Cx<ThemeCase>) -> El {
         Image::new("image")
             .size(160.0, 90.0)
             .corner_radius(8.0)
+            .show_placeholder(true)
             .caption("Caption")
             .build(&theme),
         MediaTransportControls::<ThemeCase>::new("transport")
@@ -113,10 +135,10 @@ fn media_controls_construct_with_winui_geometry_across_all_theme_modes() {
         assert_size(rect(&rt, "bitmap"), 24.0, 24.0);
         assert_size(rect(&rt, "animated"), 20.0, 20.0);
         assert_size(rect(&rt, "image"), 160.0, 90.0);
-        assert_size(rect(&rt, "transport"), 420.0, 84.0);
+        assert_size(rect(&rt, "transport"), 420.0, 88.0);
         assert_size(rect(&rt, "transport-seek"), 292.0, 24.0);
-        assert_size(rect(&rt, "transport-play-pause"), 36.0, 36.0);
-        assert_size(rect(&rt, "transport-volume"), 64.0, 18.0);
+        assert_size(rect(&rt, "transport-play-pause"), 40.0, 40.0);
+        assert_size(rect(&rt, "transport-volume"), 100.0, 18.0);
         assert_size(rect(&rt, "webview"), 420.0, 180.0);
         assert_size(rect(&rt, "webview-navigation-bar"), 420.0, 40.0);
         assert_size(rect(&rt, "webview-back"), 28.0, 28.0);
@@ -133,6 +155,27 @@ fn media_time_formatting_matches_transport_clock_conventions() {
     assert_eq!(format_media_time(3661.0), "1:01:01");
     assert_eq!(format_media_time(f32::NAN), "0:00");
     assert_eq!(format_media_time(-4.0), "0:00");
+}
+
+#[test]
+fn buffered_seconds_uses_the_final_duration_independent_of_builder_order() {
+    let buffered_first = MediaTransportControls::<()>::new("buffered-first")
+        .buffered(30.0)
+        .duration(60.0);
+    let duration_first = MediaTransportControls::<()>::new("duration-first")
+        .duration(60.0)
+        .buffered(30.0);
+
+    assert_eq!(buffered_first.effective_buffered_fraction(), 0.5);
+    assert_eq!(duration_first.effective_buffered_fraction(), 0.5);
+    assert_eq!(
+        MediaTransportControls::<()>::new("duration-changed")
+            .buffered(30.0)
+            .duration(60.0)
+            .duration(120.0)
+            .effective_buffered_fraction(),
+        0.25
+    );
 }
 
 #[derive(Default)]
@@ -216,6 +259,101 @@ fn transport_buttons_and_seek_volume_callbacks_fire() {
     assert!((volume_value - 0.5).abs() < 0.12, "volume={volume_value}");
 }
 
+#[test]
+fn transport_play_cluster_is_centered_by_equal_flex_wings() {
+    struct S;
+    fn view(_: &S, _: &mut Cx<S>) -> El {
+        let theme = WinUiTheme::dark();
+        col().padding(10.0).child(
+            MediaTransportControls::<S>::new("centered-transport")
+                .width(480.0)
+                .show_stop(false)
+                .build(&theme),
+        )
+    }
+
+    let mut rt = Runtime::new(S, view, (520.0, 140.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+
+    assert_size(rect(&rt, "centered-transport-previous"), 40.0, 40.0);
+    assert_size(rect(&rt, "centered-transport-play-pause"), 40.0, 40.0);
+    assert_size(rect(&rt, "centered-transport-next"), 40.0, 40.0);
+    assert_size(rect(&rt, "centered-transport-left-controls"), 162.0, 40.0);
+    assert_size(rect(&rt, "centered-transport-right-controls"), 162.0, 40.0);
+    assert_size(
+        rect(&rt, "centered-transport-transport-buttons"),
+        132.0,
+        40.0,
+    );
+
+    let root = rect(&rt, "centered-transport");
+    let cluster = rect(&rt, "centered-transport-transport-buttons");
+    let root_center = root[0] + root[2] * 0.5;
+    let cluster_center = cluster[0] + cluster[2] * 0.5;
+    assert!(
+        (cluster_center - root_center).abs() < 0.01,
+        "cluster center {cluster_center} != root center {root_center}"
+    );
+}
+
+#[test]
+fn transport_default_width_uses_winui_min_max_bounds() {
+    struct S;
+    fn view(_: &S, _: &mut Cx<S>) -> El {
+        let theme = WinUiTheme::dark();
+        col().padding(10.0).gap(8.0).children([
+            MediaTransportControls::<S>::new("bounded-transport")
+                .show_stop(false)
+                .build(&theme),
+            MediaTransportControls::<S>::new("bounded-transport-full")
+                .show_stop(false)
+                .full_width()
+                .build(&theme),
+        ])
+    }
+
+    let mut wide = Runtime::new(S, view, (1000.0, 230.0), Env::new(true, 1.0));
+    wide.frame(0.0);
+    assert_eq!(rect(&wide, "bounded-transport")[2], 720.0);
+    assert_eq!(rect(&wide, "bounded-transport-full")[2], 720.0);
+
+    let mut narrow = Runtime::new(S, view, (280.0, 230.0), Env::new(true, 1.0));
+    narrow.frame(0.0);
+    assert_eq!(rect(&narrow, "bounded-transport")[2], 296.0);
+    assert_eq!(rect(&narrow, "bounded-transport-full")[2], 296.0);
+}
+
+#[test]
+fn image_without_source_is_chromeless_until_placeholder_is_explicitly_enabled() {
+    struct S;
+    fn view(_: &S, _: &mut Cx<S>) -> El {
+        let theme = WinUiTheme::dark();
+        col().padding(10.0).gap(4.0).children([
+            Image::new("empty-default").size(80.0, 40.0).build(&theme),
+            Image::new("empty-none")
+                .source(ImageSource::None)
+                .size(80.0, 40.0)
+                .build(&theme),
+            Image::new("empty-placeholder")
+                .source(ImageSource::None)
+                .show_placeholder(true)
+                .size(80.0, 40.0)
+                .build(&theme),
+        ])
+    }
+
+    let theme = WinUiTheme::dark();
+    let mut rt = Runtime::new(S, view, (120.0, 170.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+
+    assert_color_close(element(&rt, "empty-default").fill, Color::TRANSPARENT);
+    assert_color_close(element(&rt, "empty-none").fill, Color::TRANSPARENT);
+    assert_color_close(
+        element(&rt, "empty-placeholder").fill,
+        theme.colors.card_bg_secondary,
+    );
+}
+
 struct BitmapState {
     pixels: Pixels,
 }
@@ -263,6 +401,50 @@ fn pixels_sources_render_in_bitmap_icon_and_all_image_stretch_modes() {
     assert_size(rect(&rt, "ready-image"), 80.0, 40.0);
     assert_size(rect(&rt, "stretch-none"), 80.0, 40.0);
     assert_size(rect(&rt, "stretch-uniform-to-fill"), 80.0, 40.0);
+}
+
+#[test]
+fn webview_https_detection_requires_the_strict_https_scheme() {
+    assert!(super::web_view::is_strict_https_url("https://example.com"));
+    assert!(super::web_view::is_strict_https_url(
+        "  HTTPS://example.com/docs  "
+    ));
+    assert!(!super::web_view::is_strict_https_url(
+        "httpsx://example.com"
+    ));
+    assert!(!super::web_view::is_strict_https_url("https:/example.com"));
+    assert!(!super::web_view::is_strict_https_url("http://example.com"));
+}
+
+#[test]
+fn webview_placeholder_card_clamps_to_narrow_hosts() {
+    struct S;
+    fn view(_: &S, _: &mut Cx<S>) -> El {
+        let theme = WinUiTheme::light();
+        col().padding(10.0).child(
+            WebViewHost::<S>::new("narrow-webview", "https://example.com")
+                .navigation_bar(false)
+                .size(240.0, 160.0)
+                .build(&theme),
+        )
+    }
+
+    let mut rt = Runtime::new(S, view, (280.0, 200.0), Env::new(false, 1.0));
+    rt.frame(0.0);
+
+    let content = rect(&rt, "narrow-webview-content");
+    let card = rect(&rt, "narrow-webview-placeholder-card");
+    assert!(
+        card[2] <= content[2] + 0.01,
+        "placeholder width {} overflowed content width {}",
+        card[2],
+        content[2]
+    );
+    assert!(
+        (card[2] - 240.0).abs() < 0.01,
+        "placeholder width {} != 240",
+        card[2]
+    );
 }
 
 #[derive(Default)]

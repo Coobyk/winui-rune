@@ -27,9 +27,13 @@ pub enum ImageStretch {
 ///
 /// `Image` is Rune's asynchronously decoded, content-addressed image handle. `Pixels` is a
 /// directly replaceable streaming bitmap. `WebUrl` uses Rune's display-only web-image path in
-/// browser builds; on native/headless targets the themed placeholder/frame remains visible.
+/// browser builds; on native/headless targets no bitmap is ready, so the container stays
+/// chromeless unless placeholder chrome or a frame is explicitly enabled.
 #[derive(Clone)]
 pub enum ImageSource {
+    /// No image source. Like XAML `Image`, this is chromeless unless placeholder chrome is
+    /// explicitly enabled.
+    None,
     Image(RuneImage),
     Pixels(Pixels),
     WebUrl(String),
@@ -40,19 +44,20 @@ impl ImageSource {
         match self {
             Self::Image(image) => Some(image.pixels().clone()),
             Self::Pixels(pixels) => Some(pixels.clone()),
-            Self::WebUrl(_) => None,
+            Self::None | Self::WebUrl(_) => None,
         }
     }
 
     fn web_url(&self) -> Option<&str> {
         match self {
             Self::WebUrl(url) => Some(url),
-            Self::Image(_) | Self::Pixels(_) => None,
+            Self::None | Self::Image(_) | Self::Pixels(_) => None,
         }
     }
 
     fn ready_for_chrome(&self) -> bool {
         match self {
+            Self::None => false,
             Self::Image(image) => image.is_ready() && image.error().is_none(),
             Self::Pixels(pixels) => {
                 let (w, h) = pixels.size();
@@ -78,10 +83,11 @@ impl From<Pixels> for ImageSource {
 
 /// WinUI 3 `Image` container.
 ///
-/// The control itself is chromeless by default, like XAML `Image`. `placeholder(true)` keeps a
-/// themed fallback visible while no bitmap is ready; `frame(true)` opts into a persistent card
-/// frame. If neither dimension is supplied the gallery-friendly default is 320 x 180 effective
-/// pixels; explicit `.width`, `.height`, `.size`, and `.aspect_ratio` override that geometry.
+/// The control itself is chromeless by default, like XAML `Image`. `show_placeholder(true)` (or
+/// the backwards-compatible `placeholder(true)`) keeps a themed fallback visible while no bitmap
+/// is ready; `frame(true)` opts into a persistent card frame. If neither dimension is supplied
+/// the gallery-friendly default is 320 x 180 effective pixels; explicit `.width`, `.height`,
+/// `.size`, and `.aspect_ratio` override that geometry.
 pub struct Image {
     key: String,
     source: Option<ImageSource>,
@@ -108,7 +114,7 @@ impl Image {
             height: None,
             aspect: None,
             corner_radius: 0.0,
-            placeholder: true,
+            placeholder: false,
             frame: false,
             caption: None,
             label: None,
@@ -172,6 +178,11 @@ impl Image {
     pub fn placeholder(mut self, placeholder: bool) -> Self {
         self.placeholder = placeholder;
         self
+    }
+
+    /// Explicitly opts into (or out of) the themed placeholder fallback while no bitmap is ready.
+    pub fn show_placeholder(self, show: bool) -> Self {
+        self.placeholder(show)
     }
 
     pub fn frame(mut self, frame: bool) -> Self {

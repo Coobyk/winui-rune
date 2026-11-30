@@ -19,6 +19,10 @@ fn key_suffix(key: &str, suffix: &str) -> String {
     out
 }
 
+pub(crate) fn is_strict_https_url(url: &str) -> bool {
+    url.trim().to_ascii_lowercase().starts_with("https://")
+}
+
 fn nav_button<S: 'static>(
     key: String,
     label: &'static str,
@@ -77,12 +81,14 @@ fn nav_button<S: 'static>(
     button
 }
 
-fn placeholder_card(theme: &WinUiTheme) -> El {
+fn placeholder_card(key: String, theme: &WinUiTheme) -> El {
     let typeface = WinUiType::medeo();
     el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .center()
         .child(
-            col().w(336.0)
+            col().key(key)
+                .w_full()
+                .max_w(336.0)
                 .padding(24.0)
                 .gap(10.0)
                 .center()
@@ -162,7 +168,7 @@ impl<S: 'static> WebViewHost<S> {
         self
     }
 
-    /// Overrides the security glyph. By default `https:` shows Lock and other schemes show Unlock.
+    /// Overrides the security glyph. By default strict `https://` URLs show Lock and other input shows Unlock.
     pub fn secure(mut self, secure: bool) -> Self {
         self.secure = Some(secure);
         self
@@ -217,10 +223,7 @@ impl<S: 'static> WebViewHost<S> {
         } else {
             self.url
         };
-        let secure = self.secure.unwrap_or_else(|| {
-            url.get(..5)
-                .is_some_and(|p| p.eq_ignore_ascii_case("https"))
-        });
+        let secure = self.secure.unwrap_or_else(|| is_strict_https_url(&url));
         let mut sections = Vec::new();
 
         if self.navigation_bar {
@@ -291,7 +294,7 @@ impl<S: 'static> WebViewHost<S> {
         let content_key = key_suffix(&self.key, "content");
         let content_child = match self.content {
             Some(content) => content.pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)),
-            None => placeholder_card(theme),
+            None => placeholder_card(key_suffix(&self.key, "placeholder-card"), theme),
         };
         let content_area = el()
             .key(content_key)
