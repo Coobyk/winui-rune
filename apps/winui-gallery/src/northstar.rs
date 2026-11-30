@@ -3,7 +3,7 @@ use winui_rune::controls::{
     navigation as nav, status as st, text as tx,
 };
 use winui_rune::prelude::*;
-use winui_rune::rune::{El, TextEdit, col, el, row, text};
+use winui_rune::rune::{Align, El, Side, TextEdit, col, el, row, text};
 
 use crate::state::{NorthStarScene, State};
 
@@ -95,6 +95,7 @@ pub fn scene(state: &State) -> El {
 
 fn basic_input(state: &State) -> El {
     let theme = state.theme();
+    let ns = &state.northstar_state.basic_input;
     let buttons = col()
         .gap(8.0)
         .child(section_header(state, &theme, "Buttons"))
@@ -114,18 +115,40 @@ fn basic_input(state: &State) -> El {
         .child(bi::HyperlinkButton::<State>::new("ns-link", "HyperlinkButton").build(&theme))
         .child(
             bi::ToggleButton::<State>::new("ns-toggle", "ToggleButton")
-                .checked(true)
+                .checked(ns.toggle_checked)
                 .width(170.0)
+                .on_toggle(|s: &mut State, checked| {
+                    s.northstar_state.basic_input.toggle_checked = checked;
+                })
                 .build(&theme),
         )
         .child(
             bi::DropDownButton::<State>::new("ns-drop", "DropDownButton")
                 .width(190.0)
+                .expanded(ns.dropdown_open)
+                .on_press(|s: &mut State| {
+                    let ns = &mut s.northstar_state.basic_input;
+                    ns.dropdown_open = !ns.dropdown_open;
+                    if ns.dropdown_open {
+                        ns.split_dropdown_open = false;
+                        ns.combo_open = false;
+                    }
+                })
                 .build(&theme),
         )
         .child(
             bi::SplitButton::<State>::new("ns-split", "SplitButton")
                 .width(190.0)
+                .expanded(ns.split_dropdown_open)
+                .on_primary_press(|_: &mut State| {})
+                .on_dropdown_press(|s: &mut State| {
+                    let ns = &mut s.northstar_state.basic_input;
+                    ns.split_dropdown_open = !ns.split_dropdown_open;
+                    if ns.split_dropdown_open {
+                        ns.dropdown_open = false;
+                        ns.combo_open = false;
+                    }
+                })
                 .build(&theme),
         )
         .child(
@@ -140,15 +163,28 @@ fn basic_input(state: &State) -> El {
     let selection = col()
         .gap(8.0)
         .child(section_header(state, &theme, "Selection"))
-        .child(bi::CheckBox::<State>::new("ns-check-off", "Unchecked").build(&theme))
+        .child(
+            bi::CheckBox::<State>::new("ns-check-off", "Unchecked")
+                .check_state(ns.check_unchecked)
+                .on_change(|s: &mut State, value| {
+                    s.northstar_state.basic_input.check_unchecked = value;
+                })
+                .build(&theme),
+        )
         .child(
             bi::CheckBox::<State>::new("ns-check-on", "Checked")
-                .checked(true)
+                .check_state(ns.check_checked)
+                .on_change(|s: &mut State, value| {
+                    s.northstar_state.basic_input.check_checked = value;
+                })
                 .build(&theme),
         )
         .child(
             bi::CheckBox::<State>::new("ns-check-ind", "Indeterminate")
-                .indeterminate()
+                .check_state(ns.check_indeterminate)
+                .on_change(|s: &mut State, value| {
+                    s.northstar_state.basic_input.check_indeterminate = value;
+                })
                 .build(&theme),
         )
         .child(
@@ -158,11 +194,31 @@ fn basic_input(state: &State) -> El {
                 .build(&theme),
         )
         .child(el().h(1.0).w_full().fill(theme.colors.card_stroke_default))
-        .child(bi::RadioButton::<State>::new("ns-radio-off", "RadioButton unchecked").build(&theme))
         .child(
-            bi::RadioButton::<State>::new("ns-radio-on", "RadioButton checked")
-                .checked(true)
-                .build(&theme),
+            col()
+                .role("radiogroup")
+                .focus_group()
+                .gap(8.0)
+                .child(
+                    bi::RadioButton::<State>::new("ns-radio-off", "RadioButton unchecked")
+                        .checked(ns.radio_selection == "off")
+                        .on_change(|s: &mut State, checked| {
+                            if checked {
+                                s.northstar_state.basic_input.radio_selection = "off".into();
+                            }
+                        })
+                        .build(&theme),
+                )
+                .child(
+                    bi::RadioButton::<State>::new("ns-radio-on", "RadioButton checked")
+                        .checked(ns.radio_selection == "on")
+                        .on_change(|s: &mut State, checked| {
+                            if checked {
+                                s.northstar_state.basic_input.radio_selection = "on".into();
+                            }
+                        })
+                        .build(&theme),
+                ),
         )
         .child(
             bi::RadioButton::<State>::new("ns-radio-disabled", "RadioButton disabled")
@@ -176,13 +232,19 @@ fn basic_input(state: &State) -> El {
         .child(
             bi::ToggleSwitch::<State>::new("ns-switch-off")
                 .header("ToggleSwitch off")
-                .on(false)
+                .on(ns.switch_off_value)
+                .on_change(|s: &mut State, on| {
+                    s.northstar_state.basic_input.switch_off_value = on;
+                })
                 .build(&theme),
         )
         .child(
             bi::ToggleSwitch::<State>::new("ns-switch-on")
                 .header("ToggleSwitch on")
-                .on(true)
+                .on(ns.switch_on_value)
+                .on_change(|s: &mut State, on| {
+                    s.northstar_state.basic_input.switch_on_value = on;
+                })
                 .build(&theme),
         )
         .child(
@@ -194,11 +256,14 @@ fn basic_input(state: &State) -> El {
         )
         .child(caption(state, &theme, "Horizontal slider with ticks"))
         .child(
-            bi::Slider::<State>::new("ns-slider", 60.0)
+            bi::Slider::<State>::new("ns-slider", ns.slider_value)
                 .width(330.0)
                 .range(0.0, 100.0)
                 .tick_placement(bi::TickPlacement::Outside)
                 .tick_frequency(20.0)
+                .on_change(|s: &mut State, value| {
+                    s.northstar_state.basic_input.slider_value = value;
+                })
                 .build(&theme),
         );
 
@@ -217,8 +282,23 @@ fn basic_input(state: &State) -> El {
                     bi::ComboBoxItem::new("Second item"),
                     bi::ComboBoxItem::new("Third item"),
                 ])
-                .selected(Some(0))
+                .selected(ns.combo_selected)
+                .open(ns.combo_open)
                 .width(250.0)
+                .on_toggle(|s: &mut State| {
+                    let ns = &mut s.northstar_state.basic_input;
+                    ns.combo_open = !ns.combo_open;
+                    if ns.combo_open {
+                        ns.dropdown_open = false;
+                        ns.split_dropdown_open = false;
+                    }
+                })
+                .on_close(|s: &mut State| {
+                    s.northstar_state.basic_input.combo_open = false;
+                })
+                .on_select(|s: &mut State, index| {
+                    s.northstar_state.basic_input.combo_selected = Some(index);
+                })
                 .build(&theme, &mut combo_overlays),
         )
         .child(
@@ -237,8 +317,11 @@ fn basic_input(state: &State) -> El {
         .child(section_header(state, &theme, "RatingControl"))
         .child(
             bi::RatingControl::<State>::new("ns-rating")
-                .value(Some(3.0))
+                .value(ns.rating)
                 .caption("312 ratings")
+                .on_change(|s: &mut State, rating| {
+                    s.northstar_state.basic_input.rating = rating;
+                })
                 .build(&theme),
         )
         .child(
@@ -277,12 +360,61 @@ fn basic_input(state: &State) -> El {
                 .width(130.0)
                 .build(&theme),
             bi::ToggleButton::<State>::new("ns-toggled-on", "Toggled on")
-                .checked(true)
+                .checked(ns.language_toggle_checked)
                 .width(130.0)
+                .on_toggle(|s: &mut State, checked| {
+                    s.northstar_state.basic_input.language_toggle_checked = checked;
+                })
                 .build(&theme),
         ]));
 
-    sheet(
+    if ns.dropdown_open {
+        dg::MenuFlyout::<State>::new(theme)
+            .key("ns-drop-menu")
+            .entry(dg::MenuFlyoutEntry::item(
+                "ns-drop-menu-first",
+                "First command",
+                |s: &mut State| {
+                    s.northstar_state.basic_input.dropdown_open = false;
+                },
+            ))
+            .entry(dg::MenuFlyoutEntry::item(
+                "ns-drop-menu-second",
+                "Second command",
+                |s: &mut State| {
+                    s.northstar_state.basic_input.dropdown_open = false;
+                },
+            ))
+            .on_dismiss(|s: &mut State| {
+                s.northstar_state.basic_input.dropdown_open = false;
+            })
+            .mount("ns-drop", &mut combo_overlays);
+    }
+    if ns.split_dropdown_open {
+        dg::MenuFlyout::<State>::new(theme)
+            .key("ns-split-menu")
+            .placement(Side::Bottom, Align::End)
+            .entry(dg::MenuFlyoutEntry::item(
+                "ns-split-menu-first",
+                "First command",
+                |s: &mut State| {
+                    s.northstar_state.basic_input.split_dropdown_open = false;
+                },
+            ))
+            .entry(dg::MenuFlyoutEntry::item(
+                "ns-split-menu-second",
+                "Second command",
+                |s: &mut State| {
+                    s.northstar_state.basic_input.split_dropdown_open = false;
+                },
+            ))
+            .on_dismiss(|s: &mut State| {
+                s.northstar_state.basic_input.split_dropdown_open = false;
+            })
+            .mount("ns-split-dropdown", &mut combo_overlays);
+    }
+
+    let content = sheet(
         state,
         "Basic input",
         "Core WinUI 3 input controls and states",
@@ -298,12 +430,32 @@ fn basic_input(state: &State) -> El {
                 flex_sheet_card(&theme, "ns-combo-rating-card", 560.0, 292.0, combo_rating),
                 flex_sheet_card(&theme, "ns-language-card", 961.0, 292.0, language),
             ])),
-    )
+    );
+    winui_root(&theme, content, combo_overlays)
+}
+
+const CONTROL_SUGGESTIONS: &[&str] = &[
+    "Button",
+    "BreadcrumbBar",
+    "CalendarView",
+    "ToggleButton",
+    "TextBox",
+];
+
+fn control_suggestions(query: &str) -> Vec<&'static str> {
+    let query = query.to_ascii_lowercase();
+    CONTROL_SUGGESTIONS
+        .iter()
+        .copied()
+        .filter(|item| item.to_ascii_lowercase().contains(&query))
+        .collect()
 }
 
 fn text_inputs(state: &State) -> El {
     let theme = state.theme();
     let typeface = state.typeface();
+    let ns = &state.northstar_state.text_inputs;
+    let mut overlays = OverlayLayer::new();
     let ramp_entries = [
         (
             "Caption 12/16",
@@ -361,18 +513,22 @@ fn text_inputs(state: &State) -> El {
         .gap(8.0)
         .child(section_header(state, &theme, "TextBox"))
         .child(
-            tx::TextBox::<State>::new("ns-tb-placeholder", &state.text_input.single_line)
+            tx::TextBox::<State>::new("ns-tb-placeholder", &ns.placeholder)
                 .fonts(state.font_preference)
                 .header("Placeholder")
                 .placeholder("Enter text here")
                 .width(330.0)
+                .on_edit(|s: &mut State| {
+                    &mut s.northstar_state.text_inputs.placeholder
+                })
                 .build(&theme),
         )
         .child(
-            tx::TextBox::<State>::new("ns-tb-filled", &state.text_input.filled)
+            tx::TextBox::<State>::new("ns-tb-filled", &ns.filled)
                 .fonts(state.font_preference)
                 .header("Filled")
                 .width(330.0)
+                .on_edit(|s: &mut State| &mut s.northstar_state.text_inputs.filled)
                 .build(&theme),
         )
         .child(
@@ -384,14 +540,16 @@ fn text_inputs(state: &State) -> El {
                 .build(&theme),
         )
         .child(
-            tx::TextBox::<State>::new("ns-tb-multiline", &state.text_input.multiline)
+            tx::TextBox::<State>::new("ns-tb-multiline", &ns.multiline)
                 .fonts(state.font_preference)
                 .header("Multiline")
                 .multiline(true)
                 .width(330.0)
                 .min_height(78.0)
+                .on_edit(|s: &mut State| &mut s.northstar_state.text_inputs.multiline)
                 .build(&theme),
         );
+    let suggestions = control_suggestions(&ns.suggest.text);
     let specialized = col()
         .grow(1.0)
         .shrink()
@@ -399,25 +557,69 @@ fn text_inputs(state: &State) -> El {
         .gap(8.0)
         .child(section_header(state, &theme, "Specialized input"))
         .child(
-            tx::PasswordBox::<State>::new("ns-password", &state.text_input.password)
+            tx::PasswordBox::<State>::new("ns-password", &ns.password)
                 .fonts(state.font_preference)
                 .header("PasswordBox")
+                .revealed(ns.password_revealed)
                 .width(330.0)
+                .on_edit(|s: &mut State| &mut s.northstar_state.text_inputs.password)
+                .on_reveal_change(|s: &mut State, revealed, _| {
+                    s.northstar_state.text_inputs.password_revealed = revealed;
+                })
                 .build(&theme),
         )
         .child(
-            tx::NumberBox::<State>::new("ns-number", &state.text_input.number)
+            tx::NumberBox::<State>::new("ns-number", &ns.number)
                 .fonts(state.font_preference)
                 .header("NumberBox with inline spin buttons")
                 .width(330.0)
+                .state_access(|s: &mut State| &mut s.northstar_state.text_inputs.number)
                 .build(&theme),
         )
         .child(
-            tx::AutoSuggestBox::<State>::new("ns-suggest", &state.text_input.suggest)
+            tx::AutoSuggestBox::<State>::new("ns-suggest", &ns.suggest)
                 .fonts(state.font_preference)
                 .header("AutoSuggestBox")
+                .suggestions(suggestions)
+                .open(ns.suggest_open)
+                .highlighted_index(ns.suggest_highlight)
                 .width(330.0)
-                .build(&theme),
+                .on_edit(|s: &mut State| &mut s.northstar_state.text_inputs.suggest)
+                .on_input_change(|s: &mut State, _| {
+                    s.northstar_state.text_inputs.suggest_open = true;
+                    s.northstar_state.text_inputs.suggest_highlight = (!control_suggestions(
+                        &s.northstar_state.text_inputs.suggest.text,
+                    )
+                    .is_empty())
+                    .then_some(0);
+                })
+                .on_focus_within_change(|s: &mut State, within, _| {
+                    s.northstar_state.text_inputs.suggest_open = within;
+                    if within {
+                        if s.northstar_state.text_inputs.suggest_highlight.is_none() {
+                            s.northstar_state.text_inputs.suggest_highlight =
+                                (!control_suggestions(
+                                    &s.northstar_state.text_inputs.suggest.text,
+                                )
+                                .is_empty())
+                                .then_some(0);
+                        }
+                    } else {
+                        s.northstar_state.text_inputs.suggest_highlight = None;
+                    }
+                })
+                .on_suggestion_chosen(|s: &mut State, _, _| {
+                    s.northstar_state.text_inputs.suggest_open = false;
+                    s.northstar_state.text_inputs.suggest_highlight = None;
+                })
+                .on_highlight_change(|s: &mut State, index, _| {
+                    s.northstar_state.text_inputs.suggest_highlight = index;
+                })
+                .on_popup_dismiss(|s: &mut State, _| {
+                    s.northstar_state.text_inputs.suggest_open = false;
+                    s.northstar_state.text_inputs.suggest_highlight = None;
+                })
+                .build_with_overlay(&theme, &mut overlays),
         );
 
     let anatomy = row().w_full().gap(30.0).children(vec![
@@ -436,19 +638,25 @@ fn text_inputs(state: &State) -> El {
             .w(330.0)
             .gap(8.0)
             .child(
-                tx::TextBox::<State>::new("ns-focus-target", &state.text_input.single_line)
+                tx::TextBox::<State>::new("ns-focus-target", &ns.focus_target)
                 .fonts(state.font_preference)
                     .header("Focus visual target")
                     .placeholder("Click or tab into this field")
                     .width(330.0)
+                    .on_edit(|s: &mut State| {
+                        &mut s.northstar_state.text_inputs.focus_target
+                    })
                     .build(&theme),
             )
             .child(
-                tx::TextBox::<State>::new("ns-description-input", &state.text_input.single_line)
+                tx::TextBox::<State>::new("ns-description-input", &ns.description)
                 .fonts(state.font_preference)
                     .header("With description")
                     .placeholder("Additional input")
                     .width(330.0)
+                    .on_edit(|s: &mut State| {
+                        &mut s.northstar_state.text_inputs.description
+                    })
                     .build(&theme),
             )
             .child(
@@ -462,7 +670,7 @@ fn text_inputs(state: &State) -> El {
             ),
     ]);
 
-    sheet(
+    let content = sheet(
         state,
         "Text and textual input",
         "Official WinUI type ramp and native text input controls",
@@ -481,21 +689,25 @@ fn text_inputs(state: &State) -> El {
                 927.0,
             ),
         ]),
-    )
+    );
+    winui_root(&theme, content, overlays)
 }
 
 fn navigation_status(state: &State) -> El {
     let theme = state.theme();
-    let search_edit = TextEdit::new("");
-    let search = tx::AutoSuggestBox::<State>::new("ns-nav-search", &search_edit)
+    let ns = &state.northstar_state.navigation_status;
+    let search = tx::AutoSuggestBox::<State>::new("ns-nav-search", &ns.search_edit)
         .fonts(state.font_preference)
         .label("Search")
         .placeholder("Search")
+        .on_edit(|s: &mut State| {
+            &mut s.northstar_state.navigation_status.search_edit
+        })
         .build(&theme);
     let nav_content = nav::NavigationView::<State>::new(theme)
         .key("ns-navigation-view")
         .pane_display_mode(nav::PaneDisplayMode::Left)
-        .pane_open(state.navigation.embedded_pane_open)
+        .pane_open(ns.embedded_pane_open)
         .search_box(search)
         .items(vec![
             nav::NavItem::item("home", "Home", Some(IconSource::Fluent(FluentIcon::Home))),
@@ -521,7 +733,7 @@ fn navigation_status(state: &State) -> El {
             nav::NavItem::item("account", "Account", Some(IconSource::Fluent(FluentIcon::Person))),
             nav::NavItem::item("help", "Help", Some(IconSource::Fluent(FluentIcon::Help))),
         ])
-        .selected(state.navigation.embedded_selected.clone())
+        .selected(ns.embedded_selected.clone())
         .content(
             col()
                 .w_full()
@@ -545,22 +757,34 @@ fn navigation_status(state: &State) -> El {
                     "The expanded pane shows the native selected-item vertical pill, icon foregrounds, search box, separator, footer items, typography, hover sizing, and content layer fill.",
                 )),
         )
-        .on_select(|s: &mut State, id| s.navigation.embedded_selected = id)
+        .on_select(|s: &mut State, id| {
+            s.northstar_state.navigation_status.embedded_selected = id;
+        })
         .on_toggle_pane(|s: &mut State| {
-            s.navigation.embedded_pane_open = !s.navigation.embedded_pane_open
+            let ns = &mut s.northstar_state.navigation_status;
+            ns.embedded_pane_open = !ns.embedded_pane_open;
         })
         .build()
         .w_full()
         .h_full();
 
+    let tab_items = [
+        ("overview", "Overview", false),
+        ("controls", "Controls", true),
+        ("tokens", "Tokens", true),
+    ]
+    .into_iter()
+    .filter(|(id, _, _)| {
+        !ns.closed_tabs
+            .iter()
+            .any(|closed| closed.as_str() == *id)
+    })
+    .map(|(id, label, closable)| nav::TabItem::new(id, label).closable(closable))
+    .collect::<Vec<_>>();
     let tabs = nav::TabView::<State>::new(theme)
         .key("ns-tabs")
-        .tabs(vec![
-            nav::TabItem::new("overview", "Overview").closable(false),
-            nav::TabItem::new("controls", "Controls"),
-            nav::TabItem::new("tokens", "Tokens"),
-        ])
-        .selected("overview")
+        .tabs(tab_items)
+        .selected(ns.tab_selected.clone())
         .content(
             col().w_full().h_full().padding(12.0).child(
                 text("Native TabView strip and selected tab geometry")
@@ -568,6 +792,18 @@ fn navigation_status(state: &State) -> El {
                     .color(theme.colors.text_secondary),
             ),
         )
+        .on_select(|s: &mut State, id| {
+            s.northstar_state.navigation_status.tab_selected = id;
+        })
+        .on_close(|s: &mut State, id| {
+            let ns = &mut s.northstar_state.navigation_status;
+            if !ns.closed_tabs.contains(&id) {
+                ns.closed_tabs.push(id.clone());
+            }
+            if ns.tab_selected == id {
+                ns.tab_selected = "overview".into();
+            }
+        })
         .build();
 
     let wayfinding = col()
@@ -575,12 +811,13 @@ fn navigation_status(state: &State) -> El {
         .child(
             nav::BreadcrumbBar::<State>::new(theme)
                 .key("ns-crumbs")
-                .items(vec![
-                    "Home".into(),
-                    "Library".into(),
-                    "WinUI".into(),
-                    "Controls".into(),
-                ])
+                .items(ns.breadcrumb_items.clone())
+                .on_item_clicked(|s: &mut State, index| {
+                    s.northstar_state
+                        .navigation_status
+                        .breadcrumb_items
+                        .truncate(index + 1);
+                })
                 .build(),
         )
         .child(
@@ -594,14 +831,20 @@ fn navigation_status(state: &State) -> El {
                     nav::SelectorBarItem::new("favorites", "Favorites")
                         .icon(IconSource::Fluent(FluentIcon::Favorite)),
                 ])
-                .selected("recent")
+                .selected(ns.selector_selected.clone())
+                .on_select(|s: &mut State, id| {
+                    s.northstar_state.navigation_status.selector_selected = id;
+                })
                 .build(),
         )
         .child(
             nav::PipsPager::<State>::new(theme)
                 .key("ns-pips")
                 .number_of_pages(5)
-                .selected_page(2)
+                .selected_page(ns.pips_page)
+                .on_page_changed(|s: &mut State, page| {
+                    s.northstar_state.navigation_status.pips_page = page;
+                })
                 .build(),
         );
 
@@ -768,11 +1011,15 @@ fn navigation_status(state: &State) -> El {
 
 fn collections_layout(state: &State) -> El {
     let theme = state.theme();
+    let ns = &state.northstar_state.collections_layout;
     let mut overlays = OverlayLayer::new();
 
     let mut list = co::ListView::<State>::new("ns-list")
         .selection_mode(co::SelectionMode::Single)
-        .selected("selected")
+        .selected(ns.list_selected.clone())
+        .on_select(|s: &mut State, id| {
+            s.northstar_state.collections_layout.list_selected = id;
+        })
         .height(240.0);
     for (id, label) in [
         ("inbox", "Inbox"),
@@ -784,33 +1031,17 @@ fn collections_layout(state: &State) -> El {
         list = list.item(co::ListViewItem::new(id, label));
     }
     let tree = co::TreeView::<State>::new("ns-tree")
-        .nodes(vec![
-            co::TreeNode::branch(
-                "work",
-                "Work Documents",
-                vec![
-                    co::TreeNode::new("spec", "XYZ Functional Spec"),
-                    co::TreeNode::new("schedule", "Feature Schedule"),
-                ],
-            )
-            .expanded(true),
-            co::TreeNode::branch(
-                "personal",
-                "Personal Documents",
-                vec![
-                    co::TreeNode::branch(
-                        "home",
-                        "Home Remodel",
-                        vec![
-                            co::TreeNode::new("contractor", "Contractor Contact Info"),
-                            co::TreeNode::new("paint", "Paint Color Scheme"),
-                        ],
-                    )
-                    .expanded(true),
-                ],
-            )
-            .expanded(true),
-        ])
+        .nodes(ns.tree_nodes.clone())
+        .on_select(|s: &mut State, id| {
+            s.northstar_state
+                .collections_layout
+                .select_tree_node(&id);
+        })
+        .on_toggle_expand(|s: &mut State, id| {
+            s.northstar_state
+                .collections_layout
+                .toggle_tree_node(&id);
+        })
         .height(250.0)
         .build(&theme);
 
@@ -840,8 +1071,22 @@ fn collections_layout(state: &State) -> El {
             "ns-command-settings",
             IconSource::Fluent(FluentIcon::Settings),
             "Settings",
-            |_: &mut State| {},
+            |s: &mut State| {
+                s.northstar_state
+                    .collections_layout
+                    .command_overflow_open = false;
+            },
         )])
+        .overflow_open(ns.command_overflow_open)
+        .on_overflow_toggle(|s: &mut State| {
+            let ns = &mut s.northstar_state.collections_layout;
+            ns.command_overflow_open = !ns.command_overflow_open;
+        })
+        .on_overflow_dismiss(|s: &mut State| {
+            s.northstar_state
+                .collections_layout
+                .command_overflow_open = false;
+        })
         .build(&mut overlays);
 
     let collections = col()
@@ -859,16 +1104,26 @@ fn collections_layout(state: &State) -> El {
             flex(col().child(tree), 1.0),
         ]));
 
-    let calendar = dt::CalendarView::<State>::new("ns-calendar", 2026, 11)
-        .selected_date(dt::WinUiDate::new(2026, 11, 30).into())
+    let calendar = dt::CalendarView::<State>::new("ns-calendar", ns.calendar_year, ns.calendar_month)
+        .selected_date(ns.calendar_selected)
+        .on_select_date(|s: &mut State, date| {
+            s.northstar_state.collections_layout.calendar_selected = Some(date);
+        })
+        .on_navigate_month(|s: &mut State, year, month| {
+            s.northstar_state.collections_layout.calendar_year = year;
+            s.northstar_state.collections_layout.calendar_month = month;
+        })
         .build(&theme);
     let color = col()
         .gap(8.0)
         .child(section_header(state, &theme, "ColorPicker"))
         .child(
-            bi::ColorPicker::<State>::new("ns-color", state.basic_input.color)
+            bi::ColorPicker::<State>::new("ns-color", ns.color)
                 .spectrum_size(250.0)
                 .alpha_slider(false)
+                .on_change(|s: &mut State, color| {
+                    s.northstar_state.collections_layout.color = color;
+                })
                 .build(&theme),
         );
 
@@ -878,14 +1133,24 @@ fn collections_layout(state: &State) -> El {
         .child(row().w_full().gap(18.0).children(vec![
             flex(
                 ly::Expander::<State>::new("ns-exp-collapsed", "Collapsed expander")
-                    .expanded(false)
+                    .expanded(ns.collapsed_expander_open)
                     .content(caption(state, &theme, "Collapsed content"))
+                    .on_toggle(|s: &mut State, expanded| {
+                        s.northstar_state
+                            .collections_layout
+                            .collapsed_expander_open = expanded;
+                    })
                     .build(&theme),
                 1.0,
             ),
             flex(
                 ly::Expander::<State>::new("ns-exp-expanded", "Expanded expander")
-                    .expanded(true)
+                    .expanded(ns.expanded_expander_open)
+                    .on_toggle(|s: &mut State, expanded| {
+                        s.northstar_state
+                            .collections_layout
+                            .expanded_expander_open = expanded;
+                    })
                     .content(
                         caption(
                             state,
@@ -910,8 +1175,31 @@ fn collections_layout(state: &State) -> El {
             .child(caption(state, &theme, "DatePicker"))
             .child(
                 dt::DatePicker::<State>::new("ns-date-picker")
-                    .date(state.datetime.date)
+                    .date(ns.date)
+                    .pending_date(ns.pending_date)
+                    .open(ns.date_open)
                     .width(280.0)
+                    .on_toggle(|s: &mut State| {
+                        let ns = &mut s.northstar_state.collections_layout;
+                        ns.date_open = !ns.date_open;
+                        if ns.date_open {
+                            ns.pending_date = ns.date;
+                            ns.time_open = false;
+                        } else {
+                            ns.pending_date = None;
+                        }
+                    })
+                    .on_close(|s: &mut State| {
+                        let ns = &mut s.northstar_state.collections_layout;
+                        ns.date_open = false;
+                        ns.pending_date = None;
+                    })
+                    .on_pending_change(|s: &mut State, date| {
+                        s.northstar_state.collections_layout.pending_date = Some(date);
+                    })
+                    .on_accept(|s: &mut State, date| {
+                        s.northstar_state.collections_layout.date = Some(date);
+                    })
                     .build(&theme, &mut overlays),
             ),
         col()
@@ -919,22 +1207,53 @@ fn collections_layout(state: &State) -> El {
             .child(caption(state, &theme, "TimePicker"))
             .child(
                 dt::TimePicker::<State>::new("ns-time-picker")
-                    .time(state.datetime.time)
+                    .time(ns.time)
+                    .pending_time(ns.pending_time)
+                    .open(ns.time_open)
                     .width(210.0)
+                    .on_toggle(|s: &mut State| {
+                        let ns = &mut s.northstar_state.collections_layout;
+                        ns.time_open = !ns.time_open;
+                        if ns.time_open {
+                            ns.pending_time = ns.time;
+                            ns.date_open = false;
+                        } else {
+                            ns.pending_time = None;
+                        }
+                    })
+                    .on_close(|s: &mut State| {
+                        let ns = &mut s.northstar_state.collections_layout;
+                        ns.time_open = false;
+                        ns.pending_time = None;
+                    })
+                    .on_pending_change(|s: &mut State, time| {
+                        s.northstar_state.collections_layout.pending_time = Some(time);
+                    })
+                    .on_accept(|s: &mut State, time| {
+                        s.northstar_state.collections_layout.time = Some(time);
+                    })
                     .build(&theme, &mut overlays),
             ),
     ]);
 
-    let dialog_preview = dg::ContentDialog::<State>::new(theme)
-        .key("ns-dialog")
-        .title("Save your work?")
-        .body("ContentDialog preview with native surface, text, and button composition.")
-        .secondary_button("Cancel", |_: &mut State| {})
-        .close_button("Save", |_: &mut State| {})
-        .default_button(dg::DefaultButton::Close)
-        .button_layout(dg::DialogButtonLayout::End)
-        .build_card()
-        .w_full();
+    let dialog_preview = if ns.dialog_visible {
+        dg::ContentDialog::<State>::new(theme)
+            .key("ns-dialog")
+            .title("Save your work?")
+            .body("ContentDialog preview with native surface, text, and button composition.")
+            .secondary_button("Cancel", |s: &mut State| {
+                s.northstar_state.collections_layout.dialog_visible = false;
+            })
+            .close_button("Save", |s: &mut State| {
+                s.northstar_state.collections_layout.dialog_visible = false;
+            })
+            .default_button(dg::DefaultButton::Close)
+            .button_layout(dg::DialogButtonLayout::End)
+            .build_card()
+            .w_full()
+    } else {
+        el().key("ns-dialog-dismissed").w_full()
+    };
     let menu_preview = col()
         .gap(6.0)
         .child(caption(state, &theme, "MenuFlyout preview"))
@@ -944,20 +1263,29 @@ fn collections_layout(state: &State) -> El {
                 .entry(dg::MenuFlyoutEntry::<State>::toggle(
                     "rating",
                     "By rating",
-                    true,
-                    |_: &mut State| {},
+                    ns.menu_rating_checked,
+                    |s: &mut State| {
+                        let ns = &mut s.northstar_state.collections_layout;
+                        ns.menu_rating_checked = !ns.menu_rating_checked;
+                    },
                 ))
                 .entry(dg::MenuFlyoutEntry::<State>::toggle(
                     "match",
                     "By match",
-                    false,
-                    |_: &mut State| {},
+                    ns.menu_match_checked,
+                    |s: &mut State| {
+                        let ns = &mut s.northstar_state.collections_layout;
+                        ns.menu_match_checked = !ns.menu_match_checked;
+                    },
                 ))
                 .entry(dg::MenuFlyoutEntry::<State>::toggle(
                     "distance",
                     "By distance",
-                    false,
-                    |_: &mut State| {},
+                    ns.menu_distance_checked,
+                    |s: &mut State| {
+                        let ns = &mut s.northstar_state.collections_layout;
+                        ns.menu_distance_checked = !ns.menu_distance_checked;
+                    },
                 ))
                 .entry(dg::MenuFlyoutEntry::separator())
                 .entry(
@@ -971,21 +1299,29 @@ fn collections_layout(state: &State) -> El {
                 .build_surface()
                 .w_full(),
         );
-    let tip_preview = dg::TeachingTip::<State>::new(theme)
-        .key("ns-tip")
-        .title("TeachingTip preview")
-        .subtitle("Non-blocking targeted guidance with hero spacing, close affordance, and action buttons.")
-        .action_button("Got it", |_: &mut State| {})
-        .close_button("Not now", |_: &mut State| {})
-        .build_card()
-        .w_full();
+    let tip_preview = if ns.tip_visible {
+        dg::TeachingTip::<State>::new(theme)
+            .key("ns-tip")
+            .title("TeachingTip preview")
+            .subtitle("Non-blocking targeted guidance with hero spacing, close affordance, and action buttons.")
+            .action_button("Got it", |s: &mut State| {
+                s.northstar_state.collections_layout.tip_visible = false;
+            })
+            .close_button("Not now", |s: &mut State| {
+                s.northstar_state.collections_layout.tip_visible = false;
+            })
+            .build_card()
+            .w_full()
+    } else {
+        el().key("ns-tip-dismissed").w_full()
+    };
     let popup_previews = row().w_full().gap(10.0).children(vec![
         flex(dialog_preview, 320.0),
         flex(menu_preview, 150.0),
         flex(tip_preview, 320.0),
     ]);
 
-    sheet(
+    let content = sheet(
         state,
         "Collections, layout, pickers, and dialogs",
         "Native collection controls, calendar and color surfaces, command layout, and popup anatomy",
@@ -1016,5 +1352,6 @@ fn collections_layout(state: &State) -> El {
                     col().gap(10.0).child(pickers).child(popup_previews),
                 ),
             ])),
-    )
+    );
+    winui_root(&theme, content, overlays)
 }

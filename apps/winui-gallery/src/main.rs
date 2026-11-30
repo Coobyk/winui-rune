@@ -83,6 +83,30 @@ fn icons_catalog(state: &mut State) {
     state.shell.nav_pane_open = true;
 }
 
+fn initial_state() -> State {
+    let mut state = State::default();
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(pos) = args.iter().position(|a| a == "--scene") {
+        if let Some(name) = args.get(pos + 1) {
+            let scene = match name.as_str() {
+                "northstar-basic-input" => Some(northstar_basic_input as fn(&mut State)),
+                "northstar-text-inputs" => Some(northstar_text_inputs as fn(&mut State)),
+                "northstar-navigation-status" => Some(northstar_navigation_status as fn(&mut State)),
+                "northstar-collections-layout" => Some(northstar_collections_layout as fn(&mut State)),
+                "high-contrast-aquatic" => Some(high_contrast_aquatic as fn(&mut State)),
+                "high-contrast-night-sky" => Some(high_contrast_night_sky as fn(&mut State)),
+                "settings-page" => Some(settings_page as fn(&mut State)),
+                "icons-catalog" => Some(icons_catalog as fn(&mut State)),
+                _ => None,
+            };
+            if let Some(scene) = scene {
+                scene(&mut state);
+            }
+        }
+    }
+    state
+}
+
 fn main() {
     let spec = AppSpec::<State> {
         min_size: Some((1120.0, 720.0)),
@@ -104,7 +128,7 @@ fn main() {
         ..AppSpec::new(
             "WinUI 3 Gallery (Rune)",
             (1585.0, 860.0),
-            State::default,
+            initial_state,
             view,
         )
     };

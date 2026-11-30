@@ -160,6 +160,228 @@ pub enum NorthStarScene {
     CollectionsLayout,
 }
 
+pub struct NorthStarBasicInputState {
+    pub toggle_checked: bool,
+    pub language_toggle_checked: bool,
+    pub check_unchecked: controls::basic_input::CheckState,
+    pub check_checked: controls::basic_input::CheckState,
+    pub check_indeterminate: controls::basic_input::CheckState,
+    pub radio_selection: String,
+    pub switch_off_value: bool,
+    pub switch_on_value: bool,
+    pub slider_value: f32,
+    pub combo_open: bool,
+    pub combo_selected: Option<usize>,
+    pub rating: Option<f32>,
+    pub dropdown_open: bool,
+    pub split_dropdown_open: bool,
+}
+
+impl Default for NorthStarBasicInputState {
+    fn default() -> Self {
+        Self {
+            toggle_checked: true,
+            language_toggle_checked: true,
+            check_unchecked: controls::basic_input::CheckState::Unchecked,
+            check_checked: controls::basic_input::CheckState::Checked,
+            check_indeterminate: controls::basic_input::CheckState::Indeterminate,
+            radio_selection: "on".into(),
+            switch_off_value: false,
+            switch_on_value: true,
+            slider_value: 60.0,
+            combo_open: false,
+            combo_selected: Some(0),
+            rating: Some(3.0),
+            dropdown_open: false,
+            split_dropdown_open: false,
+        }
+    }
+}
+
+pub struct NorthStarTextInputsState {
+    pub placeholder: TextEdit,
+    pub filled: TextEdit,
+    pub multiline: TextEdit,
+    pub focus_target: TextEdit,
+    pub description: TextEdit,
+    pub password: TextEdit,
+    pub password_revealed: bool,
+    pub number: controls::text::NumberBoxState,
+    pub suggest: TextEdit,
+    pub suggest_open: bool,
+    pub suggest_highlight: Option<usize>,
+}
+
+impl Default for NorthStarTextInputsState {
+    fn default() -> Self {
+        Self {
+            placeholder: TextEdit::new(""),
+            filled: TextEdit::new("WinUI 3 text input"),
+            multiline: TextEdit::new("First line\nSecond line"),
+            focus_target: TextEdit::new(""),
+            description: TextEdit::new(""),
+            password: TextEdit::new("correct horse battery staple"),
+            password_revealed: false,
+            number: controls::text::NumberBoxState::new(42.0),
+            suggest: TextEdit::new("But"),
+            suggest_open: false,
+            suggest_highlight: None,
+        }
+    }
+}
+
+pub struct NorthStarNavigationStatusState {
+    pub search_edit: TextEdit,
+    pub embedded_selected: String,
+    pub embedded_pane_open: bool,
+    pub tab_selected: String,
+    pub closed_tabs: Vec<String>,
+    pub breadcrumb_items: Vec<String>,
+    pub selector_selected: String,
+    pub pips_page: usize,
+}
+
+impl Default for NorthStarNavigationStatusState {
+    fn default() -> Self {
+        Self {
+            search_edit: TextEdit::new(""),
+            embedded_selected: "home".into(),
+            embedded_pane_open: true,
+            tab_selected: "overview".into(),
+            closed_tabs: Vec::new(),
+            breadcrumb_items: vec![
+                "Home".into(),
+                "Library".into(),
+                "WinUI".into(),
+                "Controls".into(),
+            ],
+            selector_selected: "recent".into(),
+            pips_page: 2,
+        }
+    }
+}
+
+fn select_tree_node(nodes: &mut [controls::collections::TreeNode], id: &str) {
+    for node in nodes {
+        node.selected = node.id == id;
+        select_tree_node(&mut node.children, id);
+    }
+}
+
+fn toggle_tree_node(nodes: &mut [controls::collections::TreeNode], id: &str) -> bool {
+    for node in nodes {
+        if node.id == id {
+            node.expanded = !node.expanded;
+            return true;
+        }
+        if toggle_tree_node(&mut node.children, id) {
+            return true;
+        }
+    }
+    false
+}
+
+pub struct NorthStarCollectionsLayoutState {
+    pub list_selected: String,
+    pub tree_nodes: Vec<controls::collections::TreeNode>,
+    pub command_overflow_open: bool,
+    pub calendar_year: i32,
+    pub calendar_month: u8,
+    pub calendar_selected: Option<controls::datetime::WinUiDate>,
+    pub color: controls::basic_input::ColorPickerState,
+    pub collapsed_expander_open: bool,
+    pub expanded_expander_open: bool,
+    pub date_open: bool,
+    pub date: Option<controls::datetime::WinUiDate>,
+    pub pending_date: Option<controls::datetime::WinUiDate>,
+    pub time_open: bool,
+    pub time: Option<controls::datetime::WinUiTime>,
+    pub pending_time: Option<controls::datetime::WinUiTime>,
+    pub menu_rating_checked: bool,
+    pub menu_match_checked: bool,
+    pub menu_distance_checked: bool,
+    pub dialog_visible: bool,
+    pub tip_visible: bool,
+}
+
+impl NorthStarCollectionsLayoutState {
+    pub fn select_tree_node(&mut self, id: &str) {
+        select_tree_node(&mut self.tree_nodes, id);
+    }
+
+    pub fn toggle_tree_node(&mut self, id: &str) {
+        toggle_tree_node(&mut self.tree_nodes, id);
+    }
+}
+
+impl Default for NorthStarCollectionsLayoutState {
+    fn default() -> Self {
+        let date = controls::datetime::WinUiDate::new(2026, 11, 30);
+        Self {
+            list_selected: "selected".into(),
+            tree_nodes: vec![
+                controls::collections::TreeNode::branch(
+                    "work",
+                    "Work Documents",
+                    vec![
+                        controls::collections::TreeNode::new("spec", "XYZ Functional Spec"),
+                        controls::collections::TreeNode::new("schedule", "Feature Schedule"),
+                    ],
+                )
+                .expanded(true),
+                controls::collections::TreeNode::branch(
+                    "personal",
+                    "Personal Documents",
+                    vec![
+                        controls::collections::TreeNode::branch(
+                            "home",
+                            "Home Remodel",
+                            vec![
+                                controls::collections::TreeNode::new(
+                                    "contractor",
+                                    "Contractor Contact Info",
+                                ),
+                                controls::collections::TreeNode::new(
+                                    "paint",
+                                    "Paint Color Scheme",
+                                ),
+                            ],
+                        )
+                        .expanded(true),
+                    ],
+                )
+                .expanded(true),
+            ],
+            command_overflow_open: false,
+            calendar_year: 2026,
+            calendar_month: 11,
+            calendar_selected: Some(date),
+            color: controls::basic_input::ColorPickerState::new(0.0, 0.0, 1.0, 1.0),
+            collapsed_expander_open: false,
+            expanded_expander_open: true,
+            date_open: false,
+            date: Some(date),
+            pending_date: None,
+            time_open: false,
+            time: Some(controls::datetime::WinUiTime::new(19, 5)),
+            pending_time: None,
+            menu_rating_checked: true,
+            menu_match_checked: false,
+            menu_distance_checked: false,
+            dialog_visible: true,
+            tip_visible: true,
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct NorthStarState {
+    pub basic_input: NorthStarBasicInputState,
+    pub text_inputs: NorthStarTextInputsState,
+    pub navigation_status: NorthStarNavigationStatusState,
+    pub collections_layout: NorthStarCollectionsLayoutState,
+}
+
 pub struct ShellState {
     pub nav_pane_open: bool,
     pub maximized: bool,
@@ -504,6 +726,7 @@ impl Default for SettingsPageState {
 pub struct State {
     pub page: Page,
     pub northstar: Option<NorthStarScene>,
+    pub northstar_state: NorthStarState,
     pub theme_mode: ThemeMode,
     pub theme_user_set: bool,
     pub accent: AccentPalette,
@@ -530,6 +753,7 @@ impl Default for State {
         Self {
             page: Page::Home,
             northstar: None,
+            northstar_state: NorthStarState::default(),
             theme_mode: ThemeMode::Dark,
             theme_user_set: false,
             accent: AccentPalette::WINDOWS_BLUE,
@@ -588,12 +812,12 @@ impl State {
 
     pub fn reset_for_northstar(&mut self, scene: NorthStarScene) {
         self.northstar = Some(scene);
+        self.northstar_state = NorthStarState::default();
         self.theme_mode = ThemeMode::Dark;
         self.theme_user_set = false;
         self.accent = AccentPalette::WINDOWS_BLUE;
         self.backdrop = BackdropMaterial::Solid;
         self.font_preference = FontPreference::SegoeUi;
-        self.basic_input.color = controls::basic_input::ColorPickerState::new(0.0, 0.0, 1.0, 1.0);
     }
 }
 
