@@ -103,6 +103,7 @@ pub struct WinUiMetrics {
     pub text_control_min_width: f32,
     pub text_control_border_thickness: f32,
     pub text_control_focused_bottom_border_thickness: f32,
+    pub text_control_focused_border_sides: EdgeInsets,
     pub text_control_header_bottom_margin: f32,
     pub text_control_left_header_max_width: f32,
     pub numberbox_min_width: f32,
@@ -305,6 +306,7 @@ impl WinUiMetrics {
         text_control_min_width: 64.0,
         text_control_border_thickness: 1.0,
         text_control_focused_bottom_border_thickness: 2.0,
+        text_control_focused_border_sides: EdgeInsets::new(1.0, 1.0, 1.0, 2.0),
         text_control_header_bottom_margin: 8.0,
         text_control_left_header_max_width: 296.0,
         numberbox_min_width: 120.0,
@@ -431,6 +433,16 @@ impl WinUiMetrics {
         caption_button_width: 46.0,
         caption_button_height: 32.0,
     };
+
+    /// Returns metrics resolved for the given theme mode (e.g., uniform 2 px
+    /// focused text-control border in High Contrast per `generic.xaml`).
+    pub const fn for_mode(mode: crate::ThemeMode) -> Self {
+        let mut m = Self::DEFAULT;
+        if mode.is_high_contrast() {
+            m.text_control_focused_border_sides = EdgeInsets::uniform(2.0);
+        }
+        m
+    }
 }
 
 impl Default for WinUiMetrics {

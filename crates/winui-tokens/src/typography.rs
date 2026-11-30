@@ -31,7 +31,10 @@ impl FontPreference {
     }
 }
 
-/// Exact WinUI 3 type ramp. Line heights are the official Fluent target values.
+/// WinUI 3 type ramp using the official Fluent target line heights (12/16
+/// through 68/92). Note that shipped WinUI `TextBlock` styles leave `LineHeight`
+/// unset and rely on Segoe UI font metrics; explicit line heights here ensure
+/// consistent vertical rhythm across Medeo and Segoe across all platforms.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WinUiType {
     pub caption: TextStyle,

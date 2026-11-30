@@ -84,7 +84,7 @@ impl HighContrastScheme {
                 highlight: rgb8(0xD6, 0xB4, 0xFD),
                 highlight_text: rgb8(0x2B, 0x2B, 0x2B),
                 hotlight: rgb8(0x80, 0x80, 0xFF),
-                gray_text: rgb8(0x3F, 0xF2, 0x3F),
+                gray_text: rgb8(0xA6, 0xA6, 0xA6),
                 button_face: rgb8(0x00, 0x00, 0x00),
                 button_text: rgb8(0xFF, 0xEE, 0x32),
             },
@@ -168,6 +168,9 @@ pub struct WinUiColors {
     pub accent_fill_tertiary: Color,
     pub accent_fill_disabled: Color,
     pub accent_fill_selected_text_background: Color,
+    pub accent_aa_fill_default: Color,
+    pub accent_aa_fill_secondary: Color,
+    pub accent_aa_fill_tertiary: Color,
     pub accent_aa_fill_disabled: Color,
     pub control_aa_fill_default: Color,
     pub control_aa_fill_disabled: Color,
@@ -249,7 +252,7 @@ pub struct WinUiColors {
 
 impl WinUiColors {
     /// Number of color roles carried by this struct.
-    pub const TOKEN_COUNT: usize = 113;
+    pub const TOKEN_COUNT: usize = 116;
 
     /// All color roles as `(token_name, color)` pairs, in struct declaration order.
     /// Useful for validation, diagnostics, and exhaustive placeholder-leak tests.
@@ -342,6 +345,9 @@ impl WinUiColors {
                 "accent_fill_selected_text_background",
                 self.accent_fill_selected_text_background,
             ),
+            ("accent_aa_fill_default", self.accent_aa_fill_default),
+            ("accent_aa_fill_secondary", self.accent_aa_fill_secondary),
+            ("accent_aa_fill_tertiary", self.accent_aa_fill_tertiary),
             ("accent_aa_fill_disabled", self.accent_aa_fill_disabled),
             ("control_aa_fill_default", self.control_aa_fill_default),
             ("control_aa_fill_disabled", self.control_aa_fill_disabled),
@@ -512,6 +518,9 @@ impl WinUiColors {
             accent_fill_tertiary: Color::TRANSPARENT,
             accent_fill_disabled: c("#28FFFFFF", "#37000000"),
             accent_fill_selected_text_background: Color::TRANSPARENT,
+            accent_aa_fill_default: Color::TRANSPARENT,
+            accent_aa_fill_secondary: Color::TRANSPARENT,
+            accent_aa_fill_tertiary: Color::TRANSPARENT,
             accent_aa_fill_disabled: c("#28FFFFFF", "#37000000"),
             control_aa_fill_default: c("#8BFFFFFF", "#72000000"),
             control_aa_fill_disabled: c("#3FFFFFFF", "#51000000"),
@@ -619,6 +628,9 @@ impl WinUiColors {
         self.accent_fill_secondary = opacity(default, 0.9);
         self.accent_fill_tertiary = opacity(default, 0.8);
         self.accent_fill_selected_text_background = accent.base;
+        self.accent_aa_fill_default = if dark { accent.light2 } else { accent.dark1 };
+        self.accent_aa_fill_secondary = if dark { accent.light3 } else { accent.dark2 };
+        self.accent_aa_fill_tertiary = if dark { accent.light1 } else { accent.base };
         self.system_attention = if dark { accent.light2 } else { accent.base };
         self.system_hotlight = accent.base;
 
@@ -626,10 +638,13 @@ impl WinUiColors {
         self.accent_text_secondary = if dark { accent.light3 } else { accent.dark3 };
         self.accent_text_tertiary = if dark { accent.light2 } else { accent.dark1 };
 
-        // Keep the OS-measured Windows blue ramp pixel-exact with the shipped
-        // XAML table. For custom accents there is no OS ramp/text recipe available
-        // to applications, so derive the on-accent foregrounds from WCAG contrast.
-        if accent != AccentPalette::WINDOWS_BLUE {
+        // Preserve WinUI's static on-accent foreground resources whenever they
+        // already satisfy WCAG AA (>= 4.5:1) against the active accent fill
+        // (matching OS-calibrated ramps), falling back to contrast-derived text
+        // only when an extreme custom accent would be unreadable.
+        if crate::color::contrast_ratio(self.text_on_accent_primary.alpha(1.0), default.alpha(1.0))
+            < 4.5
+        {
             let on = AccentPalette::text_on_fill(default, self.text_on_accent_disabled);
             self.text_on_accent_primary = on.primary;
             self.text_on_accent_secondary = on.secondary;
@@ -698,6 +713,9 @@ impl WinUiColors {
             accent_fill_tertiary: window,
             accent_fill_disabled: window,
             accent_fill_selected_text_background: window,
+            accent_aa_fill_default: window,
+            accent_aa_fill_secondary: window,
+            accent_aa_fill_tertiary: window,
             accent_aa_fill_disabled: window,
             control_aa_fill_default: face,
             control_aa_fill_disabled: face,

@@ -94,10 +94,11 @@ impl WinUiElevation {
             inset: false,
         };
         let ambient = if high_elevation {
+            let ambient_blur = if self.dark { 2.0 } else { 8.0 };
             Shadow {
                 x: 0.0,
                 y: 0.0,
-                blur: 8.0,
+                blur: ambient_blur,
                 spread: 0.0,
                 color: Color::BLACK.alpha(0.20),
                 inset: false,
@@ -191,9 +192,13 @@ pub fn circle_elevation_border(mode: ThemeMode, colors: &WinUiColors) -> Elevati
 
 /// Unfocused text-control elevation border: a subtle top stroke and a stronger
 /// bottom stroke, matching the visual result of the inverted 2 px XAML brush.
+/// In high contrast it resolves to `ControlAAStrokeColorDefault` (`ButtonText`).
 pub fn text_control_elevation_border(mode: ThemeMode, colors: &WinUiColors) -> ElevationBorder {
-    if let Some(border) = solid_high_contrast_border(mode, colors) {
-        return border;
+    if mode.is_high_contrast() {
+        return ElevationBorder {
+            top: colors.control_aa_stroke_default,
+            bottom: colors.control_aa_stroke_default,
+        };
     }
     ElevationBorder {
         top: colors.control_stroke_default,
@@ -202,13 +207,17 @@ pub fn text_control_elevation_border(mode: ThemeMode, colors: &WinUiColors) -> E
 }
 
 /// Focused text-control elevation border. The bottom stop is the 2 px accent
-/// underline; in high contrast it resolves to the solid high-contrast text color.
+/// underline; in high contrast it retains the scheme's highlight accent against
+/// the control stroke.
 pub fn text_control_elevation_border_focused(
     mode: ThemeMode,
     colors: &WinUiColors,
 ) -> ElevationBorder {
-    if let Some(border) = solid_high_contrast_border(mode, colors) {
-        return border;
+    if let ThemeMode::HighContrast(scheme) = mode {
+        return ElevationBorder {
+            top: colors.control_stroke_default,
+            bottom: scheme.colors().highlight,
+        };
     }
     ElevationBorder {
         top: colors.control_stroke_default,

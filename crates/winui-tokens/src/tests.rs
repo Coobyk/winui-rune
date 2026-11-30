@@ -188,6 +188,7 @@ fn high_contrast_schemes_have_exact_system_colors() {
     assert_eq!(hex(dusk.hotlight), "#FF70EBDE");
     let night = HighContrastScheme::NightSky.colors();
     assert_eq!(hex(night.button_text), "#FFFFEE32");
+    assert_eq!(hex(night.gray_text), "#FFA6A6A6");
 }
 
 #[test]
@@ -256,7 +257,27 @@ fn elevation_depths_and_high_contrast_shadow_suppression() {
     assert!(normal.directional.color.a > 0.0);
     assert_eq!(normal.directional.y, 16.0);
     assert_eq!(normal.directional.blur, 32.0);
-    assert_eq!(normal.ambient.blur, 8.0);
+    assert_eq!(normal.ambient.blur, 2.0);
+
+    let light_flyout = WinUiElevation::new(ThemeMode::Light).shadow(ElevationLevel::Flyout);
+    assert_eq!(light_flyout.ambient.blur, 8.0);
+
+    let hc_dusk = WinUiTheme::high_contrast(HighContrastScheme::Dusk);
+    let hc_text = text_control_elevation_border(hc_dusk.mode, &hc_dusk.colors);
+    assert_eq!(hc_text.top, hc_dusk.colors.control_aa_stroke_default);
+    let hc_focused = text_control_elevation_border_focused(hc_dusk.mode, &hc_dusk.colors);
+    assert_eq!(
+        hc_focused.bottom,
+        HighContrastScheme::Dusk.colors().highlight
+    );
+    assert_eq!(
+        WinUiMetrics::for_mode(hc_dusk.mode).text_control_focused_border_sides,
+        EdgeInsets::uniform(2.0)
+    );
+    assert_eq!(
+        WinUiMetrics::for_mode(ThemeMode::Dark).text_control_focused_border_sides,
+        EdgeInsets::new(1.0, 1.0, 1.0, 2.0)
+    );
 
     let hc = WinUiElevation::new(ThemeMode::HighContrast(HighContrastScheme::Aquatic))
         .shadow(ElevationLevel::Dialog);
