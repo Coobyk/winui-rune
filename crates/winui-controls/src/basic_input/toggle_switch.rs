@@ -1,0 +1,193 @@
+use std::rc::Rc;
+
+use rune::{Color, Cursor, El, col, el, row};
+use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiTheme};
+
+use crate::ControlState;
+use crate::primitives::{apply_control_state, apply_focus_visual};
+
+use super::shared::{body_text, effective_state, is_disabled, key_suffix, normal_text_color};
+
+/// WinUI `ToggleSwitch` with the exact 40 x 20 pill track and spring-positioned circular knob.
+pub struct ToggleSwitch<S> {
+    key: String,
+    header: Option<String>,
+    on: bool,
+    on_content: Option<String>,
+    off_content: Option<String>,
+    visual_state: ControlState,
+    disabled: bool,
+    on_change: Option<Rc<dyn Fn(&mut S, bool) + 'static>>,
+}
+
+impl<S: 'static> ToggleSwitch<S> {
+    pub fn new(key: impl Into<String>) -> Self {
+        Self {
+            key: key.into(),
+            header: None,
+            on: false,
+            on_content: Some("On".into()),
+            off_content: Some("Off".into()),
+            visual_state: ControlState::Rest,
+            disabled: false,
+            on_change: None,
+        }
+    }
+
+    pub fn header(mut self, header: impl Into<String>) -> Self {
+        self.header = Some(header.into());
+        self
+    }
+
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
+        self
+    }
+
+    pub fn checked(self, on: bool) -> Self {
+        self.on(on)
+    }
+
+    pub fn on_content(mut self, content: impl Into<String>) -> Self {
+        self.on_content = Some(content.into());
+        self
+    }
+
+    pub fn off_content(mut self, content: impl Into<String>) -> Self {
+        self.off_content = Some(content.into());
+        self
+    }
+
+    pub fn state(mut self, state: ControlState) -> Self {
+        self.visual_state = state;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn on_change(mut self, f: impl Fn(&mut S, bool) + 'static) -> Self {
+        self.on_change = Some(Rc::new(f));
+        self
+    }
+
+    pub fn build(self, theme: &WinUiTheme) -> El {
+        let metrics = WinUiMetrics::default();
+        let state = effective_state(self.visual_state, self.disabled);
+        let disabled = is_disabled(state);
+
+        let (rest, hover, pressed, disabled_fill) = if self.on {
+            (
+                theme.colors.accent_fill_default,
+                theme.colors.accent_fill_secondary,
+                theme.colors.accent_fill_tertiary,
+                theme.colors.accent_fill_disabled,
+            )
+        } else {
+            (
+                theme.colors.control_alt_fill_secondary,
+                theme.colors.control_alt_fill_tertiary,
+                theme.colors.control_alt_fill_quarternary,
+                theme.colors.control_alt_fill_disabled,
+            )
+        };
+        let stroke = if self.on && !theme.mode.is_high_contrast() {
+            Color::TRANSPARENT
+        } else if disabled {
+            theme.colors.control_strong_stroke_disabled
+        } else {
+            theme.colors.control_strong_stroke_default
+        };
+        let knob_fill = if self.on {
+            match state {
+                ControlState::Rest | ControlState::Hover => theme.colors.text_on_accent_primary,
+                ControlState::Pressed => theme.colors.text_on_accent_secondary,
+                ControlState::Disabled => theme.colors.text_on_accent_disabled,
+            }
+        } else if disabled {
+            theme.colors.control_strong_fill_disabled
+        } else {
+            theme.colors.control_strong_fill_default
+        };
+
+        let knob_size = if state == ControlState::Hover {
+            metrics.toggle_knob_pointer_over_size
+        } else {
+            metrics.toggle_knob_size
+        };
+        let knob_center_x = if self.on {
+            metrics.toggle_track_width - metrics.toggle_track_height * 0.5
+        } else {
+            metrics.toggle_track_height * 0.5
+        };
+        let knob_x = knob_center_x - knob_size * 0.5;
+        let knob_y = (metrics.toggle_track_height - knob_size) * 0.5;
+        let knob = el()
+            .key(key_suffix(&self.key, "knob"))
+            .size(knob_size, knob_size)
+            .absolute(knob_x, knob_y)
+            .radius(knob_size * 0.5)
+            .fill(knob_fill)
+            .motion(WinUiMotion::toggle_switch())
+            .a11y_hidden();
+        let track = apply_control_state(
+            el().key(key_suffix(&self.key, "track"))
+                .size(metrics.toggle_track_width, metrics.toggle_track_height)
+                .radius(metrics.toggle_track_radius)
+                .border(1.0, stroke)
+                .child(knob)
+                .a11y_hidden(),
+            state,
+            rest,
+            hover,
+            pressed,
+            disabled_fill,
+        );
+
+        let mut control_row = row()
+            .key(key_suffix(&self.key, "control"))
+            .min_h(32.0)
+            .center_y()
+            .gap(12.0)
+            .child(track);
+        let content = if self.on {
+            self.on_content.clone()
+        } else {
+            self.off_content.clone()
+        };
+        if let Some(content) = content.filter(|s| !s.is_empty()) {
+            control_row = control_row
+                .child(body_text(content, normal_text_color(theme, state)).a11y_hidden());
+        }
+
+        let accessible = self
+            .header
+            .clone()
+            .unwrap_or_else(|| "ToggleSwitch".to_string());
+        let mut root = col()
+            .key(self.key)
+            .role("switch")
+            .label(accessible)
+            .checked(self.on)
+            .min_w(metrics.toggle_min_width)
+            .gap(8.0)
+            .hit()
+            .focusable(!disabled)
+            .press_on_return()
+            .cursor(Cursor::Pointer);
+        if let Some(header) = self.header {
+            root = root.child(body_text(header, normal_text_color(theme, state)).a11y_hidden());
+        }
+        root = root.child(control_row);
+        root = apply_focus_visual(root, theme, metrics.toggle_track_radius);
+        if !disabled {
+            if let Some(change) = self.on_change {
+                let next = !self.on;
+                root = root.on_press(move |s: &mut S| change(s, next));
+            }
+        }
+        root.disabled(disabled)
+    }
+}

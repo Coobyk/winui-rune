@@ -1,0 +1,479 @@
+use std::rc::Rc;
+
+use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Phase, Shape, Tx, canvas_with, col};
+use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, circle_elevation_border};
+
+use crate::primitives::apply_focus_visual;
+use crate::{ControlState, Orientation};
+
+use super::shared::{body_text, clamp01, effective_state, is_disabled, normal_text_color};
+
+/// WinUI slider tick placement.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TickPlacement {
+    #[default]
+    None,
+    /// Above a horizontal slider, or left of a vertical slider.
+    TopLeft,
+    /// Below a horizontal slider, or right of a vertical slider.
+    BottomRight,
+    /// Both outer sides of the track.
+    Outside,
+    /// Crisply over the track itself.
+    Inline,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SliderMath {
+    pub min: f32,
+    pub max: f32,
+    pub step: f32,
+}
+
+impl SliderMath {
+    pub(crate) fn new(min: f32, max: f32, step: f32) -> Self {
+        let (mut min, mut max) = if min.is_finite() && max.is_finite() {
+            (min, max)
+        } else {
+            (0.0, 100.0)
+        };
+        if min > max {
+            std::mem::swap(&mut min, &mut max);
+        }
+        let step = if step.is_finite() && step > 0.0 {
+            step
+        } else {
+            1.0
+        };
+        Self { min, max, step }
+    }
+
+    pub(crate) fn clamp(self, value: f32) -> f32 {
+        if value.is_finite() {
+            value.clamp(self.min, self.max)
+        } else {
+            self.min
+        }
+    }
+
+    pub(crate) fn snap(self, value: f32) -> f32 {
+        let value = self.clamp(value);
+        let span = self.max - self.min;
+        if span <= 0.0 {
+            return self.min;
+        }
+        let steps = ((value - self.min) / self.step).round();
+        self.clamp(self.min + steps * self.step)
+    }
+
+    pub(crate) fn fraction(self, value: f32) -> f32 {
+        let span = self.max - self.min;
+        if span <= 0.0 {
+            0.0
+        } else {
+            clamp01((self.clamp(value) - self.min) / span)
+        }
+    }
+
+    pub(crate) fn value_from_fraction(self, fraction: f32) -> f32 {
+        self.snap(self.min + clamp01(fraction) * (self.max - self.min))
+    }
+
+    fn keyboard_step(self) -> f32 {
+        self.step.max((self.max - self.min).abs() / 100.0)
+    }
+}
+
+fn fraction_from_drag(orientation: Orientation, d: &Drag, thumb: f32) -> f32 {
+    match orientation {
+        Orientation::Horizontal => {
+            let travel = (d.w - thumb).max(1.0);
+            (d.x - thumb * 0.5) / travel
+        }
+        Orientation::Vertical => {
+            let travel = (d.h - thumb).max(1.0);
+            1.0 - (d.y - thumb * 0.5) / travel
+        }
+    }
+}
+
+fn add_tick(
+    shape: Shape,
+    orientation: Orientation,
+    position: f32,
+    center: f32,
+    color: Color,
+) -> Shape {
+    match orientation {
+        Orientation::Horizontal => {
+            shape.rounded_rect([position - 0.5, center - 2.0, 1.0, 4.0], 0.5, color)
+        }
+        Orientation::Vertical => {
+            shape.rounded_rect([center - 2.0, position - 0.5, 4.0, 1.0], 0.5, color)
+        }
+    }
+}
+
+fn push_tick(
+    mut shape: Shape,
+    orientation: Orientation,
+    position: f32,
+    track_center: f32,
+    placement: TickPlacement,
+    color: Color,
+) -> Shape {
+    match placement {
+        TickPlacement::None => shape,
+        TickPlacement::Inline => add_tick(shape, orientation, position, track_center, color),
+        TickPlacement::TopLeft => add_tick(shape, orientation, position, track_center - 6.0, color),
+        TickPlacement::BottomRight => {
+            add_tick(shape, orientation, position, track_center + 6.0, color)
+        }
+        TickPlacement::Outside => {
+            shape = add_tick(shape, orientation, position, track_center - 6.0, color);
+            add_tick(shape, orientation, position, track_center + 6.0, color)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn slider_shape(
+    size: [f32; 2],
+    theme: &WinUiTheme,
+    orientation: Orientation,
+    math: SliderMath,
+    value: f32,
+    tick_placement: TickPlacement,
+    tick_frequency: Option<f32>,
+    state: ControlState,
+) -> Shape {
+    let metrics = WinUiMetrics::default();
+    let radii = WinUiRadii::default();
+    let disabled = is_disabled(state);
+    let fraction = math.fraction(value);
+    let thumb = metrics.slider_thumb_width;
+    let track = metrics.slider_track_height;
+    let track_color = if disabled {
+        theme.colors.control_strong_fill_disabled
+    } else {
+        theme.colors.control_strong_fill_default
+    };
+    let active_color = if disabled {
+        theme.colors.accent_fill_disabled
+    } else {
+        theme.colors.accent_fill_default
+    };
+    let mut shape = Shape::new();
+
+    let (width, height) = (size[0].max(0.0), size[1].max(0.0));
+    let (center, travel, track_rect, active_rect) = match orientation {
+        Orientation::Horizontal => {
+            let track_y = (height - track) * 0.5;
+            let travel = (width - thumb).max(0.0);
+            let center = thumb * 0.5 + fraction * travel;
+            (
+                center,
+                travel,
+                [0.0, track_y, width, track],
+                [0.0, track_y, center, track],
+            )
+        }
+        Orientation::Vertical => {
+            let track_x = (width - track) * 0.5;
+            let travel = (height - thumb).max(0.0);
+            let center = thumb * 0.5 + (1.0 - fraction) * travel;
+            (
+                center,
+                travel,
+                [track_x, 0.0, track, height],
+                [track_x, center, track, height - center],
+            )
+        }
+    };
+
+    shape = shape.rounded_rect(track_rect, radii.slider_track, track_color);
+    shape = shape.rounded_rect(active_rect, radii.slider_track, active_color);
+
+    if let Some(frequency) = tick_frequency.filter(|f| f.is_finite() && *f > 0.0) {
+        let mut tick_value = math.min;
+        let mut guard = 0usize;
+        while tick_value <= math.max + f32::EPSILON && guard < 1024 {
+            let tick_fraction = math.fraction(tick_value);
+            let position = match orientation {
+                Orientation::Horizontal => thumb * 0.5 + tick_fraction * travel,
+                Orientation::Vertical => thumb * 0.5 + (1.0 - tick_fraction) * travel,
+            };
+            let track_center = match orientation {
+                Orientation::Horizontal => height * 0.5,
+                Orientation::Vertical => width * 0.5,
+            };
+            shape = push_tick(
+                shape,
+                orientation,
+                position,
+                track_center,
+                tick_placement,
+                track_color,
+            );
+            tick_value += frequency;
+            guard += 1;
+        }
+    }
+
+    let border = circle_elevation_border(theme.mode, &theme.colors).top;
+    let thumb_scale = match state {
+        ControlState::Rest | ControlState::Disabled => 1.0,
+        ControlState::Hover => metrics.slider_thumb_hover_scale,
+        ControlState::Pressed => metrics.slider_thumb_pressed_scale,
+    };
+    let inner = metrics.slider_inner_thumb_width * thumb_scale;
+    let solid = if disabled {
+        theme.colors.control_fill_disabled
+    } else {
+        theme.colors.control_solid_fill_default
+    };
+    let (cx, cy) = match orientation {
+        Orientation::Horizontal => (center, height * 0.5),
+        Orientation::Vertical => (width * 0.5, center),
+    };
+    shape = shape
+        .rounded_rect(
+            [cx - thumb * 0.5, cy - thumb * 0.5, thumb, thumb],
+            thumb * 0.5,
+            border,
+        )
+        .rounded_rect([cx - 8.0, cy - 8.0, 16.0, 16.0], 8.0, solid)
+        .rounded_rect(
+            [cx - inner * 0.5, cy - inner * 0.5, inner, inner],
+            inner * 0.5,
+            active_color,
+        );
+
+    shape
+}
+
+/// WinUI `Slider` with exact track, tick, elevation-thumb geometry, pointer dragging, keyboard
+/// stepping, and assistive range metadata.
+pub struct Slider<S> {
+    key: String,
+    header: Option<String>,
+    orientation: Orientation,
+    min: f32,
+    max: f32,
+    value: f32,
+    step: f32,
+    width: Option<f32>,
+    height: Option<f32>,
+    tick_placement: TickPlacement,
+    tick_frequency: Option<f32>,
+    visual_state: ControlState,
+    disabled: bool,
+    on_change: Option<Rc<dyn Fn(&mut S, f32) + 'static>>,
+}
+
+impl<S: 'static> Slider<S> {
+    pub fn new(key: impl Into<String>, value: f32) -> Self {
+        Self {
+            key: key.into(),
+            header: None,
+            orientation: Orientation::Horizontal,
+            min: 0.0,
+            max: 100.0,
+            value,
+            step: 1.0,
+            width: None,
+            height: None,
+            tick_placement: TickPlacement::None,
+            tick_frequency: None,
+            visual_state: ControlState::Rest,
+            disabled: false,
+            on_change: None,
+        }
+    }
+
+    pub fn header(mut self, header: impl Into<String>) -> Self {
+        self.header = Some(header.into());
+        self
+    }
+
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    pub fn vertical(self) -> Self {
+        self.orientation(Orientation::Vertical)
+    }
+
+    pub fn min(mut self, min: f32) -> Self {
+        self.min = min;
+        self
+    }
+
+    pub fn max(mut self, max: f32) -> Self {
+        self.max = max;
+        self
+    }
+
+    pub fn range(mut self, min: f32, max: f32) -> Self {
+        self.min = min;
+        self.max = max;
+        self
+    }
+
+    pub fn value(mut self, value: f32) -> Self {
+        self.value = value;
+        self
+    }
+
+    pub fn step(mut self, step: f32) -> Self {
+        self.step = step;
+        self
+    }
+
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
+        self
+    }
+
+    pub fn tick_placement(mut self, placement: TickPlacement) -> Self {
+        self.tick_placement = placement;
+        self
+    }
+
+    pub fn tick_frequency(mut self, frequency: f32) -> Self {
+        self.tick_frequency = Some(frequency);
+        self
+    }
+
+    pub fn state(mut self, state: ControlState) -> Self {
+        self.visual_state = state;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn on_change(mut self, f: impl Fn(&mut S, f32) + 'static) -> Self {
+        self.on_change = Some(Rc::new(f));
+        self
+    }
+
+    pub fn build(self, theme: &WinUiTheme) -> El {
+        let metrics = WinUiMetrics::default();
+        let math = SliderMath::new(self.min, self.max, self.step);
+        let value = math.snap(self.value);
+        let state = effective_state(self.visual_state, self.disabled);
+        let disabled = is_disabled(state);
+        let orientation = self.orientation;
+        let tick_placement = self.tick_placement;
+        let tick_frequency = self.tick_frequency;
+        let theme_copy = *theme;
+        let visual = canvas_with(move |size, _scale| {
+            slider_shape(
+                size,
+                &theme_copy,
+                orientation,
+                math,
+                value,
+                tick_placement,
+                tick_frequency,
+                state,
+            )
+        })
+        .key(super::shared::key_suffix(&self.key, "visual"))
+        .a11y_hidden();
+
+        let default_length = match orientation {
+            Orientation::Horizontal => 200.0,
+            Orientation::Vertical => 160.0,
+        };
+        let mut visual = visual;
+        visual = match orientation {
+            Orientation::Horizontal => visual
+                .w(self.width.unwrap_or(default_length))
+                .h(self.height.unwrap_or(metrics.slider_horizontal_height)),
+            Orientation::Vertical => visual
+                .w(self.width.unwrap_or(metrics.slider_vertical_width))
+                .h(self.height.unwrap_or(default_length)),
+        };
+        visual = visual.hit().cursor(Cursor::Pointer);
+        if !disabled {
+            if let Some(change) = self.on_change.clone() {
+                visual = visual.on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
+                    if d.phase == Phase::Up && d.cancelled() {
+                        return;
+                    }
+                    let fraction = fraction_from_drag(orientation, d, metrics.slider_thumb_width);
+                    tx.instant();
+                    change(s, math.value_from_fraction(fraction));
+                });
+            }
+        }
+
+        let accessible = self.header.clone().unwrap_or_else(|| "Slider".into());
+        let mut root = col()
+            .key(self.key)
+            .role("slider")
+            .label(accessible)
+            .range_value(f64::from(value), f64::from(math.min), f64::from(math.max))
+            .range_step(f64::from(math.step))
+            .gap(8.0)
+            .hit()
+            .focusable(!disabled)
+            .cursor(Cursor::Pointer);
+        if let Some(header) = self.header {
+            root = root.child(body_text(header, normal_text_color(theme, state)).a11y_hidden());
+        }
+        root = root.child(visual);
+        root = apply_focus_visual(root, theme, WinUiRadii::default().slider_thumb);
+
+        if !disabled {
+            if let Some(change) = self.on_change.clone() {
+                root = root.on_key(move |s: &mut S, ev: &KeyEvent, _tx: &mut Tx| {
+                    let step = math.keyboard_step();
+                    let next = match ev.key {
+                        Key::Left | Key::Down => Some(math.snap(value - step)),
+                        Key::Right | Key::Up => Some(math.snap(value + step)),
+                        Key::PageUp => Some(math.snap(value + step * 10.0)),
+                        Key::PageDown => Some(math.snap(value - step * 10.0)),
+                        Key::Home => Some(math.min),
+                        Key::End => Some(math.max),
+                        _ => None,
+                    };
+                    if let Some(next) = next {
+                        change(s, next);
+                        true
+                    } else {
+                        false
+                    }
+                });
+            }
+            if let Some(change) = self.on_change.clone() {
+                root = root.on_step(move |s: &mut S, delta: i32, _tx: &mut Tx| {
+                    change(s, math.snap(value + math.keyboard_step() * delta as f32));
+                });
+            }
+            if let Some(change) = self.on_change.clone() {
+                root = root.on_step_limit(move |s: &mut S, end: bool, _tx: &mut Tx| {
+                    change(s, if end { math.max } else { math.min });
+                });
+            }
+            if let Some(change) = self.on_change {
+                root = root.on_set_value(move |s: &mut S, next: f64, _tx: &mut Tx| {
+                    if next.is_finite() {
+                        change(s, math.snap(next as f32));
+                    }
+                });
+            }
+        }
+        root.disabled(disabled)
+    }
+}
