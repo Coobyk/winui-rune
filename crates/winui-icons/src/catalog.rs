@@ -1,6 +1,9 @@
 use crate::{IconPrimitive, IconSpec};
 use rune::{FillRule, LineCap};
 
+/// A WinUI-inspired vector icon in the catalog.
+///
+/// The variants follow WinUI/Segoe Fluent icon naming where a corresponding system icon exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum FluentIcon {
     ChromeMinimize,
@@ -18,6 +21,12 @@ pub enum FluentIcon {
     ChevronRight,
     ChevronUpSmall,
     ChevronDownSmall,
+    ChevronLeftSmall,
+    ChevronRightSmall,
+    ChevronUpMed,
+    ChevronDownMed,
+    ChevronLeftMed,
+    ChevronRightMed,
     Dismiss,
     Cancel,
     Add,
@@ -37,6 +46,7 @@ pub enum FluentIcon {
     Right,
     GripperBarHorizontal,
     GripperBarVertical,
+    DragHandle,
     Info,
     InfoSolid,
     Completed,
@@ -44,8 +54,12 @@ pub enum FluentIcon {
     CompletedSolid,
     Warning,
     WarningSolid,
+    /// Filled triangular warning sign; unlike WarningSolid, this is not an InfoBar badge.
+    WarningTriangle,
     ErrorBadge,
     ErrorBadgeSolid,
+    /// Circular two-tone warning badge for severity surfaces such as InfoBar.
+    StatusCircleWarningSolid,
     StatusCircleCheckmark,
     StatusCircleExclamation,
     StatusCircleInfo,
@@ -54,13 +68,17 @@ pub enum FluentIcon {
     Ringer,
     Pin,
     Pinned,
+    PinOff,
     Home,
     Settings,
     AllApps,
     Design,
     CheckboxComposite,
     List,
+    /// Bookshelf/library glyph used by WinUI navigation surfaces.
+    Library,
     Calendar,
+    CalendarWeek,
     Clock,
     Message,
     ViewAll,
@@ -72,10 +90,14 @@ pub enum FluentIcon {
     Next,
     Previous,
     FullScreen,
+    /// Hamburger menu glyph. This is intentionally distinct from Navigation.
     Menu,
     Motion,
     Sparkle,
+    /// Forward/navigation arrow glyph, intentionally distinct from the Menu hamburger.
     Navigation,
+    ScrollUp,
+    ScrollDown,
     ScrollMode,
     TextField,
     Font,
@@ -107,6 +129,7 @@ pub enum FluentIcon {
     Heart,
     HeartFill,
     Star,
+    Favorite,
     StarFill,
     StarHalf,
     Like,
@@ -141,10 +164,10 @@ pub enum FluentIcon {
     Bluetooth,
     Battery,
     CalendarDay,
-    ChevronRightMed,
 }
 
 impl FluentIcon {
+    /// Every icon in the catalog, in stable display order.
     pub const ALL: &'static [FluentIcon] = &[
         Self::ChromeMinimize,
         Self::ChromeMaximize,
@@ -161,6 +184,12 @@ impl FluentIcon {
         Self::ChevronRight,
         Self::ChevronUpSmall,
         Self::ChevronDownSmall,
+        Self::ChevronLeftSmall,
+        Self::ChevronRightSmall,
+        Self::ChevronUpMed,
+        Self::ChevronDownMed,
+        Self::ChevronLeftMed,
+        Self::ChevronRightMed,
         Self::Dismiss,
         Self::Cancel,
         Self::Add,
@@ -180,6 +209,7 @@ impl FluentIcon {
         Self::Right,
         Self::GripperBarHorizontal,
         Self::GripperBarVertical,
+        Self::DragHandle,
         Self::Info,
         Self::InfoSolid,
         Self::Completed,
@@ -187,8 +217,10 @@ impl FluentIcon {
         Self::CompletedSolid,
         Self::Warning,
         Self::WarningSolid,
+        Self::WarningTriangle,
         Self::ErrorBadge,
         Self::ErrorBadgeSolid,
+        Self::StatusCircleWarningSolid,
         Self::StatusCircleCheckmark,
         Self::StatusCircleExclamation,
         Self::StatusCircleInfo,
@@ -197,13 +229,16 @@ impl FluentIcon {
         Self::Ringer,
         Self::Pin,
         Self::Pinned,
+        Self::PinOff,
         Self::Home,
         Self::Settings,
         Self::AllApps,
         Self::Design,
         Self::CheckboxComposite,
         Self::List,
+        Self::Library,
         Self::Calendar,
+        Self::CalendarWeek,
         Self::Clock,
         Self::Message,
         Self::ViewAll,
@@ -219,6 +254,8 @@ impl FluentIcon {
         Self::Motion,
         Self::Sparkle,
         Self::Navigation,
+        Self::ScrollUp,
+        Self::ScrollDown,
         Self::ScrollMode,
         Self::TextField,
         Self::Font,
@@ -250,6 +287,7 @@ impl FluentIcon {
         Self::Heart,
         Self::HeartFill,
         Self::Star,
+        Self::Favorite,
         Self::StarFill,
         Self::StarHalf,
         Self::Like,
@@ -284,9 +322,9 @@ impl FluentIcon {
         Self::Bluetooth,
         Self::Battery,
         Self::CalendarDay,
-        Self::ChevronRightMed,
     ];
 
+    /// The stable WinUI-style catalog name for this icon.
     pub const fn name(self) -> &'static str {
         match self {
             Self::ChromeMinimize => "ChromeMinimize",
@@ -304,6 +342,12 @@ impl FluentIcon {
             Self::ChevronRight => "ChevronRight",
             Self::ChevronUpSmall => "ChevronUpSmall",
             Self::ChevronDownSmall => "ChevronDownSmall",
+            Self::ChevronLeftSmall => "ChevronLeftSmall",
+            Self::ChevronRightSmall => "ChevronRightSmall",
+            Self::ChevronUpMed => "ChevronUpMed",
+            Self::ChevronDownMed => "ChevronDownMed",
+            Self::ChevronLeftMed => "ChevronLeftMed",
+            Self::ChevronRightMed => "ChevronRightMed",
             Self::Dismiss => "Dismiss",
             Self::Cancel => "Cancel",
             Self::Add => "Add",
@@ -323,6 +367,7 @@ impl FluentIcon {
             Self::Right => "Right",
             Self::GripperBarHorizontal => "GripperBarHorizontal",
             Self::GripperBarVertical => "GripperBarVertical",
+            Self::DragHandle => "DragHandle",
             Self::Info => "Info",
             Self::InfoSolid => "InfoSolid",
             Self::Completed => "Completed",
@@ -330,8 +375,10 @@ impl FluentIcon {
             Self::CompletedSolid => "CompletedSolid",
             Self::Warning => "Warning",
             Self::WarningSolid => "WarningSolid",
+            Self::WarningTriangle => "WarningTriangle",
             Self::ErrorBadge => "ErrorBadge",
             Self::ErrorBadgeSolid => "ErrorBadgeSolid",
+            Self::StatusCircleWarningSolid => "StatusCircleWarningSolid",
             Self::StatusCircleCheckmark => "StatusCircleCheckmark",
             Self::StatusCircleExclamation => "StatusCircleExclamation",
             Self::StatusCircleInfo => "StatusCircleInfo",
@@ -340,13 +387,16 @@ impl FluentIcon {
             Self::Ringer => "Ringer",
             Self::Pin => "Pin",
             Self::Pinned => "Pinned",
+            Self::PinOff => "PinOff",
             Self::Home => "Home",
             Self::Settings => "Settings",
             Self::AllApps => "AllApps",
             Self::Design => "Design",
             Self::CheckboxComposite => "CheckboxComposite",
             Self::List => "List",
+            Self::Library => "Library",
             Self::Calendar => "Calendar",
+            Self::CalendarWeek => "CalendarWeek",
             Self::Clock => "Clock",
             Self::Message => "Message",
             Self::ViewAll => "ViewAll",
@@ -362,6 +412,8 @@ impl FluentIcon {
             Self::Motion => "Motion",
             Self::Sparkle => "Sparkle",
             Self::Navigation => "Navigation",
+            Self::ScrollUp => "ScrollUp",
+            Self::ScrollDown => "ScrollDown",
             Self::ScrollMode => "ScrollMode",
             Self::TextField => "TextField",
             Self::Font => "Font",
@@ -393,6 +445,7 @@ impl FluentIcon {
             Self::Heart => "Heart",
             Self::HeartFill => "HeartFill",
             Self::Star => "Star",
+            Self::Favorite => "Favorite",
             Self::StarFill => "StarFill",
             Self::StarHalf => "StarHalf",
             Self::Like => "Like",
@@ -427,10 +480,12 @@ impl FluentIcon {
             Self::Bluetooth => "Bluetooth",
             Self::Battery => "Battery",
             Self::CalendarDay => "CalendarDay",
-            Self::ChevronRightMed => "ChevronRightMed",
         }
     }
 
+    /// A Unicode fallback glyph for legacy text-based call sites.
+    ///
+    /// New code should prefer the vector geometry exposed by `spec` and the shape builders.
     pub const fn glyph(self) -> char {
         match self {
             Self::ChromeMinimize => '\u{2212}',
@@ -448,6 +503,12 @@ impl FluentIcon {
             Self::ChevronRight => '\u{203A}',
             Self::ChevronUpSmall => '\u{2303}',
             Self::ChevronDownSmall => '\u{2304}',
+            Self::ChevronLeftSmall => '\u{2039}',
+            Self::ChevronRightSmall => '\u{203A}',
+            Self::ChevronUpMed => '\u{2303}',
+            Self::ChevronDownMed => '\u{2304}',
+            Self::ChevronLeftMed => '\u{2039}',
+            Self::ChevronRightMed => '\u{203A}',
             Self::Dismiss => '\u{D7}',
             Self::Cancel => '\u{D7}',
             Self::Add => '\u{2B}',
@@ -467,15 +528,18 @@ impl FluentIcon {
             Self::Right => '\u{2192}',
             Self::GripperBarHorizontal => '\u{22EF}',
             Self::GripperBarVertical => '\u{22EE}',
+            Self::DragHandle => '\u{2261}',
             Self::Info => '\u{2139}',
             Self::InfoSolid => '\u{2139}',
             Self::Completed => '\u{2713}',
             Self::CheckCircle => '\u{2713}',
             Self::CompletedSolid => '\u{2713}',
             Self::Warning => '\u{26A0}',
-            Self::WarningSolid => '\u{26A0}',
+            Self::WarningSolid => '\u{21}',
+            Self::WarningTriangle => '\u{26A0}',
             Self::ErrorBadge => '\u{2297}',
             Self::ErrorBadgeSolid => '\u{2297}',
+            Self::StatusCircleWarningSolid => '\u{21}',
             Self::StatusCircleCheckmark => '\u{2713}',
             Self::StatusCircleExclamation => '\u{21}',
             Self::StatusCircleInfo => '\u{2139}',
@@ -484,13 +548,16 @@ impl FluentIcon {
             Self::Ringer => '\u{1F514}',
             Self::Pin => '\u{1F4CC}',
             Self::Pinned => '\u{1F4CC}',
+            Self::PinOff => '\u{1F4CC}',
             Self::Home => '\u{2302}',
             Self::Settings => '\u{2699}',
             Self::AllApps => '\u{25A6}',
             Self::Design => '\u{270E}',
             Self::CheckboxComposite => '\u{2611}',
             Self::List => '\u{2637}',
+            Self::Library => '\u{1F4DA}',
             Self::Calendar => '\u{1F4C5}',
+            Self::CalendarWeek => '\u{1F4C5}',
             Self::Clock => '\u{1F551}',
             Self::Message => '\u{1F4AC}',
             Self::ViewAll => '\u{25A6}',
@@ -506,6 +573,8 @@ impl FluentIcon {
             Self::Motion => '\u{2728}',
             Self::Sparkle => '\u{2728}',
             Self::Navigation => '\u{27A4}',
+            Self::ScrollUp => '\u{25B4}',
+            Self::ScrollDown => '\u{25BE}',
             Self::ScrollMode => '\u{2195}',
             Self::TextField => '\u{54}',
             Self::Font => '\u{41}',
@@ -537,6 +606,7 @@ impl FluentIcon {
             Self::Heart => '\u{2661}',
             Self::HeartFill => '\u{2665}',
             Self::Star => '\u{2606}',
+            Self::Favorite => '\u{2606}',
             Self::StarFill => '\u{2605}',
             Self::StarHalf => '\u{2605}',
             Self::Like => '\u{1F44D}',
@@ -571,44 +641,40 @@ impl FluentIcon {
             Self::Bluetooth => '\u{3B2}',
             Self::Battery => '\u{1F50B}',
             Self::CalendarDay => '\u{1F4C5}',
-            Self::ChevronRightMed => '\u{203A}',
         }
     }
 
+    /// The static vector geometry used to draw this icon.
     pub fn spec(self) -> &'static IconSpec {
         match self {
             Self::ChromeMinimize => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3 7.5 H13 V8.5 H3 Z",
-                    rule: FillRule::NonZero,
+                view_box: 10.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M0.5 5 H9.5",
+                    width: 1.00,
+                    cap: LineCap::Butt,
                 }],
             },
             Self::ChromeMaximize => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3 3 H13 V13 H3 Z M4 4 V12 H12 V4 Z",
-                    rule: FillRule::EvenOdd,
+                view_box: 10.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M0.5 0.5 H9.5 V9.5 H0.5 Z",
+                    width: 1.00,
+                    cap: LineCap::Butt,
                 }],
             },
             Self::ChromeRestore => &IconSpec {
-                view_box: 16.0,
-                primitives: &[
-                    IconPrimitive::Stroke {
-                        d: "M6.5 2.5 H13.5 V9.5 H11 M6.5 2.5 V5.5",
-                        width: 1.00,
-                        cap: LineCap::Butt,
-                    },
-                    IconPrimitive::Fill {
-                        d: "M2 6 H10 V7 H2 Z M2 7 H3 V14 H2 Z M9 7 H10 V14 H9 Z M2 13 H10 V14 H2 Z",
-                        rule: FillRule::NonZero,
-                    },
-                ],
+                view_box: 10.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M0.5 2.5 H7.5 V9.5 H0.5 Z M2.5 2.5 V0.5 H9.5 V7.5 H7.5",
+                    width: 1.00,
+                    cap: LineCap::Butt,
+                }],
             },
             Self::ChromeClose => &IconSpec {
-                view_box: 16.0,
+                view_box: 10.0,
                 primitives: &[IconPrimitive::Stroke {
-                    d: "M4 4 L12 12 M12 4 L4 12",
+                    d: "M0.75 0.75 L9.25 9.25 M9.25 0.75 L0.75 9.25",
                     width: 1.00,
                     cap: LineCap::Butt,
                 }],
@@ -635,59 +701,113 @@ impl FluentIcon {
                 }],
             },
             Self::Checkmark => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M13.86 3.66a.5.5 0 0 1-.02.7l-7.93 7.48a.6.6 0 0 1-.84-.02L2.4 9.1a.5.5 0 0 1 .72-.7l2.4 2.44 7.65-7.2a.5.5 0 0 1 .7.02",
-                    rule: FillRule::NonZero,
+                view_box: 12.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M1.25 6.4 L4.5 10.2 L10.75 2.3",
+                    width: 1.50,
+                    cap: LineCap::Round,
                 }],
             },
             Self::IndeterminateDash => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3 8c0-.28.22-.5.5-.5h9a.5.5 0 0 1 0 1h-9A.5.5 0 0 1 3 8",
-                    rule: FillRule::NonZero,
+                view_box: 12.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M2.25 6 H9.75",
+                    width: 1.50,
+                    cap: LineCap::Round,
                 }],
             },
             Self::ChevronUp => &IconSpec {
                 view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3.15 10.35c.2.2.5.2.7 0L8 6.21l4.15 4.14a.5.5 0 0 0 .7-.7l-4.5-4.5a.5.5 0 0 0-.7 0l-4.5 4.5a.5.5 0 0 0 0 .7",
-                    rule: FillRule::NonZero,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M2.25 10.75 L8 4.9 L13.75 10.75",
+                    width: 1.20,
+                    cap: LineCap::Round,
                 }],
             },
             Self::ChevronDown => &IconSpec {
                 view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7",
-                    rule: FillRule::NonZero,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M2.25 5.25 L8 11.1 L13.75 5.25",
+                    width: 1.20,
+                    cap: LineCap::Round,
                 }],
             },
             Self::ChevronLeft => &IconSpec {
                 view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M10.35 3.15c.2.2.2.5 0 .7L6.21 8l4.14 4.15a.5.5 0 0 1-.7.7l-4.5-4.5a.5.5 0 0 1 0-.7l4.5-4.5c.2-.2.5-.2.7 0",
-                    rule: FillRule::NonZero,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M10.75 2.25 L4.9 8 L10.75 13.75",
+                    width: 1.20,
+                    cap: LineCap::Round,
                 }],
             },
             Self::ChevronRight => &IconSpec {
                 view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5.65 3.15a.5.5 0 0 0 0 .7L9.79 8l-4.14 4.15a.5.5 0 0 0 .7.7l4.5-4.5a.5.5 0 0 0 0-.7l-4.5-4.5a.5.5 0 0 0-.7 0",
-                    rule: FillRule::NonZero,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M5.25 2.25 L11.1 8 L5.25 13.75",
+                    width: 1.20,
+                    cap: LineCap::Round,
                 }],
             },
             Self::ChevronUpSmall => &IconSpec {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Stroke {
-                    d: "M5.5 9.5 L8 7 L10.5 9.5",
-                    width: 1.00,
+                    d: "M2.5 10.75 L8 5.25 L13.5 10.75",
+                    width: 1.50,
                     cap: LineCap::Round,
                 }],
             },
             Self::ChevronDownSmall => &IconSpec {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Stroke {
-                    d: "M5.5 6.5 L8 9 L10.5 6.5",
+                    d: "M2.5 5.25 L8 10.75 L13.5 5.25",
+                    width: 1.50,
+                    cap: LineCap::Round,
+                }],
+            },
+            Self::ChevronLeftSmall => &IconSpec {
+                view_box: 16.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M10.75 2.5 L5.25 8 L10.75 13.5",
+                    width: 1.50,
+                    cap: LineCap::Round,
+                }],
+            },
+            Self::ChevronRightSmall => &IconSpec {
+                view_box: 16.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M5.25 2.5 L10.75 8 L5.25 13.5",
+                    width: 1.50,
+                    cap: LineCap::Round,
+                }],
+            },
+            Self::ChevronUpMed => &IconSpec {
+                view_box: 16.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M3.1 10.35 L8 5.45 L12.9 10.35",
+                    width: 1.00,
+                    cap: LineCap::Round,
+                }],
+            },
+            Self::ChevronDownMed => &IconSpec {
+                view_box: 16.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M3.1 5.45 L8 10.35 L12.9 5.45",
+                    width: 1.00,
+                    cap: LineCap::Round,
+                }],
+            },
+            Self::ChevronLeftMed => &IconSpec {
+                view_box: 16.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M10.35 3.1 L5.45 8 L10.35 12.9",
+                    width: 1.00,
+                    cap: LineCap::Round,
+                }],
+            },
+            Self::ChevronRightMed => &IconSpec {
+                view_box: 16.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M5.45 3.1 L10.35 8 L5.45 12.9",
                     width: 1.00,
                     cap: LineCap::Round,
                 }],
@@ -825,6 +945,13 @@ impl FluentIcon {
                     rule: FillRule::NonZero,
                 }],
             },
+            Self::DragHandle => &IconSpec {
+                view_box: 16.0,
+                primitives: &[IconPrimitive::Fill {
+                    d: "M5.2 4.4a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9m0 4.55a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9m0 4.55a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9m5.6-9.1a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9m0 4.55a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9m0 4.55a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9",
+                    rule: FillRule::NonZero,
+                }],
+            },
             Self::Info => &IconSpec {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Fill {
@@ -834,10 +961,16 @@ impl FluentIcon {
             },
             Self::InfoSolid => &IconSpec {
                 view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 5.25a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5m.5 1.25a.5.5 0 0 0-1 0v3a.5.5 0 0 0 1 0z",
-                    rule: FillRule::NonZero,
-                }],
+                primitives: &[
+                    IconPrimitive::Fill {
+                        d: "M8 15.5 A7.5 7.5 0 1 0 8 0.5a7.5 7.5 0 0 0 0 15",
+                        rule: FillRule::NonZero,
+                    },
+                    IconPrimitive::FillInner {
+                        d: "M8 5.65A.85.85 0 1 0 8 3.95a.85.85 0 0 0 0 1.7M7.45 7.2a.55.55 0 0 1 1.1 0v3.7a.55.55 0 0 1-1.1 0z",
+                        rule: FillRule::NonZero,
+                    },
+                ],
             },
             Self::Completed => &IconSpec {
                 view_box: 16.0,
@@ -855,10 +988,16 @@ impl FluentIcon {
             },
             Self::CompletedSolid => &IconSpec {
                 view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M1 8a7 7 0 1 1 14 0A7 7 0 0 1 1 8m9.85-1.15a.5.5 0 0 0-.7-.7l-2.9 2.9-1.4-1.4a.5.5 0 1 0-.7.7L6.9 10.1c.2.2.5.2.7 0z",
-                    rule: FillRule::NonZero,
-                }],
+                primitives: &[
+                    IconPrimitive::Fill {
+                        d: "M8 15.5 A7.5 7.5 0 1 0 8 0.5a7.5 7.5 0 0 0 0 15",
+                        rule: FillRule::NonZero,
+                    },
+                    IconPrimitive::FillInner {
+                        d: "M3.68 8 L6.9 11.22 L12.32 5.8 L11.4 4.88 L6.9 9.38 L4.6 7.08 Z",
+                        rule: FillRule::NonZero,
+                    },
+                ],
             },
             Self::Warning => &IconSpec {
                 view_box: 16.0,
@@ -868,6 +1007,19 @@ impl FluentIcon {
                 }],
             },
             Self::WarningSolid => &IconSpec {
+                view_box: 16.0,
+                primitives: &[
+                    IconPrimitive::Fill {
+                        d: "M8 15.5 A7.5 7.5 0 1 0 8 0.5a7.5 7.5 0 0 0 0 15",
+                        rule: FillRule::NonZero,
+                    },
+                    IconPrimitive::FillInner {
+                        d: "M7.4 5.1 H8.6 V8.7 H7.4 Z M8 11.1A.8.8 0 1 0 8 9.5a.8.8 0 0 0 0 1.6",
+                        rule: FillRule::NonZero,
+                    },
+                ],
+            },
+            Self::WarningTriangle => &IconSpec {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Fill {
                     d: "M5.82 2.28a2.5 2.5 0 0 1 4.36 0l4.5 8A2.5 2.5 0 0 1 12.5 14h-9a2.5 2.5 0 0 1-2.18-3.72zM8 9.5A.75.75 0 1 0 8 11a.75.75 0 0 0 0-1.5M8 5a.5.5 0 0 0-.5.5V8a.5.5 0 0 0 1 0V5.5A.5.5 0 0 0 8 5",
@@ -883,10 +1035,29 @@ impl FluentIcon {
             },
             Self::ErrorBadgeSolid => &IconSpec {
                 view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 15A7 7 0 1 0 8 1a7 7 0 0 0 0 14M6.35 5.65 8 7.29l1.65-1.64a.5.5 0 0 1 .7.7L8.71 8l1.64 1.65a.5.5 0 0 1-.7.7L8 8.71l-1.65 1.64a.5.5 0 0 1-.7-.7L7.29 8 5.65 6.35a.5.5 0 1 1 .7-.7",
-                    rule: FillRule::NonZero,
-                }],
+                primitives: &[
+                    IconPrimitive::Fill {
+                        d: "M8 15.5 A7.5 7.5 0 1 0 8 0.5a7.5 7.5 0 0 0 0 15",
+                        rule: FillRule::NonZero,
+                    },
+                    IconPrimitive::FillInner {
+                        d: "M6.35 5.65 8 7.29l1.65-1.64a.5.5 0 0 1 .7.7L8.71 8l1.64 1.65a.5.5 0 0 1-.7.7L8 8.71l-1.65 1.64a.5.5 0 0 1-.7-.7L7.29 8 5.65 6.35a.5.5 0 1 1 .7-.7",
+                        rule: FillRule::NonZero,
+                    },
+                ],
+            },
+            Self::StatusCircleWarningSolid => &IconSpec {
+                view_box: 16.0,
+                primitives: &[
+                    IconPrimitive::Fill {
+                        d: "M8 15.5 A7.5 7.5 0 1 0 8 0.5a7.5 7.5 0 0 0 0 15",
+                        rule: FillRule::NonZero,
+                    },
+                    IconPrimitive::FillInner {
+                        d: "M7.4 5.1 H8.6 V8.7 H7.4 Z M8 11.1A.8.8 0 1 0 8 9.5a.8.8 0 0 0 0 1.6",
+                        rule: FillRule::NonZero,
+                    },
+                ],
             },
             Self::StatusCircleCheckmark => &IconSpec {
                 view_box: 16.0,
@@ -944,6 +1115,20 @@ impl FluentIcon {
                     rule: FillRule::NonZero,
                 }],
             },
+            Self::PinOff => &IconSpec {
+                view_box: 16.0,
+                primitives: &[
+                    IconPrimitive::Fill {
+                        d: "M10.06 2.45a1.5 1.5 0 0 0-2.39.35L5.65 6.59l-2.8.94a.5.5 0 0 0-.2.82l2.14 2.15-2.64 2.65L2 14l.85-.15 2.65-2.64 2.15 2.14a.5.5 0 0 0 .82-.2l.94-2.8 3.78-2.03a1.5 1.5 0 0 0 .35-2.38zm-1.5.82a.5.5 0 0 1 .8-.12l3.48 3.5a.5.5 0 0 1-.12.8l-3.96 2.1a.5.5 0 0 0-.23.3l-.75 2.22-3.85-3.85 2.23-.75a.5.5 0 0 0 .28-.23z",
+                        rule: FillRule::NonZero,
+                    },
+                    IconPrimitive::Stroke {
+                        d: "M2.5 13.5 L13.5 2.5",
+                        width: 1.25,
+                        cap: LineCap::Round,
+                    },
+                ],
+            },
             Self::Home => &IconSpec {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Fill {
@@ -986,12 +1171,34 @@ impl FluentIcon {
                     rule: FillRule::NonZero,
                 }],
             },
+            Self::Library => &IconSpec {
+                view_box: 16.0,
+                primitives: &[IconPrimitive::Stroke {
+                    d: "M0.45 0.45 H3.55 V15.55 H0.45 Z M4.85 0.45 H7.95 V15.55 H4.85 Z M10.6 3 L13.6 3 L15.55 15.55 L12.55 15.55 Z",
+                    width: 1.10,
+                    cap: LineCap::Round,
+                }],
+            },
             Self::Calendar => &IconSpec {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Fill {
                     d: "M5.25 9a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5M6 10.75a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0M8 9a.75.75 0 1 0 0-1.5A.75.75 0 0 0 8 9m.75 1.75a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0m2-1.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5M14 4.5A2.5 2.5 0 0 0 11.5 2h-7A2.5 2.5 0 0 0 2 4.5v7A2.5 2.5 0 0 0 4.5 14h7a2.5 2.5 0 0 0 2.5-2.5zM3 6h10v5.5c0 .83-.67 1.5-1.5 1.5h-7A1.5 1.5 0 0 1 3 11.5zm1.5-3h7c.83 0 1.5.67 1.5 1.5V5H3v-.5C3 3.67 3.67 3 4.5 3",
                     rule: FillRule::NonZero,
                 }],
+            },
+            Self::CalendarWeek => &IconSpec {
+                view_box: 16.0,
+                primitives: &[
+                    IconPrimitive::Stroke {
+                        d: "M2 1.25 H13.5 Q14.25 1.25 14.25 2 V13.5 Q14.25 14.25 13.5 14.25 H2 Q1.25 14.25 1.25 13.5 V2 Q1.25 1.25 2 1.25 Z",
+                        width: 1.00,
+                        cap: LineCap::Round,
+                    },
+                    IconPrimitive::Fill {
+                        d: "M3.8 4 H4.8 V11.5 H3.8 Z M7.3 4 H8.3 V11.5 H7.3 Z M10.8 4 H11.8 V11.5 H10.8 Z",
+                        rule: FillRule::NonZero,
+                    },
+                ],
             },
             Self::Clock => &IconSpec {
                 view_box: 16.0,
@@ -1094,7 +1301,21 @@ impl FluentIcon {
             Self::Navigation => &IconSpec {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Fill {
-                    d: "M2 3.5c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5m0 4c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5m0 4c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5",
+                    d: "M2.2 2.5 L14 8 L8.7 9.35 L6.6 14 L5.35 9.35 Z",
+                    rule: FillRule::NonZero,
+                }],
+            },
+            Self::ScrollUp => &IconSpec {
+                view_box: 16.0,
+                primitives: &[IconPrimitive::Fill {
+                    d: "M8 2c.7 0 1.25.3 1.65.95l6.35 8.75c0 1.4-.9 2.5-1.5 2.5H1.5c-1.4 0-1.5-1.1-1.5-2.5l6.35-8.75C6.75 2.3 7.3 2 8 2 Z",
+                    rule: FillRule::NonZero,
+                }],
+            },
+            Self::ScrollDown => &IconSpec {
+                view_box: 16.0,
+                primitives: &[IconPrimitive::Fill {
+                    d: "M1.5 1.8 H14.5 C15.9 1.8 16 2.9 16 4.3 L9.65 13.05 C9.25 13.7 8.7 14 8 14 C7.3 14 6.75 13.7 6.35 13.05 L0 4.3 C0 2.9 0.1 1.8 1.5 1.8 Z",
                     rule: FillRule::NonZero,
                 }],
             },
@@ -1315,6 +1536,13 @@ impl FluentIcon {
                     rule: FillRule::NonZero,
                 }],
             },
+            Self::Favorite => &IconSpec {
+                view_box: 16.0,
+                primitives: &[IconPrimitive::Fill {
+                    d: "M7.2 2.1a.9.9 0 0 1 1.6 0l1.53 3.08 3.4.5a.9.9 0 0 1 .5 1.53l-2.46 2.4.58 3.39a.9.9 0 0 1-1.3.95L8 12.35l-3.04 1.6a.9.9 0 0 1-1.3-.95l.57-3.39-2.46-2.4a.9.9 0 0 1 .5-1.53l3.4-.5zm.8.63L6.55 5.67a.9.9 0 0 1-.68.5l-3.25.47 2.35 2.3c.21.2.3.5.26.79l-.56 3.24 2.91-1.53a.9.9 0 0 1 .84 0l2.9 1.53-.55-3.24a.9.9 0 0 1 .26-.8l2.36-2.3-3.26-.46a.9.9 0 0 1-.67-.5z",
+                    rule: FillRule::NonZero,
+                }],
+            },
             Self::StarFill => &IconSpec {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Fill {
@@ -1526,11 +1754,28 @@ impl FluentIcon {
                 }],
             },
             Self::Wifi => &IconSpec {
-                view_box: 20.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M10.96 13.79a1.3 1.3 0 1 1-1.83 1.83 1.3 1.3 0 0 1 1.83-1.83",
-                    rule: FillRule::NonZero,
-                }],
+                view_box: 16.0,
+                primitives: &[
+                    IconPrimitive::Fill {
+                        d: "M8 12.85A1.35 1.35 0 1 0 8 10.15a1.35 1.35 0 0 0 0 2.7",
+                        rule: FillRule::NonZero,
+                    },
+                    IconPrimitive::Stroke {
+                        d: "M4.08 10 A4.2 4.2 0 0 1 11.92 10",
+                        width: 1.40,
+                        cap: LineCap::Round,
+                    },
+                    IconPrimitive::Stroke {
+                        d: "M2.1 8.1 A6.8 6.8 0 0 1 13.9 8.1",
+                        width: 1.40,
+                        cap: LineCap::Round,
+                    },
+                    IconPrimitive::Stroke {
+                        d: "M0 5.5 A10 10 0 0 1 16 5.5",
+                        width: 1.40,
+                        cap: LineCap::Round,
+                    },
+                ],
             },
             Self::Bluetooth => &IconSpec {
                 view_box: 16.0,
@@ -1550,13 +1795,6 @@ impl FluentIcon {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Fill {
                     d: "M5.5 5a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zm0 3a.5.5 0 0 0-.5.5v2c0 .28.22.5.5.5h5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5zm.5 2V9h4v1zm8-5.5A2.5 2.5 0 0 0 11.5 2h-7A2.5 2.5 0 0 0 2 4.5v7A2.5 2.5 0 0 0 4.5 14h7a2.5 2.5 0 0 0 2.5-2.5zm-11 7v-7C3 3.67 3.67 3 4.5 3h7c.83 0 1.5.67 1.5 1.5v7c0 .83-.67 1.5-1.5 1.5h-7A1.5 1.5 0 0 1 3 11.5",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::ChevronRightMed => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5.65 3.15a.5.5 0 0 0 0 .7L9.79 8l-4.14 4.15a.5.5 0 0 0 .7.7l4.5-4.5a.5.5 0 0 0 0-.7l-4.5-4.5a.5.5 0 0 0-.7 0",
                     rule: FillRule::NonZero,
                 }],
             },
