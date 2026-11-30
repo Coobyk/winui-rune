@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use rune::{el, row, Edge, El, Transition};
+use rune::{Edge, El, Transition, el, row};
 use winui_tokens::{ElevationLevel, WinUiMotion, WinUiTheme};
 
 use crate::primitives::apply_elevation_shadow;
@@ -30,6 +30,14 @@ pub enum SplitViewPanePlacement {
     #[default]
     Left,
     Right,
+}
+
+/// Inner pane-edge border widths in Rune's `[top, right, bottom, left]` order.
+pub(super) fn split_view_inner_border_widths(placement: SplitViewPanePlacement) -> [f32; 4] {
+    match placement {
+        SplitViewPanePlacement::Left => [0.0, 1.0, 0.0, 0.0],
+        SplitViewPanePlacement::Right => [0.0, 0.0, 0.0, 1.0],
+    }
 }
 
 /// Width of the inline pane for a mode/state pair.
@@ -150,9 +158,15 @@ impl<S: 'static> SplitView<S> {
     ) -> El {
         // Divider is on the edge touching content. High contrast token resolution is already
         // handled in WinUiColors.
-        let border = match placement {
-            SplitViewPanePlacement::Left => [0.0, 0.0, 1.0, 0.0],
-            SplitViewPanePlacement::Right => [1.0, 0.0, 0.0, 0.0],
+        let border = split_view_inner_border_widths(placement);
+        let fill = if elevated {
+            if theme.mode.is_high_contrast() {
+                theme.colors.card_bg_solid
+            } else {
+                theme.colors.solid_bg_tertiary
+            }
+        } else {
+            theme.colors.solid_bg_base_alt
         };
         let mut pane_el = el()
             .key(key)
@@ -160,13 +174,13 @@ impl<S: 'static> SplitView<S> {
             .w(width)
             .h_full()
             .clip_rounded(0.0)
-            .fill(theme.colors.solid_bg_base_alt)
+            .fill(fill)
             .border_sides(border, theme.colors.divider_stroke_default)
             .motion(WinUiMotion::fast_invoke())
             .animate_layout()
             .child(pane.w_full().h_full());
         if elevated {
-            pane_el = apply_elevation_shadow(pane_el, theme, ElevationLevel::Flyout);
+            pane_el = apply_elevation_shadow(pane_el, theme, ElevationLevel::Tooltip);
         }
         pane_el
     }
@@ -179,6 +193,7 @@ impl<S: 'static> SplitView<S> {
             .unwrap_or_else(el)
             .grow(1.0)
             .min_w(0.0)
+            .min_h(0.0)
             .h_full();
         let left = self.placement == SplitViewPanePlacement::Left;
         let inline_width = split_view_pane_width(
@@ -235,7 +250,7 @@ impl<S: 'static> SplitView<S> {
                 let mut scrim = el()
                     .key(format!("{key}-light-dismiss"))
                     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                    .fill(theme.colors.smoke_fill_default)
+                    .fill(theme.colors.smoke_fill_default.alpha(0.01))
                     .hit()
                     .a11y_hidden();
                 if let Some(on_dismiss) = self.on_light_dismiss {
@@ -262,12 +277,17 @@ impl<S: 'static> SplitView<S> {
             };
             root.push_child(floating);
         } else {
+            let inline_visible = inline_width > 0.0;
             if left {
-                root.push_child(inline_pane);
+                if inline_visible {
+                    root.push_child(inline_pane);
+                }
                 root.push_child(content);
             } else {
                 root.push_child(content);
-                root.push_child(inline_pane);
+                if inline_visible {
+                    root.push_child(inline_pane);
+                }
             }
         }
         root

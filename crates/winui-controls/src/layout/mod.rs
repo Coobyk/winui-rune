@@ -14,7 +14,7 @@ pub use panels::{
 pub use scroll::{ScrollBar, ScrollMode, ScrollViewer};
 pub use settings_card::{SettingsCard, SettingsCardActionIcon, SettingsExpander};
 pub use split_view::{
-    split_view_pane_width, SplitView, SplitViewDisplayMode, SplitViewPanePlacement,
+    SplitView, SplitViewDisplayMode, SplitViewPanePlacement, split_view_pane_width,
 };
 
 #[cfg(test)]

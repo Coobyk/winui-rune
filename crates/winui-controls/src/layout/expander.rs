@@ -3,12 +3,12 @@
 
 use std::rc::Rc;
 
-use rune::{col, el, row, Cursor, El, Transition};
+use rune::{Cursor, El, Transition, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme, WinUiType};
 
-use crate::primitives::{apply_control_state, apply_focus_visual, divider_h, winui_text};
 use crate::ControlState;
+use crate::primitives::{apply_focus_visual, winui_text};
 
 type ToggleCallback<S> = Rc<dyn Fn(&mut S, bool) + 'static>;
 
@@ -20,6 +20,29 @@ pub enum ExpandDirection {
     Down,
     /// Content opens above the header.
     Up,
+}
+
+/// Header border widths in Rune's `[top, right, bottom, left]` order.
+pub(super) fn expander_header_border_widths(
+    direction: ExpandDirection,
+    expanded: bool,
+) -> [f32; 4] {
+    if !expanded {
+        [1.0, 1.0, 1.0, 1.0]
+    } else if direction == ExpandDirection::Up {
+        [0.0, 1.0, 1.0, 1.0]
+    } else {
+        [1.0, 1.0, 1.0, 1.0]
+    }
+}
+
+/// Expanded-body border widths in Rune's `[top, right, bottom, left]` order.
+pub(super) fn expander_body_border_widths(direction: ExpandDirection) -> [f32; 4] {
+    if direction == ExpandDirection::Up {
+        [1.0, 1.0, 1.0, 1.0]
+    } else {
+        [0.0, 1.0, 1.0, 1.0]
+    }
 }
 
 /// A Windows 11 `Expander`.
@@ -119,12 +142,6 @@ impl<S: 'static> Expander<S> {
         } else {
             theme.colors.text_primary
         };
-        let secondary = if disabled {
-            theme.colors.text_disabled
-        } else {
-            theme.colors.text_secondary
-        };
-
         let root_key = self.key;
         let header_key = format!("{root_key}-header");
         let content_key = format!("{root_key}-content");
@@ -159,20 +176,16 @@ impl<S: 'static> Expander<S> {
             .pr(metrics.expander_chevron_margin.right)
             .corners(header_corners)
             .clip_corners(header_corners)
+            .fill(theme.colors.card_bg_default)
             .hit()
             .focusable(!disabled)
             .press_on_return()
             .cursor(Cursor::Pointer);
-        heading = apply_control_state(
-            heading,
-            state,
-            theme.colors.card_bg_default,
-            theme.colors.control_fill_secondary,
-            theme.colors.control_fill_tertiary,
-            theme.colors.control_fill_disabled,
-        );
         heading = if expanded {
-            heading.border_sides([1.0, 1.0, 0.0, 1.0], theme.colors.card_stroke_default)
+            heading.border_sides(
+                expander_header_border_widths(self.direction, true),
+                theme.colors.card_stroke_default,
+            )
         } else {
             heading.border(1.0, theme.colors.card_stroke_default)
         };
@@ -181,27 +194,45 @@ impl<S: 'static> Expander<S> {
             heading = heading.disabled(true);
         }
 
+        let toggle = if disabled { None } else { self.on_toggle };
         let header_content = self.header_content.unwrap_or_else(|| {
             winui_text(self.header.clone(), WinUiType::medeo().body, ink).truncate()
         });
         heading.push_child(el().grow(1.0).min_w(0.0).center_y().child(header_content));
-        heading.push_child(
-            el().key(chevron_key)
-                .size(
-                    metrics.expander_chevron_button_size,
-                    metrics.expander_chevron_button_size,
-                )
-                .ml(metrics.expander_chevron_margin.left)
-                .center()
-                .radius(radii.control)
-                .fill(theme.colors.subtle_fill_transparent)
-                .a11y_hidden()
-                .child(
-                    Self::chevron_icon(self.direction, expanded)
-                        .el(metrics.expander_chevron_glyph_size, secondary),
-                ),
+
+        let chevron_fill = match state {
+            ControlState::Hover => theme.colors.subtle_fill_secondary,
+            ControlState::Pressed => theme.colors.subtle_fill_tertiary,
+            ControlState::Rest | ControlState::Disabled => theme.colors.subtle_fill_transparent,
+        };
+        let mut chevron_well = el()
+            .key(chevron_key)
+            .size(
+                metrics.expander_chevron_button_size,
+                metrics.expander_chevron_button_size,
+            )
+            .ml(metrics.expander_chevron_margin.left)
+            .center()
+            .radius(radii.control)
+            .fill(chevron_fill)
+            .a11y_hidden();
+        if state == ControlState::Rest {
+            chevron_well = chevron_well
+                .hover_fill(theme.colors.subtle_fill_secondary)
+                .press_fill(theme.colors.subtle_fill_tertiary);
+        }
+        if let Some(toggle) = toggle.clone() {
+            chevron_well = chevron_well
+                .hit()
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut S| toggle(s, !expanded));
+        }
+        chevron_well.push_child(
+            Self::chevron_icon(self.direction, expanded)
+                .el(metrics.expander_chevron_glyph_size, ink),
         );
-        if let Some(toggle) = self.on_toggle {
+        heading.push_child(chevron_well);
+        if let Some(toggle) = toggle {
             heading = heading.on_press(move |s: &mut S| toggle(s, !expanded));
         }
 
@@ -211,25 +242,26 @@ impl<S: 'static> Expander<S> {
             .clip_corners([radius, radius, radius, radius]);
         let body_content = self.content.unwrap_or_else(el);
         if expanded {
-            let body = col()
+            let mut body = col()
                 .key(content_key)
                 .w_full()
+                .min_h(48.0)
                 .padding(metrics.expander_content_padding)
                 .corners(body_corners)
                 .clip_corners(body_corners)
                 .fill(theme.colors.card_bg_secondary)
-                .border_sides([0.0, 1.0, 1.0, 1.0], theme.colors.card_stroke_default)
+                .border_sides(
+                    expander_body_border_widths(self.direction),
+                    theme.colors.card_stroke_default,
+                )
                 .motion(WinUiMotion::expander())
-                .transition(Transition::opacity().combined(Transition::scale(0.98)))
-                .child(body_content);
-            let separator = divider_h(theme);
+                .transition(Transition::opacity().combined(Transition::scale(0.98)));
+            body.push_child(body_content);
             if up {
                 root.push_child(body);
-                root.push_child(separator);
                 root.push_child(heading);
             } else {
                 root.push_child(heading);
-                root.push_child(separator);
                 root.push_child(body);
             }
         } else {

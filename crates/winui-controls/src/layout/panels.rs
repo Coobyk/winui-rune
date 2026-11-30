@@ -1,10 +1,10 @@
 //! WinUI-style layout panels implemented as small ergonomic wrappers over Rune layout.
 
-use rune::{col, el, row, Color, El};
+use rune::{Color, El, col, el, row};
 use winui_tokens::{EdgeInsets, ElevationLevel, WinUiRadii, WinUiTheme};
 
-use crate::primitives::apply_elevation_shadow;
 use crate::Orientation;
+use crate::primitives::apply_elevation_shadow;
 
 fn apply_insets(mut element: El, insets: EdgeInsets) -> El {
     element = element
@@ -13,6 +13,12 @@ fn apply_insets(mut element: El, insets: EdgeInsets) -> El {
         .pt(insets.top)
         .pb(insets.bottom);
     element
+}
+
+/// Converts XAML `Thickness` edges (`left, top, right, bottom`) to Rune's
+/// `[top, right, bottom, left]` border-side order.
+pub(super) fn rune_border_widths(insets: EdgeInsets) -> [f32; 4] {
+    [insets.top, insets.right, insets.bottom, insets.left]
 }
 
 /// A WinUI-style Border container.
@@ -113,7 +119,7 @@ impl Border {
             {
                 element = element.border(t.left, brush);
             } else {
-                element = element.border_sides([t.left, t.top, t.right, t.bottom], brush);
+                element = element.border_sides(rune_border_widths(t), brush);
             }
         }
         if let Some(level) = self.elevation {

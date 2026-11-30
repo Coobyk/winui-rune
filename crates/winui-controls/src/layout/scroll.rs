@@ -5,18 +5,23 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{col, el, row, Cursor, Drag, El, Live, Phase, ScrollPos, ScrollSpec, Tx};
+use rune::{Cursor, Drag, El, Live, Phase, ScrollPos, ScrollSpec, Tx, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMotion, WinUiRadii, WinUiTheme};
 
 use crate::Orientation;
 
-const SCROLLBAR_HIT: f32 = 12.0;
-const SCROLLBAR_THIN: f32 = 2.0;
-const SCROLLBAR_WIDE: f32 = 6.0;
+const OVERLAY_SCROLLBAR_HIT: f32 = 12.0;
+const OVERLAY_SCROLLBAR_THIN: f32 = 2.0;
+const OVERLAY_SCROLLBAR_WIDE: f32 = 6.0;
+const OVERLAY_SCROLLBAR_EDGE_INSET: f32 = 2.0;
+const SCROLLBAR_STRIP: f32 = 16.0;
+const SCROLLBAR_THIN: f32 = 6.0;
+const SCROLLBAR_WIDE: f32 = 8.0;
 const SCROLLBAR_EDGE_INSET: f32 = 2.0;
-const SCROLLBAR_MIN_THUMB: f32 = 20.0;
-const SCROLLBAR_ARROW: f32 = 12.0;
+const SCROLLBAR_MIN_THUMB: f32 = 30.0;
+const SCROLLBAR_ARROW: f32 = 16.0;
+const SCROLLBAR_ARROW_GLYPH: f32 = 8.0;
 
 /// Scroll axes enabled on a [`ScrollViewer`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -67,11 +72,7 @@ impl WinUiScrollBarLive {
 
     fn axis(self: &Rc<Self>) -> usize {
         // Rune scroll vectors are `[x, y]`.
-        if self.horizontal {
-            0
-        } else {
-            1
-        }
+        if self.horizontal { 0 } else { 1 }
     }
 
     fn thumb_metrics(self: &Rc<Self>) -> Option<(f32, f32, f32)> {
@@ -96,9 +97,9 @@ impl WinUiScrollBarLive {
 
     fn visual_width(self: &Rc<Self>) -> f32 {
         if self.hover.get() || self.pressed.get() {
-            SCROLLBAR_WIDE
+            OVERLAY_SCROLLBAR_WIDE
         } else {
-            SCROLLBAR_THIN
+            OVERLAY_SCROLLBAR_THIN
         }
     }
 
@@ -107,7 +108,7 @@ impl WinUiScrollBarLive {
             return [0.0; 4];
         };
         let w = self.visual_width();
-        let cross = SCROLLBAR_HIT - SCROLLBAR_EDGE_INSET - w;
+        let cross = OVERLAY_SCROLLBAR_HIT - OVERLAY_SCROLLBAR_EDGE_INSET - w;
         if self.horizontal {
             [start, cross, len, w]
         } else {
@@ -124,15 +125,15 @@ impl WinUiScrollBarLive {
         if self.horizontal {
             [
                 0.0,
-                at.viewport[1] - SCROLLBAR_HIT,
+                at.viewport[1] - OVERLAY_SCROLLBAR_HIT,
                 at.viewport[0],
-                SCROLLBAR_HIT,
+                OVERLAY_SCROLLBAR_HIT,
             ]
         } else {
             [
-                at.viewport[0] - SCROLLBAR_HIT,
+                at.viewport[0] - OVERLAY_SCROLLBAR_HIT,
                 0.0,
-                SCROLLBAR_HIT,
+                OVERLAY_SCROLLBAR_HIT,
                 at.viewport[axis],
             ]
         }
@@ -403,7 +404,7 @@ impl Default for ScrollViewer {
 
 fn normalized_thumb(value: f32, viewport_ratio: f32, track_len: f32) -> (f32, f32) {
     let ratio = viewport_ratio.clamp(0.05, 1.0);
-    let len = (track_len * ratio).max(16.0).min(track_len);
+    let len = (track_len * ratio).max(SCROLLBAR_MIN_THUMB).min(track_len);
     let travel = (track_len - len).max(0.0);
     (travel * value.clamp(0.0, 1.0), len)
 }
@@ -417,7 +418,7 @@ fn standalone_thumb_rect(
 ) -> [f32; 4] {
     let (start, len) = normalized_thumb(value, viewport_ratio, track_len);
     let w = if wide { SCROLLBAR_WIDE } else { SCROLLBAR_THIN };
-    let cross = SCROLLBAR_HIT - SCROLLBAR_EDGE_INSET - w;
+    let cross = SCROLLBAR_STRIP - SCROLLBAR_EDGE_INSET - w;
     match orientation {
         Orientation::Vertical => [cross, start, w, len],
         Orientation::Horizontal => [start, cross, len, w],
@@ -427,8 +428,8 @@ fn standalone_thumb_rect(
 /// A standalone visual WinUI 3 scrollbar control.
 ///
 /// `value` is normalized to `0.0..=1.0`; `viewport_ratio` is the visible fraction of content.
-/// In rest the thumb is a 2 px pill, widening live to 6 px under the pointer. `expanded(true)`
-/// adds the Windows-style 12 px arrow buttons at both ends.
+/// In rest the thumb is a 6 px pill, widening live to 8 px under the pointer in the 16 px
+/// mouse-mode strip. `expanded(true)` adds the Windows-style 16 px arrow buttons at both ends.
 pub struct ScrollBar<S: 'static> {
     key: Option<String>,
     orientation: Orientation,
@@ -504,7 +505,7 @@ impl<S: 'static> ScrollBar<S> {
             .center()
             .radius(2.0)
             .a11y_hidden()
-            .child(icon.el(10.0, color));
+            .child(icon.el(SCROLLBAR_ARROW_GLYPH, color));
         if let Some(on_change) = on_change {
             button = button
                 .hit()
@@ -573,15 +574,26 @@ impl<S: 'static> ScrollBar<S> {
                     return;
                 }
                 let track_len = if vertical { d.h } else { d.w }.max(1.0);
-                let (_, thumb_len) = normalized_thumb(value, viewport_ratio, track_len);
-                let travel = (track_len - thumb_len).max(1.0);
+                let (thumb_start, thumb_len) = normalized_thumb(value, viewport_ratio, track_len);
+                let travel = (track_len - thumb_len).max(0.0);
+                if travel <= 0.0 {
+                    return;
+                }
                 let pointer = if vertical { d.y } else { d.x };
-                on_change(s, (pointer / travel).clamp(0.0, 1.0));
+                if d.phase == Phase::Down {
+                    d.data = if (thumb_start..=thumb_start + thumb_len).contains(&pointer) {
+                        pointer - thumb_start
+                    } else {
+                        thumb_len / 2.0
+                    };
+                }
+                let start = (pointer - d.data).clamp(0.0, travel);
+                on_change(s, (start / travel).clamp(0.0, 1.0));
             });
         }
         track = match orientation {
-            Orientation::Vertical => track.w(SCROLLBAR_HIT).h(track_len),
-            Orientation::Horizontal => track.w(track_len).h(SCROLLBAR_HIT),
+            Orientation::Vertical => track.w(SCROLLBAR_STRIP).h(track_len),
+            Orientation::Horizontal => track.w(track_len).h(SCROLLBAR_STRIP),
         };
 
         let mut root = if vertical { col() } else { row() }.center();

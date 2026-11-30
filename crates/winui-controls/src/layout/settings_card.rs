@@ -2,11 +2,13 @@
 
 use std::rc::Rc;
 
-use rune::{col, el, row, Color, Cursor, El, Transition};
+use rune::{Color, Cursor, El, Transition, col, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMotion, WinUiRadii, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiMotion, WinUiRadii, WinUiTheme, WinUiType, control_elevation_border};
 
-use crate::primitives::{apply_control_state, apply_focus_visual, divider_h, winui_text};
+use crate::primitives::{
+    apply_control_state, apply_elevation_border, apply_focus_visual, winui_text,
+};
 use crate::{ControlState, IconSource};
 
 type PressCallback<S> = Rc<dyn Fn(&mut S) + 'static>;
@@ -39,6 +41,18 @@ fn action_icon(icon: FluentIcon, color: Color) -> El {
     icon.el(12.0, color).a11y_hidden()
 }
 
+fn settings_expander_item(key: String, item: El, theme: &WinUiTheme) -> El {
+    el().key(key)
+        .w_full()
+        .min_h(52.0)
+        .pl(58.0)
+        .pr(44.0)
+        .py(12.0)
+        .radius(0.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], theme.colors.card_stroke_default)
+        .child(item)
+}
+
 fn settings_text_column(
     header: &str,
     description: Option<&str>,
@@ -49,8 +63,7 @@ fn settings_text_column(
         .grow(1.0)
         .min_w(0.0)
         .self_center()
-        .gap(2.0)
-        .child(winui_text(header, WinUiType::medeo().body, ink).truncate());
+        .child(winui_text(header, WinUiType::medeo().body, ink).wrap());
     if let Some(description) = description {
         text_col.push_child(winui_text(description, WinUiType::medeo().caption, secondary).wrap());
     }
@@ -88,24 +101,40 @@ fn settings_header_surface<S: 'static>(
     let mut surface = row()
         .key(key)
         .w_full()
+        .min_w(148.0)
         .min_h(if compact { 52.0 } else { 68.0 })
         .center_y()
-        .gap(16.0)
-        .px(16.0)
-        .py(14.0)
+        .padding(16.0)
         .corners(corners)
         .clip_corners(corners)
         .role(if clickable { "button" } else { "group" })
         .label(header.clone());
+    let (hover_fill, pressed_fill) = if clickable {
+        (
+            theme.colors.subtle_fill_secondary,
+            theme.colors.subtle_fill_tertiary,
+        )
+    } else {
+        (
+            theme.colors.control_fill_secondary,
+            theme.colors.control_fill_tertiary,
+        )
+    };
     surface = apply_control_state(
         surface,
         state,
         theme.colors.card_bg_default,
-        theme.colors.control_fill_secondary,
-        theme.colors.control_fill_tertiary,
+        hover_fill,
+        pressed_fill,
         theme.colors.control_fill_disabled,
     );
-    surface = if expanded_border {
+    surface = if clickable && !expanded_border {
+        apply_elevation_border(
+            surface,
+            control_elevation_border(theme.mode, &theme.colors),
+            1.0,
+        )
+    } else if expanded_border {
         surface.border_sides([1.0, 1.0, 0.0, 1.0], theme.colors.card_stroke_default)
     } else {
         surface.border(1.0, theme.colors.card_stroke_default)
@@ -117,7 +146,7 @@ fn settings_header_surface<S: 'static>(
             .press_on_return()
             .cursor(Cursor::Pointer);
         surface = apply_focus_visual(surface, theme, radii.control);
-        if let Some(on_press) = on_press {
+        if !disabled && let Some(on_press) = on_press {
             surface = surface.on_press(move |s: &mut S| on_press(s));
         }
     }
@@ -128,6 +157,7 @@ fn settings_header_surface<S: 'static>(
     if let Some(icon) = leading_icon {
         surface.push_child(
             el().size(20.0, 20.0)
+                .mr(20.0)
                 .center()
                 .a11y_hidden()
                 .child(icon.el(20.0, secondary)),
@@ -140,7 +170,7 @@ fn settings_header_surface<S: 'static>(
         secondary,
     ));
     if trailing.is_some() || action_icon_kind.resolve(clickable).is_some() {
-        let mut end = row().center_y().gap(12.0);
+        let mut end = row().ml(16.0).center_y().gap(12.0);
         if let Some(trailing) = trailing {
             end.push_child(trailing);
         }
@@ -402,12 +432,14 @@ impl<S: 'static> SettingsExpander<S> {
         let mut root = col()
             .key(root_key)
             .w_full()
+            .items_stretch()
             .clip_corners([radius, radius, radius, radius]);
         root.push_child(header);
         if expanded {
             let mut body = col()
-                .key(content_key)
+                .key(content_key.clone())
                 .w_full()
+                .items_stretch()
                 .corners([0.0, 0.0, radius, radius])
                 .clip_corners([0.0, 0.0, radius, radius])
                 .fill(theme.colors.card_bg_secondary)
@@ -415,12 +447,12 @@ impl<S: 'static> SettingsExpander<S> {
                 .motion(WinUiMotion::expander())
                 .transition(Transition::opacity().combined(Transition::scale(0.98)));
             for (index, item) in self.items.into_iter().enumerate() {
-                if index > 0 {
-                    body.push_child(divider_h(theme));
-                }
-                body.push_child(item);
+                body.push_child(settings_expander_item(
+                    format!("{content_key}-item-{index}"),
+                    item,
+                    theme,
+                ));
             }
-            root.push_child(divider_h(theme));
             root.push_child(body);
         }
         root
