@@ -165,6 +165,15 @@ impl<S: 'static> MenuBarItem<S> {
     }
 }
 
+fn entry_reserves_leading_lane<S: 'static>(entry: &MenuBarEntry<S>) -> bool {
+    matches!(
+        entry,
+        MenuBarEntry::Item { icon: Some(_), .. }
+            | MenuBarEntry::Toggle { .. }
+            | MenuBarEntry::Radio { .. }
+    )
+}
+
 fn menu_entry_element<S: 'static>(
     entry: MenuBarEntry<S>,
     menu_key: &str,
@@ -172,6 +181,7 @@ fn menu_entry_element<S: 'static>(
     theme: &WinUiTheme,
     dismiss: Option<MenuAction<S>>,
     close_on_invoke: bool,
+    reserve_leading_lane: bool,
 ) -> El {
     match entry {
         MenuBarEntry::Item {
@@ -195,6 +205,7 @@ fn menu_entry_element<S: 'static>(
                 &text,
                 "menuitem",
                 leading,
+                reserve_leading_lane,
                 shortcut.as_deref(),
                 None,
                 disabled,
@@ -226,6 +237,7 @@ fn menu_entry_element<S: 'static>(
                 &text,
                 "menuitemcheckbox",
                 leading,
+                reserve_leading_lane,
                 shortcut.as_deref(),
                 Some(checked),
                 disabled,
@@ -249,6 +261,7 @@ fn menu_entry_element<S: 'static>(
                 &text,
                 "menuitemradio",
                 leading,
+                reserve_leading_lane,
                 None,
                 Some(selected),
                 disabled,
@@ -269,6 +282,7 @@ fn dropdown_surface<S: 'static>(
     close_on_invoke: bool,
 ) -> El {
     let metrics = WinUiMetrics::default();
+    let reserve_leading_lane = entries.iter().any(entry_reserves_leading_lane);
     let mut list = col().key(format!("{menu_key}-items")).w_full();
     for (index, entry) in entries.into_iter().enumerate() {
         list.push_child(menu_entry_element(
@@ -278,6 +292,7 @@ fn dropdown_surface<S: 'static>(
             theme,
             dismiss.clone(),
             close_on_invoke,
+            reserve_leading_lane,
         ));
     }
 
@@ -288,7 +303,7 @@ fn dropdown_surface<S: 'static>(
         .min_w(metrics.flyout_min_width)
         .max_w(metrics.flyout_max_width)
         .max_h(metrics.flyout_max_height)
-        .padding(4.0)
+        .py(2.0)
         .child(list)
 }
 
@@ -357,11 +372,11 @@ fn trigger_element<S: 'static>(
 
 /// Classic Windows 11 top MenuBar.
 ///
-/// The bar is 32 px high and hosts `File`/`Edit`/`View`-style triggers with 10 px horizontal
-/// padding, 14 px body text, 4 px rounded corners, subtle hover fills, and a persistent subtle
-/// fill while open. Dropdown visibility is application-controlled through `.open_menu(...)`;
-/// the open menu is mounted into [`OverlayLayer`] with flyout elevation, acrylic material,
-/// anchored-fit placement, and transparent light-dismiss.
+/// The bar is 40 px high and hosts vertically centered 32 px `File`/`Edit`/`View`-style
+/// triggers with 10 px horizontal padding, 14 px body text, 4 px rounded corners, subtle hover
+/// fills, and a persistent subtle fill while open. Dropdown visibility is application-controlled
+/// through `.open_menu(...)`; the open menu is mounted into [`OverlayLayer`] with flyout
+/// elevation, acrylic material, anchored-fit placement, and transparent light-dismiss.
 pub struct MenuBar<S: 'static> {
     theme: WinUiTheme,
     key: String,
@@ -440,7 +455,7 @@ impl<S: 'static> MenuBar<S> {
             .key(key.clone())
             .role("menubar")
             .w_full()
-            .min_h(32.0)
+            .min_h(40.0)
             .center_y();
 
         let mut open_entries = None;

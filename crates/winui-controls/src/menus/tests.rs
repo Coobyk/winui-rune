@@ -226,6 +226,13 @@ fn command_bar_hosts_primary_commands_and_mounts_overflow_menu() {
     assert!(rt.presented("cmd-overflow-menu").is_some());
     assert!(rt.presented("cmd-overflow-menu-settings").is_some());
     assert!(rt.presented("cmd-overflow-menu-pin").is_some());
+    let overflow_surface = rect(&rt, "cmd-overflow-menu");
+    let overflow_row = rect(&rt, "cmd-overflow-menu-settings");
+    assert!((overflow_row[0] - overflow_surface[0] - 4.0).abs() < 0.01);
+    assert!(
+        (overflow_surface[0] + overflow_surface[2] - overflow_row[0] - overflow_row[2] - 4.0).abs()
+            < 0.01
+    );
 
     click(&mut rt, "cmd-overflow-menu-settings");
     assert_eq!(rt.state.settings, 1);
@@ -241,6 +248,96 @@ fn command_bar_hosts_primary_commands_and_mounts_overflow_menu() {
     assert!(rt.state.open);
     rt.frame(1.0 / 60.0);
     assert!(rt.presented("cmd-overflow-menu").is_some());
+}
+
+#[derive(Default)]
+struct SpillState {
+    open: bool,
+    secondary: bool,
+    presses: usize,
+}
+
+fn command_bar_spill_view(s: &SpillState, _: &mut Cx<SpillState>) -> El {
+    let theme = WinUiTheme::dark();
+    let mut overlays = OverlayLayer::new();
+    let secondary = if s.secondary {
+        vec![CommandBarItem::button(
+            "settings",
+            icon(FluentIcon::Settings),
+            "Settings",
+            |_: &mut SpillState| {},
+        )]
+    } else {
+        Vec::new()
+    };
+    let bar = CommandBar::<SpillState>::new(theme)
+        .key("spill")
+        .primary_commands(vec![
+            CommandBarItem::button("one", icon(FluentIcon::Add), "One", |_: &mut SpillState| {}),
+            CommandBarItem::button(
+                "two",
+                icon(FluentIcon::Edit),
+                "Two",
+                |_: &mut SpillState| {},
+            ),
+            CommandBarItem::button(
+                "three",
+                icon(FluentIcon::Share),
+                "Three",
+                |s: &mut SpillState| s.presses += 1,
+            ),
+            CommandBarItem::button(
+                "four",
+                icon(FluentIcon::Delete),
+                "Four",
+                |_: &mut SpillState| {},
+            ),
+        ])
+        .secondary_commands(secondary)
+        .max_visible_primary(2)
+        .overflow_open(s.open)
+        .build(&mut overlays);
+    winui_root(&theme, col().w_full().h_full().child(bar), overlays)
+}
+
+fn spill_runtime(secondary: bool) -> Runtime<SpillState> {
+    let mut rt = Runtime::new(
+        SpillState {
+            open: true,
+            secondary,
+            presses: 0,
+        },
+        command_bar_spill_view,
+        (520.0, 240.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+    rt
+}
+
+#[test]
+fn command_bar_spills_excess_primary_commands_into_overflow_above_secondary_commands() {
+    let mut rt = spill_runtime(true);
+    assert!(rt.presented("one").is_some());
+    assert!(rt.presented("two").is_some());
+    assert!(rt.presented("three").is_none());
+    assert!(rt.presented("spill-overflow-menu-three").is_some());
+    assert!(rt.presented("spill-overflow-menu-four").is_some());
+    assert!(rt.presented("spill-overflow-menu-separator-2").is_some());
+    assert!(rt.presented("spill-overflow-menu-settings").is_some());
+    assert!(
+        rect(&rt, "spill-overflow-menu-four")[1] < rect(&rt, "spill-overflow-menu-settings")[1],
+        "spilled primary commands must precede secondary commands"
+    );
+
+    click(&mut rt, "spill-overflow-menu-three");
+    assert_eq!(rt.state.presses, 1);
+
+    let rt = spill_runtime(false);
+    assert!(rt.presented("spill-overflow-button").is_some());
+    assert!(rt.presented("spill-overflow-menu-three").is_some());
+    assert!(rt.presented("spill-overflow-menu-separator-2").is_none());
 }
 
 fn command_bar_flyout_view(s: &MenuTestState, _: &mut Cx<MenuTestState>) -> El {
@@ -323,6 +420,18 @@ fn command_bar_flyout_mounts_compact_toolbar_and_expanded_secondary_menu() {
     assert_size(rect(&rt, "copy"), 40.0, 36.0);
     assert_eq!(rect(&rt, "cbf-secondary-divider")[3], 1.0);
     assert!(rt.presented("cbf-secondary-select-all").is_some());
+    let flyout_surface = rect(&rt, "cbf");
+    let primary = rect(&rt, "cbf-primary");
+    assert!((primary[0] - flyout_surface[0] - 4.0).abs() < 0.01);
+    assert!((primary[1] - flyout_surface[1] - 2.0).abs() < 0.01);
+    let expand = rect(&rt, "cbf-expand-button");
+    assert!((primary[0] + primary[2] - expand[0] - expand[2]).abs() < 0.01);
+    let secondary_row = rect(&rt, "cbf-secondary-select-all");
+    assert!((secondary_row[0] - flyout_surface[0] - 4.0).abs() < 0.01);
+    assert!(
+        (flyout_surface[0] + flyout_surface[2] - secondary_row[0] - secondary_row[2] - 4.0).abs()
+            < 0.01
+    );
 
     click(&mut rt, "cbf-secondary-select-all");
     assert_eq!(rt.state.flyout_invocations, 1);
@@ -394,9 +503,10 @@ fn menu_bar_renders_triggers_and_mounts_open_dropdown_entries() {
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
 
-    assert_eq!(rect(&rt, "mb")[3], 32.0);
+    assert_eq!(rect(&rt, "mb")[3], 40.0);
     assert_eq!(rect(&rt, "file-trigger")[3], 32.0);
     assert_eq!(rect(&rt, "edit-trigger")[3], 32.0);
+    assert!((rect(&rt, "file-trigger")[1] - rect(&rt, "mb")[1] - 4.0).abs() < 0.01);
     assert!(rt.presented("mb-menu-0-light-dismiss").is_some());
     assert!(rt.presented("mb-menu-0").is_some());
     assert!(rt.presented("mb-menu-0-save").is_some());
@@ -413,6 +523,83 @@ fn menu_bar_renders_triggers_and_mounts_open_dropdown_entries() {
     rt.settle_all();
     rt.frame(1.0 / 60.0);
     assert!(rt.presented("mb-menu-0").is_none());
+}
+
+#[derive(Default)]
+struct LaneMenuState {
+    mode: usize,
+}
+
+fn lane_menu_view(s: &LaneMenuState, _: &mut Cx<LaneMenuState>) -> El {
+    let theme = WinUiTheme::light();
+    let mut overlays = OverlayLayer::new();
+    let entries: Vec<MenuBarEntry<LaneMenuState>> = match s.mode {
+        0 => vec![
+            MenuBarEntry::item("new", "New", |_: &mut LaneMenuState| {}),
+            MenuBarEntry::item("open", "Open", |_: &mut LaneMenuState| {}),
+        ],
+        1 => vec![
+            MenuBarEntry::item("save", "Save", |_: &mut LaneMenuState| {})
+                .with_icon(icon(FluentIcon::Save)),
+            MenuBarEntry::item("plain", "Plain", |_: &mut LaneMenuState| {}),
+        ],
+        _ => vec![
+            MenuBarEntry::item("plain", "Plain", |_: &mut LaneMenuState| {}),
+            MenuBarEntry::toggle(
+                "toggle",
+                "Toggle",
+                false,
+                |_: &mut LaneMenuState, _: bool| {},
+            ),
+        ],
+    };
+    let bar = MenuBar::<LaneMenuState>::new(theme)
+        .key("lane")
+        .item(
+            MenuBarItem::new("File")
+                .key("lane-trigger")
+                .entries(entries),
+        )
+        .open_menu(Some(0))
+        .build(&mut overlays);
+    winui_root(&theme, col().w_full().h_full().child(bar), overlays)
+}
+
+fn lane_runtime(mode: usize) -> Runtime<LaneMenuState> {
+    let mut rt = Runtime::new(
+        LaneMenuState { mode },
+        lane_menu_view,
+        (420.0, 260.0),
+        Env::new(false, 1.0),
+    );
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+    rt
+}
+
+#[test]
+fn menu_rows_reserve_leading_lane_only_when_menu_has_icons_or_marks() {
+    let rt = lane_runtime(0);
+    assert!(rt.presented("lane-menu-0-new-leading").is_none());
+    assert!(rt.presented("lane-menu-0-open-leading").is_none());
+    let surface = rect(&rt, "lane-menu-0");
+    let row = rect(&rt, "lane-menu-0-new");
+    assert!(
+        (row[0] - surface[0] - 4.0).abs() < 0.01,
+        "row left inset must be exactly the item margin: surface={surface:?} row={row:?}"
+    );
+    assert!(
+        (surface[0] + surface[2] - row[0] - row[2] - 4.0).abs() < 0.01,
+        "row right inset must be exactly the item margin: surface={surface:?} row={row:?}"
+    );
+
+    let rt = lane_runtime(1);
+    assert!(rt.presented("lane-menu-0-save-leading").is_some());
+    assert!(rt.presented("lane-menu-0-plain-leading").is_some());
+
+    let rt = lane_runtime(2);
+    assert!(rt.presented("lane-menu-0-plain-leading").is_some());
+    assert!(rt.presented("lane-menu-0-toggle-leading").is_some());
 }
 
 fn swipe_items() -> (Vec<SwipeItem<MenuTestState>>, Vec<SwipeItem<MenuTestState>>) {
@@ -473,6 +660,84 @@ fn swipe_control_reveals_left_and_right_action_strips_in_static_state() {
     assert_size(rect(&rt, "swipe-left-actions"), 76.0, 48.0);
     assert_size(rect(&rt, "swipe-right-actions"), 76.0, 48.0);
     assert!((rect(&rt, "swipe-content")[0] - 76.0).abs() < 0.01);
+}
+
+fn inactive_swipe_action_view(_: &MenuTestState, _: &mut Cx<MenuTestState>) -> El {
+    let theme = WinUiTheme::dark();
+    let item = SwipeItem::<MenuTestState>::new(
+        "hidden-delete",
+        "Delete",
+        theme.colors.system_critical,
+        |s: &mut MenuTestState| s.swipe_invocations += 1,
+    );
+    let hidden_action = swipe_control::swipe_item_element::<MenuTestState>(
+        item,
+        "swipe-hit-test",
+        SwipeSide::Left,
+        0,
+        76.0,
+        &theme,
+        None,
+        true,
+        false,
+    )
+    .absolute(0.0, 0.0);
+
+    el().key("swipe-hit-test-root")
+        .size(100.0, 50.0)
+        .child(
+            el().key("underlay")
+                .absolute(0.0, 0.0)
+                .size(100.0, 50.0)
+                .fill(theme.colors.control_fill_default)
+                .hit()
+                .on_press(|s: &mut MenuTestState| s.presses += 1),
+        )
+        .child(hidden_action)
+}
+
+#[test]
+fn inactive_swipe_actions_do_not_hit_test_or_invoke() {
+    let mut rt = Runtime::new(
+        MenuTestState::default(),
+        inactive_swipe_action_view,
+        (120.0, 70.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+
+    click(&mut rt, "underlay");
+    assert_eq!(rt.state.presses, 1);
+    assert_eq!(rt.state.swipe_invocations, 0);
+}
+
+#[test]
+fn swipe_control_tracks_pointer_drag_live_and_springs_back_below_threshold() {
+    let mut rt = Runtime::new(
+        MenuTestState::default(),
+        swipe_view,
+        (260.0, 80.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+
+    rt.pointer_down(120.0, 24.0);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(150.0, 24.0);
+    rt.frame(1.0 / 60.0);
+    let dragged = rect(&rt, "swipe-content")[0];
+    assert!(
+        (dragged - 30.0).abs() < 1.0,
+        "content should follow the pointer before the reveal threshold: x={dragged}"
+    );
+    assert_eq!(rt.state.revealed, None);
+
+    rt.pointer_up(150.0, 24.0);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.revealed, None);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    assert!(rect(&rt, "swipe-content")[0].abs() < 0.01);
 }
 
 #[test]

@@ -209,6 +209,13 @@ fn build_primary_item<S: 'static>(
     }
 }
 
+fn command_reserves_leading_lane<S: 'static>(item: &CommandBarItem<S>) -> bool {
+    matches!(
+        item,
+        CommandBarItem::Button { icon: Some(_), .. } | CommandBarItem::Toggle { .. }
+    )
+}
+
 fn overflow_entry<S: 'static>(
     item: CommandBarItem<S>,
     menu_key: &str,
@@ -216,6 +223,7 @@ fn overflow_entry<S: 'static>(
     theme: &WinUiTheme,
     dismiss: Option<MenuAction<S>>,
     close_on_invoke: bool,
+    reserve_leading_lane: bool,
 ) -> El {
     match item {
         CommandBarItem::Button {
@@ -239,6 +247,7 @@ fn overflow_entry<S: 'static>(
                 &label,
                 "menuitem",
                 leading,
+                reserve_leading_lane,
                 shortcut.as_deref(),
                 None,
                 disabled,
@@ -275,6 +284,7 @@ fn overflow_entry<S: 'static>(
                 &label,
                 "menuitemcheckbox",
                 leading,
+                reserve_leading_lane,
                 shortcut.as_deref(),
                 Some(checked),
                 disabled,
@@ -299,6 +309,7 @@ fn overflow_menu_surface<S: 'static>(
 ) -> El {
     let metrics = WinUiMetrics::default();
     let menu_key = format!("{key}-overflow-menu");
+    let reserve_leading_lane = commands.iter().any(command_reserves_leading_lane);
     let mut entries = col().key(format!("{menu_key}-items")).w_full();
     for (index, item) in commands.into_iter().enumerate() {
         entries.push_child(overflow_entry(
@@ -308,6 +319,7 @@ fn overflow_menu_surface<S: 'static>(
             theme,
             dismiss.clone(),
             close_on_invoke,
+            reserve_leading_lane,
         ));
     }
 
@@ -318,7 +330,7 @@ fn overflow_menu_surface<S: 'static>(
         .min_w(160.0)
         .max_w(metrics.flyout_max_width)
         .max_h(metrics.flyout_max_height)
-        .padding(4.0)
+        .py(2.0)
         .child(entries)
 }
 
@@ -326,9 +338,10 @@ fn overflow_menu_surface<S: 'static>(
 ///
 /// The bar uses compact 40 px height. Optional custom content is left-aligned, primary commands
 /// are right-aligned after it, and a 40 x 36 px ellipsis button appears whenever secondary
-/// commands exist. Overflow projection is controlled by application state through
-/// `.overflow_open(...)`; when true the menu is mounted into the supplied [`OverlayLayer`] with
-/// transparent light-dismiss and room-aware anchored placement.
+/// commands exist or `.max_visible_primary(...)` spills primary commands into overflow. Overflow
+/// projection is controlled by application state through `.overflow_open(...)`; when true the
+/// menu is mounted into the supplied [`OverlayLayer`] with transparent light-dismiss and
+/// room-aware anchored placement.
 pub struct CommandBar<S: 'static> {
     theme: WinUiTheme,
     key: String,
@@ -336,6 +349,7 @@ pub struct CommandBar<S: 'static> {
     secondary_commands: Vec<CommandBarItem<S>>,
     content: Option<El>,
     default_label_position: LabelPosition,
+    max_visible_primary: usize,
     overflow_open: bool,
     close_on_invoke: bool,
     on_overflow_toggle: Option<MenuAction<S>>,
@@ -351,6 +365,7 @@ impl<S: 'static> CommandBar<S> {
             secondary_commands: Vec::new(),
             content: None,
             default_label_position: LabelPosition::Right,
+            max_visible_primary: usize::MAX,
             overflow_open: false,
             close_on_invoke: true,
             on_overflow_toggle: None,
@@ -393,6 +408,14 @@ impl<S: 'static> CommandBar<S> {
         self
     }
 
+    /// Maximum number of primary command slots shown directly in the bar. Any remaining primary
+    /// commands spill, in order, into the overflow menu above the secondary commands. The
+    /// default is effectively unlimited, preserving the classic application-controlled layout.
+    pub fn max_visible_primary(mut self, max: usize) -> Self {
+        self.max_visible_primary = max;
+        self
+    }
+
     pub fn overflow_open(mut self, open: bool) -> Self {
         self.overflow_open = open;
         self
@@ -421,13 +444,17 @@ impl<S: 'static> CommandBar<S> {
             secondary_commands,
             content,
             default_label_position,
+            max_visible_primary,
             overflow_open,
             close_on_invoke,
             on_overflow_toggle,
             on_overflow_dismiss,
         } = self;
 
-        let has_secondary = !secondary_commands.is_empty();
+        let mut primary_commands = primary_commands;
+        let visible_primary = max_visible_primary.min(primary_commands.len());
+        let overflowed_primary = primary_commands.split_off(visible_primary);
+        let has_overflow = !overflowed_primary.is_empty() || !secondary_commands.is_empty();
         let mut bar = row()
             .key(key.clone())
             .role("toolbar")
@@ -452,7 +479,7 @@ impl<S: 'static> CommandBar<S> {
         }
 
         let overflow_key = format!("{key}-overflow-button");
-        if has_secondary {
+        if has_overflow {
             let mut button = AppBarButton::<S>::new(
                 overflow_key.clone(),
                 IconSource::Fluent(FluentIcon::More),
@@ -473,7 +500,7 @@ impl<S: 'static> CommandBar<S> {
             );
         }
 
-        if overflow_open && has_secondary {
+        if overflow_open && has_overflow {
             let dismiss = on_overflow_dismiss
                 .clone()
                 .or_else(|| on_overflow_toggle.clone());
@@ -481,8 +508,17 @@ impl<S: 'static> CommandBar<S> {
                 format!("{key}-overflow-light-dismiss"),
                 dismiss.clone(),
             ));
+            let mut overflow_commands = overflowed_primary;
+            if !overflow_commands.is_empty()
+                && !secondary_commands.is_empty()
+                && !matches!(overflow_commands.last(), Some(CommandBarItem::Separator))
+                && !matches!(secondary_commands.first(), Some(CommandBarItem::Separator))
+            {
+                overflow_commands.push(CommandBarItem::Separator);
+            }
+            overflow_commands.extend(secondary_commands);
             let surface =
-                overflow_menu_surface(&key, secondary_commands, &theme, dismiss, close_on_invoke);
+                overflow_menu_surface(&key, overflow_commands, &theme, dismiss, close_on_invoke);
             overlays.push(surface.anchored_fit(overflow_key, Side::Bottom, Align::End, 4.0));
         }
 
@@ -612,6 +648,7 @@ impl<S: 'static> CommandBarFlyout<S> {
         let mut primary = row()
             .key(format!("{key}-primary"))
             .center_y()
+            .mx(4.0)
             .role("toolbar");
         for (index, command) in primary_commands.into_iter().enumerate() {
             primary.push_child(build_primary_item(
@@ -625,6 +662,7 @@ impl<S: 'static> CommandBarFlyout<S> {
         }
 
         if has_secondary {
+            primary.push_child(spacer());
             let expand_key = format!("{key}-expand-button");
             let mut expand = AppBarButton::<S>::new(
                 expand_key,
@@ -659,6 +697,7 @@ impl<S: 'static> CommandBarFlyout<S> {
                     .fill(theme.colors.divider_stroke_default),
             );
             let menu_key = format!("{key}-secondary");
+            let reserve_leading_lane = secondary_commands.iter().any(command_reserves_leading_lane);
             let mut secondary_list = col().key(format!("{menu_key}-items")).w_full();
             for (index, command) in secondary_commands.into_iter().enumerate() {
                 secondary_list.push_child(overflow_entry(
@@ -668,6 +707,7 @@ impl<S: 'static> CommandBarFlyout<S> {
                     &theme,
                     dismiss.clone(),
                     close_on_invoke,
+                    reserve_leading_lane,
                 ));
             }
             content.push_child(secondary_list);
@@ -677,7 +717,7 @@ impl<S: 'static> CommandBarFlyout<S> {
             .key(key)
             .role("toolbar")
             .hit()
-            .padding(4.0)
+            .py(2.0)
             .child(content)
     }
 
