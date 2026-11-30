@@ -4,13 +4,13 @@ use std::rc::Rc;
 
 use rune::tok::Family;
 use rune::{
-    canvas, col, el, row, spacer, text, Align, Color, Cursor, El, LineCap, Shape, TextStyle,
+    Align, Color, Cursor, El, LineCap, Shape, TextStyle, canvas, col, el, row, spacer, text,
 };
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiRadii, WinUiTheme, WinUiType};
 
 use crate::primitives::{apply_focus_visual, surface_flyout};
-use crate::{control_state_fill, ControlState};
+use crate::{ControlState, control_state_fill};
 
 use super::date::WinUiDate;
 
@@ -30,10 +30,8 @@ fn month_label_style() -> TextStyle {
     TextStyle::new(8.0, 400.0).family(Family::Sans).lh(10.0)
 }
 
-fn day_style(selected: bool) -> TextStyle {
-    TextStyle::new(14.0, if selected { 600.0 } else { 400.0 })
-        .family(Family::Sans)
-        .lh(18.0)
+fn day_style() -> TextStyle {
+    TextStyle::new(14.0, 400.0).family(Family::Sans).lh(18.0)
 }
 
 fn inline_surface_colors(theme: &WinUiTheme) -> (Color, Color) {
@@ -320,12 +318,16 @@ impl<S: 'static> CalendarView<S> {
         let colors = &theme.colors;
         let in_month = date.month == self.display_month && date.year == self.display_year;
         let blackout = self.blackout_dates.contains(&date);
-        let disabled = self.is_disabled() || blackout || (!in_month && !self.show_out_of_scope);
+        let control_disabled = self.is_disabled();
+        let out_of_scope_disabled = !in_month && !self.show_out_of_scope;
+        let disabled = control_disabled || blackout || out_of_scope_disabled;
         let today = self.today == Some(date);
         let selected = self.selected_date == Some(date);
         let accent_selected = today;
-        let text_color = if disabled {
+        let text_color = if control_disabled || out_of_scope_disabled {
             colors.text_disabled
+        } else if blackout {
+            colors.text_primary
         } else if accent_selected {
             colors.text_on_accent_primary
         } else if selected {
@@ -375,7 +377,7 @@ impl<S: 'static> CalendarView<S> {
             None
         };
         let number = text(date.day.to_string())
-            .font(day_style(accent_selected || selected))
+            .font(day_style())
             .color(text_color)
             .align(Align::Center)
             .a11y_hidden();
@@ -403,7 +405,7 @@ impl<S: 'static> CalendarView<S> {
                     [30.0, 10.0],
                     1.0,
                     LineCap::Round,
-                    colors.control_strong_fill_default.alpha(0.45),
+                    colors.control_strong_stroke_default,
                 ))
                 .size(40.0, 40.0)
                 .absolute(0.0, 0.0)

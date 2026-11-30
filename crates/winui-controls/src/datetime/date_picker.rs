@@ -2,9 +2,9 @@
 
 use std::rc::Rc;
 
-use rune::{col, el, row, text, Align, Color, Cursor, El, ScrollSpec, Side};
+use rune::{Align, Color, Cursor, El, Side, col, el, row, text};
 use winui_icons::FluentIcon;
-use winui_tokens::{control_elevation_border, WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType, control_elevation_border};
 
 use crate::primitives::{
     apply_control_state, apply_elevation_border, apply_focus_visual, surface_flyout,
@@ -59,11 +59,6 @@ fn selector_row<S: 'static>(
     } else {
         c.text_primary
     };
-    let fill = if selected {
-        c.accent_aa_fill_default
-    } else {
-        c.subtle_fill_transparent
-    };
     let mut row = el()
         .key(key)
         .role("option")
@@ -73,7 +68,7 @@ fn selector_row<S: 'static>(
         .h(40.0)
         .center()
         .radius(4.0)
-        .fill(fill)
+        .fill(c.subtle_fill_transparent)
         .hover_fill(if selected {
             c.accent_aa_fill_secondary
         } else {
@@ -93,25 +88,65 @@ fn selector_row<S: 'static>(
     row.on_press(move |s: &mut S| press(s))
 }
 
-fn scroll_column<S: 'static>(
+struct SelectorOption<S> {
     key: String,
-    rows: Vec<El>,
-    selected_key: Option<String>,
+    label: String,
+    press: Act<S>,
+}
+
+fn highlight_band(key: String, theme: &WinUiTheme) -> El {
+    el().key(key)
+        .absolute(0.0, 80.0)
+        .w_full()
+        .h(40.0)
+        .fill(theme.colors.accent_aa_fill_default)
+        .a11y_hidden()
+}
+
+fn looping_selector_column<S: 'static>(
+    key: String,
     weight: f32,
+    item_count: usize,
+    selected_index: usize,
+    theme: &WinUiTheme,
+    build_option: impl Fn(usize) -> SelectorOption<S>,
 ) -> El {
-    let mut column = col()
-        .key(key.clone())
+    assert!(
+        item_count > 0,
+        "looping selector requires at least one item"
+    );
+    assert!(selected_index < item_count, "selected index out of range");
+
+    let mut rows = Vec::with_capacity(5);
+    let mut used_indices = Vec::with_capacity(5);
+    for (position, offset) in (-2isize..=2).enumerate() {
+        let index = (selected_index as isize + offset).rem_euclid(item_count as isize) as usize;
+        if (index == selected_index && offset != 0) || used_indices.contains(&index) {
+            rows.push(
+                el().key(format!("{key}-empty-{position}"))
+                    .w_full()
+                    .h(40.0)
+                    .a11y_hidden(),
+            );
+        } else {
+            used_indices.push(index);
+            let option = build_option(index);
+            rows.push(selector_row(
+                option.key,
+                option.label,
+                index == selected_index,
+                theme,
+                option.press,
+            ));
+        }
+    }
+
+    col()
+        .key(key)
         .grow(weight)
         .min_w(0.0)
         .h(200.0)
-        .scroll(ScrollSpec::default())
-        .children(rows);
-    if let Some(selected) = selected_key {
-        column = column.on_mount(move |_: &mut S, tx| {
-            tx.scroll_center_in_instant(key.clone(), selected.clone());
-        });
-    }
-    column
+        .children(rows)
 }
 
 fn action_button<S: 'static>(
@@ -239,6 +274,13 @@ impl<S: 'static> DatePicker<S> {
         key_suffix(&self.key, "trigger")
     }
 
+    fn option_press(&self, next: WinUiDate) -> Act<S> {
+        match self.on_pending_change.clone() {
+            Some(f) => Rc::new(move |s: &mut S| f(s, next)),
+            None => Rc::new(|_| {}),
+        }
+    }
+
     fn segment(
         text_value: String,
         placeholder: &'static str,
@@ -257,22 +299,22 @@ impl<S: 'static> DatePicker<S> {
             theme.colors.text_secondary
         };
         let mut segment = el().key(key).grow(weight).min_w(0.0).h_full().center_y();
-        segment = if left {
-            segment.pl(10.0)
+        if !left {
+            segment = segment.center();
+        }
+        let mut content = text(if has_value {
+            text_value
         } else {
-            segment.center()
-        };
-        segment.child(
-            text(if has_value {
-                text_value
-            } else {
-                placeholder.into()
-            })
-            .font(WinUiType::medeo().body)
-            .color(color)
-            .align(if left { Align::Start } else { Align::Center })
-            .a11y_hidden(),
-        )
+            placeholder.into()
+        })
+        .font(WinUiType::medeo().body)
+        .color(color)
+        .align(if left { Align::Start } else { Align::Center })
+        .a11y_hidden();
+        if left {
+            content = content.pl(10.0);
+        }
+        segment.child(content)
     }
 
     fn divider(theme: &WinUiTheme) -> El {
@@ -283,50 +325,41 @@ impl<S: 'static> DatePicker<S> {
     }
 
     fn popup_columns(&self, theme: &WinUiTheme, pending: WinUiDate) -> El {
-        let change = self.on_pending_change.clone();
-        let mut month_rows = Vec::new();
-        for month in 1..=12u8 {
-            let next = WinUiDate::new(
-                pending.year,
-                month,
-                pending
+        let month = looping_selector_column::<S>(
+            key_suffix(&self.key, "month-scroll"),
+            132.0,
+            12,
+            usize::from(pending.month - 1),
+            theme,
+            |index| {
+                let month = index as u8 + 1;
+                let day = pending
                     .day
-                    .min(WinUiDate::days_in_month(pending.year, month)),
-            );
-            let press: Act<S> = match &change {
-                Some(f) => {
-                    let f = f.clone();
-                    Rc::new(move |s: &mut S| f(s, next))
+                    .min(WinUiDate::days_in_month(pending.year, month));
+                SelectorOption {
+                    key: format!("{}-month-option-{month}", self.key),
+                    label: WinUiDate::month_name_for(month).into(),
+                    press: self.option_press(WinUiDate::new(pending.year, month, day)),
                 }
-                None => Rc::new(|_| {}),
-            };
-            month_rows.push(selector_row(
-                format!("{}-month-option-{month}", self.key),
-                WinUiDate::month_name_for(month).into(),
-                pending.month == month,
-                theme,
-                press,
-            ));
-        }
+            },
+        );
 
-        let mut day_rows = Vec::new();
-        for day in 1..=WinUiDate::days_in_month(pending.year, pending.month) {
-            let next = WinUiDate::new(pending.year, pending.month, day);
-            let press: Act<S> = match &change {
-                Some(f) => {
-                    let f = f.clone();
-                    Rc::new(move |s: &mut S| f(s, next))
+        let day_count = usize::from(WinUiDate::days_in_month(pending.year, pending.month));
+        let day = looping_selector_column::<S>(
+            key_suffix(&self.key, "day-scroll"),
+            78.0,
+            day_count,
+            usize::from(pending.day - 1),
+            theme,
+            |index| {
+                let day = index as u8 + 1;
+                SelectorOption {
+                    key: format!("{}-day-option-{day}", self.key),
+                    label: day.to_string(),
+                    press: self.option_press(WinUiDate::new(pending.year, pending.month, day)),
                 }
-                None => Rc::new(|_| {}),
-            };
-            day_rows.push(selector_row(
-                format!("{}-day-option-{day}", self.key),
-                day.to_string(),
-                pending.day == day,
-                theme,
-                press,
-            ));
-        }
+            },
+        );
 
         let (start, end) = self
             .year_range
@@ -336,53 +369,38 @@ impl<S: 'static> DatePicker<S> {
         } else {
             (end, start)
         };
-        let mut year_rows = Vec::new();
-        for year in start..=end {
-            let day = pending
-                .day
-                .min(WinUiDate::days_in_month(year, pending.month));
-            let next = WinUiDate::new(year, pending.month, day);
-            let press: Act<S> = match &change {
-                Some(f) => {
-                    let f = f.clone();
-                    Rc::new(move |s: &mut S| f(s, next))
+        let year_count = (i64::from(end) - i64::from(start) + 1) as usize;
+        let selected_year = pending.year.clamp(start, end);
+        let year = looping_selector_column::<S>(
+            key_suffix(&self.key, "year-scroll"),
+            78.0,
+            year_count,
+            (i64::from(selected_year) - i64::from(start)) as usize,
+            theme,
+            |index| {
+                let year = (i64::from(start) + index as i64) as i32;
+                let day = pending
+                    .day
+                    .min(WinUiDate::days_in_month(year, pending.month));
+                SelectorOption {
+                    key: format!("{}-year-option-{year}", self.key),
+                    label: year.to_string(),
+                    press: self.option_press(WinUiDate::new(year, pending.month, day)),
                 }
-                None => Rc::new(|_| {}),
-            };
-            year_rows.push(selector_row(
-                format!("{}-year-option-{year}", self.key),
-                year.to_string(),
-                pending.year == year,
-                theme,
-                press,
-            ));
-        }
+            },
+        );
 
         row()
             .key(key_suffix(&self.key, "selector-columns"))
             .w_full()
             .h(200.0)
             .children([
-                scroll_column::<S>(
-                    key_suffix(&self.key, "month-scroll"),
-                    month_rows,
-                    Some(format!("{}-month-option-{}", self.key, pending.month)),
-                    2.0,
-                ),
+                highlight_band(key_suffix(&self.key, "highlight-band"), theme),
+                month,
                 Self::divider(theme),
-                scroll_column::<S>(
-                    key_suffix(&self.key, "day-scroll"),
-                    day_rows,
-                    Some(format!("{}-day-option-{}", self.key, pending.day)),
-                    1.0,
-                ),
+                day,
                 Self::divider(theme),
-                scroll_column::<S>(
-                    key_suffix(&self.key, "year-scroll"),
-                    year_rows,
-                    Some(format!("{}-year-option-{}", self.key, pending.year)),
-                    1.2,
-                ),
+                year,
             ])
     }
 
@@ -451,7 +469,7 @@ impl<S: 'static> DatePicker<S> {
                 date.map(|d| d.month_name().into()).unwrap_or_default(),
                 "month",
                 date.is_some(),
-                2.0,
+                132.0,
                 true,
                 theme,
                 disabled,
@@ -462,7 +480,7 @@ impl<S: 'static> DatePicker<S> {
                 date.map(|d| d.day.to_string()).unwrap_or_default(),
                 "day",
                 date.is_some(),
-                1.0,
+                78.0,
                 false,
                 theme,
                 disabled,
@@ -473,7 +491,7 @@ impl<S: 'static> DatePicker<S> {
                 date.map(|d| d.year.to_string()).unwrap_or_default(),
                 "year",
                 date.is_some(),
-                1.2,
+                78.0,
                 false,
                 theme,
                 disabled,

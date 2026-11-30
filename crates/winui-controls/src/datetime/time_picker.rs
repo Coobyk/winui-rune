@@ -2,9 +2,9 @@
 
 use std::rc::Rc;
 
-use rune::{col, el, row, text, Align, Color, Cursor, El, ScrollSpec, Side};
+use rune::{Align, Color, Cursor, El, Side, col, el, row, text};
 use winui_icons::FluentIcon;
-use winui_tokens::{control_elevation_border, WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType, control_elevation_border};
 
 use crate::primitives::{
     apply_control_state, apply_elevation_border, apply_focus_visual, surface_flyout,
@@ -55,11 +55,7 @@ fn selector_row<S: 'static>(
         .h(40.0)
         .center()
         .radius(4.0)
-        .fill(if selected {
-            c.accent_aa_fill_default
-        } else {
-            c.subtle_fill_transparent
-        })
+        .fill(c.subtle_fill_transparent)
         .hover_fill(if selected {
             c.accent_aa_fill_secondary
         } else {
@@ -89,25 +85,65 @@ fn selector_row<S: 'static>(
     row.on_press(move |s: &mut S| press(s))
 }
 
-fn scroll_column<S: 'static>(
+struct SelectorOption<S> {
     key: String,
-    rows: Vec<El>,
-    selected_key: Option<String>,
+    label: String,
+    press: Act<S>,
+}
+
+fn highlight_band(key: String, theme: &WinUiTheme) -> El {
+    el().key(key)
+        .absolute(0.0, 80.0)
+        .w_full()
+        .h(40.0)
+        .fill(theme.colors.accent_aa_fill_default)
+        .a11y_hidden()
+}
+
+fn looping_selector_column<S: 'static>(
+    key: String,
     weight: f32,
+    item_count: usize,
+    selected_index: usize,
+    theme: &WinUiTheme,
+    build_option: impl Fn(usize) -> SelectorOption<S>,
 ) -> El {
-    let mut column = col()
-        .key(key.clone())
+    assert!(
+        item_count > 0,
+        "looping selector requires at least one item"
+    );
+    assert!(selected_index < item_count, "selected index out of range");
+
+    let mut rows = Vec::with_capacity(5);
+    let mut used_indices = Vec::with_capacity(5);
+    for (position, offset) in (-2isize..=2).enumerate() {
+        let index = (selected_index as isize + offset).rem_euclid(item_count as isize) as usize;
+        if (index == selected_index && offset != 0) || used_indices.contains(&index) {
+            rows.push(
+                el().key(format!("{key}-empty-{position}"))
+                    .w_full()
+                    .h(40.0)
+                    .a11y_hidden(),
+            );
+        } else {
+            used_indices.push(index);
+            let option = build_option(index);
+            rows.push(selector_row(
+                option.key,
+                option.label,
+                index == selected_index,
+                theme,
+                option.press,
+            ));
+        }
+    }
+
+    col()
+        .key(key)
         .grow(weight)
         .min_w(0.0)
         .h(200.0)
-        .scroll(ScrollSpec::default())
-        .children(rows);
-    if let Some(selected) = selected_key {
-        column = column.on_mount(move |_: &mut S, tx| {
-            tx.scroll_center_in_instant(key.clone(), selected.clone())
-        });
-    }
-    column
+        .children(rows)
 }
 
 fn action_button<S: 'static>(
@@ -300,91 +336,80 @@ impl<S: 'static> TimePicker<S> {
     }
 
     fn popup_columns(&self, theme: &WinUiTheme, pending: WinUiTime) -> El {
-        let mut columns = Vec::new();
-        let mut hour_rows = Vec::new();
-        if self.use_24_hour {
-            for hour in 0..24u8 {
-                let next = pending.with_hour(hour);
-                hour_rows.push(selector_row(
-                    format!("{}-hour-option-{hour}", self.key),
-                    hour.to_string(),
-                    pending.hour == hour,
-                    theme,
-                    self.option_press(next),
-                ));
-            }
+        let use_24_hour = self.use_24_hour;
+        let hour_count = if use_24_hour { 24 } else { 12 };
+        let selected_hour_index = if use_24_hour {
+            usize::from(pending.hour)
         } else {
-            for hour in 1..=12u8 {
-                let next = WinUiTime::from_12h(hour, pending.minute, pending.is_pm());
-                hour_rows.push(selector_row(
-                    format!("{}-hour-option-{hour}", self.key),
-                    hour.to_string(),
-                    pending.hour_12() == hour,
-                    theme,
-                    self.option_press(next),
-                ));
-            }
-        }
-        let selected_hour = if self.use_24_hour {
-            pending.hour
-        } else {
-            pending.hour_12()
+            usize::from(pending.hour_12() - 1)
         };
-        columns.push(scroll_column::<S>(
+        let hour = looping_selector_column::<S>(
             key_suffix(&self.key, "hour-scroll"),
-            hour_rows,
-            Some(format!("{}-hour-option-{selected_hour}", self.key)),
             1.0,
-        ));
+            hour_count,
+            selected_hour_index,
+            theme,
+            |index| {
+                let hour = if use_24_hour {
+                    index as u8
+                } else {
+                    index as u8 + 1
+                };
+                let next = if use_24_hour {
+                    pending.with_hour(hour)
+                } else {
+                    WinUiTime::from_12h(hour, pending.minute, pending.is_pm())
+                };
+                SelectorOption {
+                    key: format!("{}-hour-option-{hour}", self.key),
+                    label: hour.to_string(),
+                    press: self.option_press(next),
+                }
+            },
+        );
 
-        columns.push(Self::divider(theme));
         let inc = self.increment();
-        let mut minute_rows = Vec::new();
-        let mut minute = 0u8;
-        while minute < 60 {
-            let next = pending.with_minute(minute);
-            minute_rows.push(selector_row(
-                format!("{}-minute-option-{minute}", self.key),
-                format!("{minute:02}"),
-                pending.minute == minute,
-                theme,
-                self.option_press(next),
-            ));
-            minute = minute.saturating_add(inc);
-            if minute == 0 {
-                break;
-            }
-        }
-        columns.push(scroll_column::<S>(
+        let minute_count = (60 + usize::from(inc) - 1) / usize::from(inc);
+        let minute = looping_selector_column::<S>(
             key_suffix(&self.key, "minute-scroll"),
-            minute_rows,
-            Some(format!("{}-minute-option-{}", self.key, pending.minute)),
             1.0,
-        ));
+            minute_count,
+            usize::from(pending.minute / inc),
+            theme,
+            |index| {
+                let minute = index as u8 * inc;
+                SelectorOption {
+                    key: format!("{}-minute-option-{minute}", self.key),
+                    label: format!("{minute:02}"),
+                    press: self.option_press(pending.with_minute(minute)),
+                }
+            },
+        );
+
+        let mut columns = vec![
+            highlight_band(key_suffix(&self.key, "highlight-band"), theme),
+            hour,
+            Self::divider(theme),
+            minute,
+        ];
 
         if !self.use_24_hour {
             columns.push(Self::divider(theme));
-            let rows = [("AM", false), ("PM", true)]
-                .into_iter()
-                .map(|(name, pm)| {
-                    selector_row(
-                        format!("{}-period-option-{name}", self.key),
-                        name.into(),
-                        pending.is_pm() == pm,
-                        theme,
-                        self.option_press(pending.with_pm(pm)),
-                    )
-                })
-                .collect();
-            columns.push(scroll_column::<S>(
+            columns.push(looping_selector_column::<S>(
                 key_suffix(&self.key, "period-scroll"),
-                rows,
-                Some(format!(
-                    "{}-period-option-{}",
-                    self.key,
-                    if pending.is_pm() { "PM" } else { "AM" }
-                )),
                 0.8,
+                2,
+                if pending.is_pm() { 1 } else { 0 },
+                theme,
+                |index| {
+                    let pm = index == 1;
+                    let name = if pm { "PM" } else { "AM" };
+                    SelectorOption {
+                        key: format!("{}-period-option-{name}", self.key),
+                        label: name.into(),
+                        press: self.option_press(pending.with_pm(pm)),
+                    }
+                },
             ));
         }
         row()
@@ -474,7 +499,7 @@ impl<S: 'static> TimePicker<S> {
                 "hour",
                 time.is_some(),
                 weight,
-                true,
+                false,
                 theme,
                 disabled,
                 key_suffix(&self.key, "hour-text"),

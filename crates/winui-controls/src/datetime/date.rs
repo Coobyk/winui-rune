@@ -158,16 +158,40 @@ impl WinUiDate {
         Self { year, month, day }
     }
 
-    /// Current UTC date, computed without external date/time dependencies.
+    /// Current UTC civil date, computed without external date/time dependencies.
+    ///
+    /// This type intentionally does not use an operating-system timezone crate, preserving the
+    /// crate's `#![forbid(unsafe_code)]` implementation without adding external dependencies.
+    /// As a result, `today()` is exactly the UTC civil date, not the observer's local calendar
+    /// date. Around midnight UTC those can differ. Applications that know their local UTC offset
+    /// should use [`WinUiDate::today_with_utc_offset_minutes`] instead.
     ///
     /// Controls remain fully deterministic when tests pass explicit `.today(...)` values;
     /// this constructor is a convenience for application use.
     pub fn today() -> Self {
-        let seconds: i128 = match SystemTime::now().duration_since(UNIX_EPOCH) {
-            Ok(duration) => duration.as_secs() as i128,
-            Err(error) => -(error.duration().as_secs() as i128),
-        };
-        Self::from_unix_days(seconds.div_euclid(86_400) as i64)
+        Self::today_utc()
+    }
+
+    /// Current UTC civil date.
+    ///
+    /// This is the exact value returned by [`WinUiDate::today`]. See that method's
+    /// documentation for the important local-timezone caveat.
+    pub fn today_utc() -> Self {
+        Self::today_with_utc_offset_minutes(0)
+    }
+
+    /// Current civil date at a fixed UTC offset supplied by the application.
+    ///
+    /// `offset_minutes` is the local offset east of UTC: for example, use `330` for UTC+05:30,
+    /// `-300` for UTC-05:00, and `0` for UTC. The offset is applied to the current Unix
+    /// timestamp before converting it to a civil date, so callers with an accurate local offset
+    /// get their exact local "today" even around midnight UTC.
+    ///
+    /// The operating system is not queried for the timezone or for daylight-saving rules;
+    /// applications that need those rules should obtain the current offset from their preferred
+    /// timezone facility and pass it here.
+    pub fn today_with_utc_offset_minutes(offset_minutes: i32) -> Self {
+        date_from_unix_seconds_with_utc_offset(unix_seconds_now(), offset_minutes)
     }
 
     /// Sunday-start 6 x 7 grid for `year`/`month`, including leading and trailing
@@ -213,6 +237,21 @@ impl fmt::Display for WinUiDate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.format_iso())
     }
+}
+
+fn unix_seconds_now() -> i128 {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration.as_secs() as i128,
+        Err(error) => -(error.duration().as_secs() as i128),
+    }
+}
+
+pub(super) fn date_from_unix_seconds_with_utc_offset(
+    seconds: i128,
+    offset_minutes: i32,
+) -> WinUiDate {
+    let shifted = seconds + i128::from(offset_minutes) * 60;
+    WinUiDate::from_unix_days(shifted.div_euclid(86_400) as i64)
 }
 
 /// Days from civil date relative to `1970-01-01`, using Hinnant's `days_from_civil`.

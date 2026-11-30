@@ -1,4 +1,4 @@
-use rune::{col, el, Cx, El, Env, Runtime};
+use rune::{Cx, El, ElementInfo, Env, Runtime, col, el};
 use winui_tokens::{AccentPalette, HighContrastScheme, WinUiTheme};
 
 use super::*;
@@ -16,12 +16,40 @@ fn assert_size(actual: [f32; 4], width: f32, height: f32) {
     );
 }
 
+fn assert_close(actual: f32, expected: f32, what: &str) {
+    assert!(
+        (actual - expected).abs() < 0.01,
+        "{what}: {actual} != {expected}"
+    );
+}
+
+fn text_inside<S>(rt: &Runtime<S>, key: &str, text: &str) -> ElementInfo {
+    rt.elements()
+        .into_iter()
+        .find(|e| e.path.contains(key) && e.text.as_deref() == Some(text))
+        .unwrap_or_else(|| panic!("missing text {text:?} inside {key}"))
+}
+
+fn assert_centered_in_highlight<S>(rt: &Runtime<S>, highlight_key: &str, row_key: &str) {
+    let highlight = rect(rt, highlight_key);
+    let row = rect(rt, row_key);
+    assert!(
+        (row[1] - highlight[1]).abs() < 0.01 && (row[3] - highlight[3]).abs() < 0.01,
+        "{row_key} rect {row:?} is not centered in highlight rect {highlight:?}"
+    );
+}
+
 fn click<S>(rt: &mut Runtime<S>, key: &str) {
     let r = rect(rt, key);
     let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+}
+
+fn settle<S>(rt: &mut Runtime<S>) {
+    rt.settle_all();
     rt.frame(1.0 / 60.0);
 }
 
@@ -62,6 +90,33 @@ fn date_math_leap_years_weekdays_and_month_grid() {
     assert_eq!(
         WinUiDate::new(2026, 11, 15).format_long(),
         "November 15, 2026"
+    );
+}
+
+#[test]
+fn utc_offset_date_uses_the_shifted_local_civil_day() {
+    use super::date::date_from_unix_seconds_with_utc_offset;
+
+    let midnight_utc = 86_400;
+    assert_eq!(
+        date_from_unix_seconds_with_utc_offset(midnight_utc, 0),
+        WinUiDate::new(1970, 1, 2)
+    );
+    assert_eq!(
+        date_from_unix_seconds_with_utc_offset(midnight_utc, -1),
+        WinUiDate::new(1970, 1, 1)
+    );
+    assert_eq!(
+        date_from_unix_seconds_with_utc_offset(midnight_utc, 24 * 60),
+        WinUiDate::new(1970, 1, 3)
+    );
+    assert_eq!(
+        date_from_unix_seconds_with_utc_offset(0, 330),
+        WinUiDate::new(1970, 1, 1)
+    );
+    assert_eq!(
+        date_from_unix_seconds_with_utc_offset(0, -1),
+        WinUiDate::new(1969, 12, 31)
     );
 }
 
@@ -123,6 +178,22 @@ fn calendar_view_layout_selection_and_navigation() {
     assert_size(rect(&rt, "cal-day-2026-11-16"), 40.0, 40.0);
     assert!(rt.presented("cal-day-2026-10-26").is_none());
     assert!(rt.presented("cal-day-2026-12-12").is_some());
+
+    let theme = WinUiTheme::dark();
+    let blackout_text = text_inside(&rt, "cal-day-2026-11-20", "20");
+    assert_eq!(
+        blackout_text.text_color,
+        Some(theme.colors.text_primary),
+        "blackout dates keep primary foreground rather than disabled foreground"
+    );
+    for (key, number) in [("cal-day-2026-11-15", "15"), ("cal-day-2026-11-16", "16")] {
+        let text = text_inside(&rt, key, number);
+        assert_eq!(
+            text.text_style.expect("calendar day text style").weight,
+            400.0,
+            "today and selected days use normal WinUI Body weight"
+        );
+    }
 
     click(&mut rt, "cal-nav-up");
     assert_eq!(rt.state.nav, vec![(2026, 10)]);
@@ -250,8 +321,53 @@ fn date_picker_overlay_rows_normalize_pending_date_and_accept_closes() {
     assert!(rt.presented("dp-month-scroll").is_some());
     assert!(rt.presented("dp-accept").is_some());
 
+    let trigger_month = rect(&rt, "dp-month-text");
+    let trigger_day = rect(&rt, "dp-day-text");
+    let trigger_year = rect(&rt, "dp-year-text");
+    assert_close(
+        trigger_month[2] / trigger_day[2],
+        132.0 / 78.0,
+        "DatePicker trigger month/day ratio",
+    );
+    assert_close(
+        trigger_day[2] / trigger_year[2],
+        1.0,
+        "DatePicker trigger day/year ratio",
+    );
+
+    let popup_month = rect(&rt, "dp-month-scroll");
+    let popup_day = rect(&rt, "dp-day-scroll");
+    let popup_year = rect(&rt, "dp-year-scroll");
+    assert_close(
+        popup_month[2] / popup_day[2],
+        132.0 / 78.0,
+        "DatePicker flyout month/day ratio",
+    );
+    assert_close(
+        popup_day[2] / popup_year[2],
+        1.0,
+        "DatePicker flyout day/year ratio",
+    );
+
+    let columns = rect(&rt, "dp-selector-columns");
+    let highlight = rect(&rt, "dp-highlight-band");
+    assert_close(highlight[0], columns[0], "DatePicker highlight left");
+    assert_close(highlight[2], columns[2], "DatePicker highlight width");
+    assert_close(
+        highlight[1] - columns[1],
+        80.0,
+        "DatePicker highlight centered vertically",
+    );
+    assert_close(highlight[3], 40.0, "DatePicker highlight height");
+    assert_centered_in_highlight(&rt, "dp-highlight-band", "dp-month-option-1");
+    for month in [11, 12, 1, 2, 3] {
+        assert!(rt.presented(&format!("dp-month-option-{month}")).is_some());
+    }
+
     click(&mut rt, "dp-month-option-2");
     assert_eq!(rt.state.pending, Some(WinUiDate::new(2026, 2, 28)));
+    settle(&mut rt);
+    assert_centered_in_highlight(&rt, "dp-highlight-band", "dp-month-option-2");
     click(&mut rt, "dp-accept");
     assert_eq!(rt.state.accepted, Some(WinUiDate::new(2026, 2, 28)));
     assert_eq!(rt.state.closes, 1);
@@ -315,10 +431,28 @@ fn time_picker_overlay_uses_increment_rows_and_accept_closes() {
     assert!(rt.presented("tp-minute-option-15").is_some());
     assert!(rt.presented("tp-minute-option-16").is_none());
 
+    let columns = rect(&rt, "tp-selector-columns");
+    let highlight = rect(&rt, "tp-highlight-band");
+    assert_close(highlight[0], columns[0], "TimePicker highlight left");
+    assert_close(highlight[2], columns[2], "TimePicker highlight width");
+    assert_close(
+        highlight[1] - columns[1],
+        80.0,
+        "TimePicker highlight centered vertically",
+    );
+    assert_close(highlight[3], 40.0, "TimePicker highlight height");
+    assert_centered_in_highlight(&rt, "tp-highlight-band", "tp-hour-option-12");
+    assert_centered_in_highlight(&rt, "tp-highlight-band", "tp-minute-option-0");
+    assert_centered_in_highlight(&rt, "tp-highlight-band", "tp-period-option-PM");
+
     click(&mut rt, "tp-minute-option-15");
     assert_eq!(rt.state.pending, Some(WinUiTime::new(12, 15)));
+    settle(&mut rt);
+    assert_centered_in_highlight(&rt, "tp-highlight-band", "tp-minute-option-15");
     click(&mut rt, "tp-period-option-PM");
     assert_eq!(rt.state.pending, Some(WinUiTime::new(12, 15)));
+    settle(&mut rt);
+    assert_centered_in_highlight(&rt, "tp-highlight-band", "tp-period-option-PM");
     click(&mut rt, "tp-accept");
     assert_eq!(rt.state.accepted, Some(WinUiTime::new(12, 15)));
     assert_eq!(rt.state.closes, 1);
