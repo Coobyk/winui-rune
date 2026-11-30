@@ -544,6 +544,7 @@ impl State {
         self.accent = AccentPalette::WINDOWS_BLUE;
         self.backdrop = BackdropMaterial::Solid;
         self.font_preference = FontPreference::SegoeUi;
+        self.basic_input.color = controls::basic_input::ColorPickerState::new(0.0, 0.0, 1.0, 1.0);
     }
 }
 

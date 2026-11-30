@@ -48,29 +48,6 @@ fn title_search(theme: &WinUiTheme, state: &State, overlays: &mut OverlayLayer) 
         .build_with_overlay(theme, overlays)
 }
 
-fn nav_search(theme: &WinUiTheme, state: &State, overlays: &mut OverlayLayer) -> El {
-    tx::AutoSuggestBox::<State>::new("gallery-nav-search", &state.shell.search_edit)
-        .label("Search gallery pages")
-        .placeholder("Search")
-        .suggestions(page_suggestions(&state.shell.search_edit.text))
-        .open(state.shell.search_open)
-        .highlighted_index(state.shell.search_highlight)
-        .width(264.0)
-        .on_edit(|s: &mut State| &mut s.shell.search_edit)
-        .on_input_change(|s: &mut State, _| s.shell.search_open = true)
-        .on_focus_within_change(|s: &mut State, within, _| s.shell.search_open = within)
-        .on_suggestion_chosen(|s: &mut State, _value, _| {
-            let query = s.shell.search_edit.text.clone();
-            if let Some(page) = Page::from_search(&query) {
-                s.page = page;
-                s.shell.search_edit.clear();
-            }
-            s.shell.search_open = false;
-        })
-        .on_popup_dismiss(|s: &mut State, _| s.shell.search_open = false)
-        .build_with_overlay(theme, overlays)
-}
-
 pub fn gallery_view(state: &State, _cx: &mut Cx<State>) -> El {
     let theme = state.theme();
     let mut overlays = OverlayLayer::new();
@@ -89,7 +66,6 @@ pub fn gallery_view(state: &State, _cx: &mut Cx<State>) -> El {
         .pane_display_mode(nav::PaneDisplayMode::Left)
         .pane_open(state.shell.nav_pane_open)
         .pane_title("WinUI 3 Gallery")
-        .search_box(nav_search(&theme, state, &mut overlays))
         .items(items)
         .footer_items(footer)
         .selected(state.page.id())
@@ -112,7 +88,6 @@ pub fn gallery_view(state: &State, _cx: &mut Cx<State>) -> El {
     } else {
         FluentIcon::QuietHours
     }))
-    .width(136.0)
     .on_press(|s: &mut State| s.cycle_theme())
     .build(&theme);
 
@@ -121,7 +96,6 @@ pub fn gallery_view(state: &State, _cx: &mut Cx<State>) -> El {
         .chrome_style(state.chrome_style)
         .tall(true)
         .maximized(state.shell.maximized)
-        .pane_toggle(|s: &mut State| s.shell.nav_pane_open = !s.shell.nav_pane_open)
         .icon(icon(FluentIcon::AllApps))
         .title("WinUI 3 Gallery (Rune)")
         .center_content(title_search(&theme, state, &mut overlays))

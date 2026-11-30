@@ -35,7 +35,7 @@ pub fn page(state: &State, theme: &WinUiTheme) -> El {
         .filter(|icon| filter.is_empty() || icon.name().to_ascii_lowercase().contains(&filter))
         .collect::<Vec<_>>();
     let mut grid = ly::UniformGrid::new(6).key("fluent-icons-grid").gap(8.0);
-    for icon in icons.iter().copied().take(150) {
+    for icon in icons.iter().copied() {
         let active = selected == Some(icon);
         grid = grid.child(
             col()
@@ -131,7 +131,8 @@ pub fn page(state: &State, theme: &WinUiTheme) -> El {
         ]));
 
     let elevations = [
-        ElevationLevel::Card,
+        ElevationLevel::Layer,
+        ElevationLevel::Control,
         ElevationLevel::Card,
         ElevationLevel::Tooltip,
         ElevationLevel::Flyout,

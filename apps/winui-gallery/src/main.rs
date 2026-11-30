@@ -87,7 +87,7 @@ fn main() {
         poll: Some(shell::poll),
         ..AppSpec::new(
             "WinUI 3 Gallery (Rune)",
-            (1440.0, 900.0),
+            (1585.0, 860.0),
             State::default,
             view,
         )
