@@ -1,0 +1,363 @@
+//! Shared chrome for WinUI 3 textual input controls.
+
+use std::rc::Rc;
+
+use rune::{
+    Autofill, Color, Cursor, El, InputMode, RichStyle, TextEdit, Tx, col, el, row, text, text_input,
+};
+use winui_icons::FluentIcon;
+use winui_tokens::{FontPreference, WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType};
+
+pub(crate) type EditAccess<S> = Rc<dyn for<'a> Fn(&'a mut S) -> &'a mut TextEdit>;
+pub(crate) type TxCallback<S> = Rc<dyn Fn(&mut S, &mut Tx)>;
+pub(crate) type InputKeyCallback<S> = Rc<dyn Fn(&mut S, &rune::KeyEvent, &mut Tx) -> bool>;
+pub(crate) type FocusWithinCallback<S> = Rc<dyn Fn(&mut S, bool, &mut Tx)>;
+
+/// Shared visual/interaction anatomy of TextBox, PasswordBox, NumberBox,
+/// AutoSuggestBox, and RichEditBox.
+pub(crate) struct TextControl<S: 'static> {
+    pub key: String,
+    pub edit: TextEdit,
+    pub fonts: FontPreference,
+    pub header: Option<String>,
+    pub description: Option<String>,
+    pub placeholder: Option<String>,
+    pub width: Option<f32>,
+    pub min_width: f32,
+    pub min_height: Option<f32>,
+    pub multiline: bool,
+    pub focused: bool,
+    pub disabled: bool,
+    pub read_only: bool,
+    pub required: bool,
+    pub clear_button: bool,
+    pub input_mode: InputMode,
+    pub autofill: Option<Autofill>,
+    pub secure: bool,
+    pub revealed: bool,
+    pub spellcheck: Option<bool>,
+    pub rich_style: Option<RichStyle>,
+    pub trailing: Vec<El>,
+    pub on_edit: Option<EditAccess<S>>,
+    pub submit_handlers: Vec<TxCallback<S>>,
+    pub input_change_handlers: Vec<TxCallback<S>>,
+    pub input_key_handlers: Vec<InputKeyCallback<S>>,
+    pub on_focus_within: Option<FocusWithinCallback<S>>,
+    pub on_clear: Option<TxCallback<S>>,
+    pub a11y_label: Option<String>,
+}
+
+impl<S: 'static> TextControl<S> {
+    pub fn new(key: impl Into<String>, edit: &TextEdit) -> Self {
+        let metrics = WinUiMetrics::default();
+        Self {
+            key: key.into(),
+            edit: edit.clone(),
+            fonts: FontPreference::default(),
+            header: None,
+            description: None,
+            placeholder: None,
+            width: None,
+            min_width: metrics.text_control_min_width,
+            min_height: None,
+            multiline: false,
+            focused: false,
+            disabled: false,
+            read_only: false,
+            required: false,
+            clear_button: false,
+            input_mode: InputMode::Text,
+            autofill: None,
+            secure: false,
+            revealed: false,
+            spellcheck: None,
+            rich_style: None,
+            trailing: Vec::new(),
+            on_edit: None,
+            submit_handlers: Vec::new(),
+            input_change_handlers: Vec::new(),
+            input_key_handlers: Vec::new(),
+            on_focus_within: None,
+            on_clear: None,
+            a11y_label: None,
+        }
+    }
+
+    pub fn build(self, theme: &WinUiTheme) -> El {
+        let metrics = WinUiMetrics::for_mode(theme.mode);
+        let radii = WinUiRadii::default();
+        let typeface = WinUiType::new(self.fonts);
+        let key = self.key;
+        let disabled = self.disabled;
+        let focused = self.focused && !disabled;
+        let high_contrast = theme.mode.is_high_contrast();
+
+        let text_color = if disabled {
+            theme.colors.text_disabled
+        } else {
+            theme.colors.text_primary
+        };
+        let placeholder_color = if disabled {
+            theme.colors.text_disabled
+        } else {
+            theme.colors.text_secondary
+        };
+        let selection_color = theme
+            .colors
+            .accent_fill_selected_text_background
+            .alpha(0.45);
+
+        let mut trailing = Vec::new();
+        if self.clear_button && !self.edit.text.is_empty() && !disabled && !self.read_only {
+            if let Some(access) = self.on_edit.clone() {
+                let on_clear = self.on_clear.clone();
+                let clear_press: TxCallback<S> = Rc::new(move |s: &mut S, tx: &mut Tx| {
+                    access(s).clear();
+                    if let Some(on_clear) = &on_clear {
+                        on_clear(s, tx);
+                    }
+                });
+                trailing.push(subtle_icon_button(
+                    format!("{key}-clear"),
+                    FluentIcon::Dismiss,
+                    10.0,
+                    28.0,
+                    24.0,
+                    theme,
+                    true,
+                    "Clear text",
+                    Some(clear_press),
+                ));
+            }
+        }
+        let trailing_count = trailing.len() + self.trailing.len();
+        trailing.extend(self.trailing);
+
+        let mut input = text_input(&self.edit, typeface.body)
+            .key(format!("{key}-input"))
+            .color(text_color)
+            .caret(text_color, selection_color)
+            .read_only(disabled || self.read_only)
+            .input_mode(self.input_mode)
+            .grow(1.0)
+            .min_w(0.0)
+            .pl(11.0)
+            .pr(if trailing_count == 0 { 11.0 } else { 4.0 })
+            .pt(5.0)
+            .pb(6.0)
+            .disabled(disabled)
+            .required(self.required);
+
+        if !self.multiline {
+            input = input.single_line();
+        }
+        if let Some(placeholder) = self.placeholder {
+            input = input.placeholder(placeholder, placeholder_color);
+        }
+        if self.secure {
+            input = input.secure().revealed(self.revealed);
+        }
+        if let Some(autofill) = self.autofill {
+            input = input.autofill(autofill);
+        }
+        if let Some(spellcheck) = self.spellcheck {
+            input = input.spellcheck(spellcheck);
+        }
+        if let Some(rich_style) = self.rich_style {
+            input = input.rich_style(rich_style);
+        }
+        let label = self
+            .a11y_label
+            .or_else(|| self.header.clone())
+            .or_else(|| self.description.clone());
+        if let Some(label) = label {
+            input = input.label(label);
+        }
+        if let Some(description) = self.description.clone() {
+            input = input.description(description);
+        }
+        if let Some(access) = self.on_edit {
+            input = input.on_edit(move |s: &mut S| access(s));
+        }
+        if !self.submit_handlers.is_empty() {
+            let handlers = self.submit_handlers;
+            input = input.on_submit(move |s: &mut S, tx: &mut Tx| {
+                for handler in &handlers {
+                    handler(s, tx);
+                }
+            });
+        }
+        if !self.input_change_handlers.is_empty() {
+            let handlers = self.input_change_handlers;
+            input = input.on_input_change(move |s: &mut S, tx: &mut Tx| {
+                for handler in &handlers {
+                    handler(s, tx);
+                }
+            });
+        }
+        if !self.input_key_handlers.is_empty() {
+            let handlers = self.input_key_handlers;
+            input = input.on_input_key(move |s: &mut S, ev: &rune::KeyEvent, tx: &mut Tx| {
+                handlers.iter().any(|handler| handler(s, ev, tx))
+            });
+        }
+
+        let fill = if disabled {
+            theme.colors.control_fill_disabled
+        } else if focused {
+            theme.colors.control_fill_input_active
+        } else {
+            theme.colors.control_fill_default
+        };
+        let mut frame = row()
+            .key(key.clone())
+            .min_w(self.min_width)
+            .min_h(self.min_height.unwrap_or(if self.multiline {
+                64.0
+            } else {
+                metrics.text_control_min_height
+            }))
+            .w_full()
+            .radius(radii.control)
+            .fill(fill)
+            .clip_rounded(radii.control);
+        frame = if self.multiline {
+            frame.items_start()
+        } else {
+            frame.items_center()
+        };
+        if !disabled && !focused {
+            frame = frame
+                .hover_fill(theme.colors.control_fill_secondary)
+                .press_fill(theme.colors.control_fill_secondary);
+        }
+
+        if high_contrast {
+            let (width, color) = if disabled {
+                (
+                    if focused { 2.0 } else { 1.0 },
+                    theme.colors.control_aa_stroke_disabled,
+                )
+            } else if focused {
+                (2.0, theme.colors.control_aa_stroke_default)
+            } else {
+                (1.0, theme.colors.control_aa_stroke_default)
+            };
+            frame = frame.border(width, color);
+        } else {
+            let bottom_color = if disabled {
+                theme.colors.control_strong_stroke_disabled
+            } else if focused {
+                theme.colors.accent_fill_default
+            } else {
+                theme.colors.control_strong_stroke_default
+            };
+            frame = if focused {
+                frame.border_sides([1.0, 1.0, 0.0, 1.0], theme.colors.control_stroke_default)
+            } else {
+                frame.border(1.0, theme.colors.control_stroke_default)
+            };
+            let bottom_width = if focused {
+                metrics.text_control_focused_bottom_border_thickness
+            } else {
+                metrics.text_control_border_thickness
+            };
+            frame.push_child(
+                el().key(format!("{key}-elevation-bottom"))
+                    .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                    .h(bottom_width)
+                    .fill(bottom_color)
+                    .a11y_hidden(),
+            );
+        }
+
+        frame.push_child(input);
+        for item in trailing {
+            frame.push_child(item);
+        }
+        if let Some(on_focus_within) = self.on_focus_within {
+            frame = frame.on_focus_within_change(move |s: &mut S, within, tx: &mut Tx| {
+                on_focus_within(s, within, tx)
+            });
+        }
+
+        let mut root = col().key(format!("{key}-root"));
+        root = if let Some(width) = self.width {
+            root.w(width)
+        } else {
+            root.w_full()
+        };
+        if let Some(header) = self.header {
+            root.push_child(
+                text(header)
+                    .key(format!("{key}-header"))
+                    .font(typeface.body)
+                    .color(if disabled {
+                        theme.colors.text_disabled
+                    } else {
+                        theme.colors.text_primary
+                    })
+                    .mb(metrics.text_control_header_bottom_margin),
+            );
+        }
+        root.push_child(frame);
+        if let Some(description) = self.description {
+            root.push_child(
+                text(description)
+                    .key(format!("{key}-description"))
+                    .font(typeface.caption)
+                    .color(if disabled {
+                        theme.colors.text_disabled
+                    } else {
+                        theme.colors.text_secondary
+                    })
+                    .mt(4.0),
+            );
+        }
+        root
+    }
+}
+
+/// A small transparent WinUI button used for clear, reveal, query, and spin actions.
+pub(crate) fn subtle_icon_button<S: 'static>(
+    key: impl Into<String>,
+    icon: FluentIcon,
+    icon_size: f32,
+    width: f32,
+    height: f32,
+    theme: &WinUiTheme,
+    enabled: bool,
+    label: impl Into<String>,
+    on_press: Option<TxCallback<S>>,
+) -> El {
+    let ink = if enabled {
+        theme.colors.text_secondary
+    } else {
+        theme.colors.text_disabled
+    };
+    let mut button = el()
+        .key(key)
+        .role("button")
+        .label(label)
+        .size(width, height)
+        .center()
+        .radius(3.0)
+        .fill(Color::TRANSPARENT)
+        .focus_ring(2.0, 1.0, theme.colors.focus_stroke_outer)
+        .focus_ring_radius(5.0)
+        .child(icon.el(icon_size, ink));
+    if enabled {
+        button = button
+            .hit()
+            .focusable(true)
+            .cursor(Cursor::Pointer)
+            .hover_fill(theme.colors.subtle_fill_secondary)
+            .press_fill(theme.colors.subtle_fill_tertiary);
+        if let Some(on_press) = on_press {
+            button = button.on_press_tx(move |s: &mut S, tx: &mut Tx| on_press(s, tx));
+        }
+    } else {
+        button = button.disabled(true).focusable(false);
+    }
+    button
+}
