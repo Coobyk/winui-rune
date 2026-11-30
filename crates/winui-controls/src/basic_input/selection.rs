@@ -201,9 +201,20 @@ impl<S: 'static> CheckBox<S> {
                 .hover_fill(hover_fill)
                 .press_fill(press_fill)
                 .hover_border(hover_stroke)
-                .press_border(press_stroke)
-                .hover_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke())
-                .press_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke());
+                .press_border(press_stroke);
+            // Frame-verified against native WinUI 3: the checked accent fill snaps
+            // instantly (one shared brush's opacity), while the unchecked neutral fill
+            // transitions over 83 ms. Rune's unset-motion fallback is a 100 ms spring,
+            // so the snap must override it with the zero-time curve explicitly.
+            if checked {
+                box_el = box_el
+                    .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
+                    .press_motion(rune::Anim::INSTANT, rune::Anim::INSTANT);
+            } else {
+                box_el = box_el
+                    .hover_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke())
+                    .press_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke());
+            }
         }
         if checked {
             let icon = if self.state_value == CheckState::Indeterminate {
@@ -354,9 +365,18 @@ impl<S: 'static> RadioButton<S> {
                 .hover_fill(hover_fill)
                 .press_fill(press_fill)
                 .hover_border(hover_stroke)
-                .press_border(press_stroke)
-                .hover_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke())
-                .press_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke());
+                .press_border(press_stroke);
+            // Frame-verified against native WinUI 3: the checked accent fill snaps
+            // instantly, while the unchecked neutral fill transitions over 83 ms.
+            if self.checked {
+                circle = circle
+                    .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
+                    .press_motion(rune::Anim::INSTANT, rune::Anim::INSTANT);
+            } else {
+                circle = circle
+                    .hover_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke())
+                    .press_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke());
+            }
         }
         if self.checked {
             let fast = WinUiMotion::fast_invoke();

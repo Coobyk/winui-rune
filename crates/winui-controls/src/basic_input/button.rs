@@ -8,7 +8,9 @@ use winui_tokens::{
     control_elevation_border,
 };
 
-use crate::primitives::{apply_control_state, apply_elevation_border, apply_focus_visual};
+use crate::primitives::{
+    apply_control_state, apply_control_state_instant, apply_elevation_border, apply_focus_visual,
+};
 use crate::{ControlState, IconSource};
 
 use super::shared::{
@@ -229,7 +231,13 @@ fn button_visual(
     if let Some(min_width) = min_width {
         element = element.min_w(min_width);
     }
-    element = apply_control_state(element, state, rest, hover, pressed, disabled);
+    // Frame-verified against native WinUI 3: accent fills re-tint one shared brush's
+    // opacity and snap instantly, while neutral fills swap brush resources over 83 ms.
+    if variant == ButtonVariant::Accent {
+        element = apply_control_state_instant(element, state, rest, hover, pressed, disabled);
+    } else {
+        element = apply_control_state(element, state, rest, hover, pressed, disabled);
+    }
     if state == ControlState::Rest {
         let fast = WinUiMotion::fast_invoke();
         let pressed_foreground = if variant == ButtonVariant::Accent {
@@ -237,10 +245,10 @@ fn button_visual(
         } else {
             theme.colors.text_secondary
         };
-        element = element
-            .press_color(pressed_foreground)
-            .hover_motion(fast, fast)
-            .press_motion(fast, fast);
+        element = element.press_color(pressed_foreground);
+        if variant != ButtonVariant::Accent {
+            element = element.hover_motion(fast, fast).press_motion(fast, fast);
+        }
     }
     element = apply_button_border(element, theme, variant, state);
     element = apply_focus_visual(element, theme, radii.control);

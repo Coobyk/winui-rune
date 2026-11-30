@@ -4,7 +4,7 @@ use rune::{Color, Cursor, El, col, el, row};
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiTheme};
 
 use crate::ControlState;
-use crate::primitives::{apply_control_state, apply_focus_visual};
+use crate::primitives::{apply_control_state, apply_control_state_instant, apply_focus_visual};
 
 use super::shared::{body_text, effective_state, is_disabled, key_suffix, normal_text_color};
 
@@ -165,20 +165,22 @@ impl<S: 'static> ToggleSwitch<S> {
                 .motion(WinUiMotion::toggle_switch())
                 .a11y_hidden()
         };
-        let mut track = apply_control_state(
-            el().key(key_suffix(&self.key, "track"))
-                .size(metrics.toggle_track_width, metrics.toggle_track_height)
-                .radius(metrics.toggle_track_radius)
-                .border(1.0, stroke)
-                .child(knob)
-                .a11y_hidden(),
-            state,
-            rest,
-            hover,
-            pressed,
-            disabled_fill,
-        );
-        if state == ControlState::Rest {
+        let track_el = el()
+            .key(key_suffix(&self.key, "track"))
+            .size(metrics.toggle_track_width, metrics.toggle_track_height)
+            .radius(metrics.toggle_track_radius)
+            .border(1.0, stroke)
+            .child(knob)
+            .a11y_hidden();
+        // Frame-verified against native WinUI 3: the on-state accent fills snap instantly
+        // (one shared brush's opacity), while the off-state neutral fills swap brush
+        // resources over the fast control transition.
+        let mut track = if self.on {
+            apply_control_state_instant(track_el, state, rest, hover, pressed, disabled_fill)
+        } else {
+            apply_control_state(track_el, state, rest, hover, pressed, disabled_fill)
+        };
+        if state == ControlState::Rest && !self.on {
             track = track
                 .hover_motion(WinUiMotion::toggle_switch(), WinUiMotion::toggle_switch())
                 .press_motion(WinUiMotion::toggle_switch(), WinUiMotion::toggle_switch());

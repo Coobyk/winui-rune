@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use rune::{Color, El, Spring, TextStyle, Transition, el, text};
+use rune::{Anim, Color, El, Spring, TextStyle, Transition, el, text};
 use winui_tokens::{
     ElevationBorder, ElevationLevel, WinUiElevation, WinUiMetrics, WinUiMotion, WinUiRadii,
     WinUiTheme,
@@ -45,9 +45,46 @@ pub fn apply_control_state(
     pressed: Color,
     disabled: Color,
 ) -> El {
+    apply_control_state_impl(el, state, rest, hover, pressed, disabled, true)
+}
+
+/// Interaction-state model without the 83 ms brush transition: hover/press fills snap.
+///
+/// Frame-captured against native WinUI 3, accent-colored states change instantly because
+/// they re-tint one shared accent brush's opacity rather than swapping brush resources, so
+/// no `BrushTransition` runs. Neutral control fills swap brush resources and keep the 83 ms
+/// transition through [`apply_control_state`].
+pub(crate) fn apply_control_state_instant(
+    el: El,
+    state: ControlState,
+    rest: Color,
+    hover: Color,
+    pressed: Color,
+    disabled: Color,
+) -> El {
+    apply_control_state_impl(el, state, rest, hover, pressed, disabled, false)
+}
+
+fn apply_control_state_impl(
+    el: El,
+    state: ControlState,
+    rest: Color,
+    hover: Color,
+    pressed: Color,
+    disabled: Color,
+    animated: bool,
+) -> El {
     match state {
         ControlState::Rest => {
-            control_micro_motion(el.fill(rest).hover_fill(hover).press_fill(pressed))
+            let el = el.fill(rest).hover_fill(hover).press_fill(pressed);
+            if animated {
+                control_micro_motion(el)
+            } else {
+                // Rune's unset-motion fallback is a 100 ms spring, not a snap: accent
+                // states must override it with the zero-time curve explicitly.
+                el.hover_motion(Anim::INSTANT, Anim::INSTANT)
+                    .press_motion(Anim::INSTANT, Anim::INSTANT)
+            }
         }
         ControlState::Hover => el.fill(hover),
         ControlState::Pressed => el.fill(pressed),
