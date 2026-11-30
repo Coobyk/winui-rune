@@ -1,0 +1,677 @@
+use rune::{Cx, El, Env, Runtime, col, el, text};
+use winui_icons::FluentIcon;
+use winui_tokens::{AccentPalette, HighContrastScheme, WinUiTheme};
+
+use crate::IconSource;
+
+use super::*;
+
+fn rect<S>(rt: &Runtime<S>, key: &str) -> [f32; 4] {
+    rt.presented(key)
+        .unwrap_or_else(|| panic!("missing {key}"))
+        .0
+}
+
+fn assert_rect(actual: [f32; 4], expected: [f32; 4]) {
+    for index in 0..4 {
+        assert!(
+            (actual[index] - expected[index]).abs() < 0.01,
+            "rect {actual:?} != {expected:?} at {index}"
+        );
+    }
+}
+
+fn assert_size(actual: [f32; 4], width: f32, height: f32) {
+    assert!(
+        (actual[2] - width).abs() < 0.01 && (actual[3] - height).abs() < 0.01,
+        "size {:?} != [{width}, {height}]",
+        &actual[2..]
+    );
+}
+
+fn click<S>(rt: &mut Runtime<S>, key: &str) {
+    let r = rect(rt, key);
+    let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+}
+
+fn settle<S>(rt: &mut Runtime<S>) {
+    for _ in 0..240 {
+        if !rt.frame(1.0 / 60.0) {
+            break;
+        }
+    }
+}
+
+fn nav_items(expanded: bool) -> Vec<NavItem> {
+    vec![
+        NavItem::item("home", "Home", Some(IconSource::Fluent(FluentIcon::Home))),
+        NavItem::item(
+            "library",
+            "Library",
+            Some(IconSource::Fluent(FluentIcon::Library)),
+        ),
+        NavItem::group(
+            "favorites",
+            "Favorites",
+            Some(IconSource::Fluent(FluentIcon::Favorite)),
+            vec![NavItem::item(
+                "favorite-recent",
+                "Recent",
+                Some(IconSource::Fluent(FluentIcon::Clock)),
+            )],
+            expanded,
+        ),
+        NavItem::Separator,
+        NavItem::Header("System".into()),
+        NavItem::item(
+            "settings",
+            "Settings",
+            Some(IconSource::Fluent(FluentIcon::Settings)),
+        ),
+    ]
+}
+
+fn footer_items() -> Vec<NavItem> {
+    vec![
+        NavItem::item(
+            "account",
+            "Account",
+            Some(IconSource::Fluent(FluentIcon::Person)),
+        ),
+        NavItem::item("help", "Help", Some(IconSource::Fluent(FluentIcon::Help))),
+    ]
+}
+
+#[derive(Default)]
+struct NavState {
+    selected: String,
+    pane_open: bool,
+    group_expanded: bool,
+    group_toggles: usize,
+    pane_toggles: usize,
+    backs: usize,
+}
+
+impl NavState {
+    fn new() -> Self {
+        Self {
+            selected: "home".into(),
+            pane_open: true,
+            group_expanded: true,
+            group_toggles: 0,
+            pane_toggles: 0,
+            backs: 0,
+        }
+    }
+}
+
+fn wire_navigation_view(
+    s: &NavState,
+    theme: WinUiTheme,
+    mode: PaneDisplayMode,
+) -> NavigationView<NavState> {
+    NavigationView::new(theme)
+        .key("nav")
+        .pane_display_mode(mode)
+        .pane_open(s.pane_open)
+        .pane_title("North Star")
+        .back_button(true)
+        .search_box(
+            el().key("nav-search-box")
+                .fill(winui_tokens::rgb8(0x33, 0x33, 0x33)),
+        )
+        .items(nav_items(s.group_expanded))
+        .footer_items(footer_items())
+        .selected(s.selected.clone())
+        .header("North Star")
+        .content(
+            el().key("nav-page")
+                .fill(winui_tokens::rgb8(0x22, 0x22, 0x22)),
+        )
+        .on_select(|s: &mut NavState, id| s.selected = id)
+        .on_toggle_pane(|s: &mut NavState| {
+            s.pane_open = !s.pane_open;
+            s.pane_toggles += 1;
+        })
+        .on_toggle_group(|s: &mut NavState, id| {
+            if id == "favorites" {
+                s.group_expanded = !s.group_expanded;
+            }
+            s.group_toggles += 1;
+        })
+        .on_back(|s: &mut NavState| s.backs += 1)
+}
+
+fn expanded_nav_view(s: &NavState, _: &mut Cx<NavState>) -> El {
+    wire_navigation_view(s, WinUiTheme::dark(), PaneDisplayMode::Left).build()
+}
+
+#[test]
+fn navigation_view_left_expanded_layout_items_footer_and_callbacks() {
+    let mut rt = Runtime::new(
+        NavState::new(),
+        expanded_nav_view,
+        (760.0, 500.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+
+    assert_rect(rect(&rt, "nav"), [0.0, 0.0, 760.0, 500.0]);
+    assert_rect(rect(&rt, "nav-pane"), [0.0, 0.0, 320.0, 500.0]);
+    assert_rect(rect(&rt, "nav-content-host"), [320.0, 0.0, 440.0, 500.0]);
+    assert_rect(rect(&rt, "nav-pane-header"), [0.0, 0.0, 320.0, 40.0]);
+    assert_rect(rect(&rt, "nav-search-area"), [0.0, 40.0, 320.0, 40.0]);
+    assert_size(rect(&rt, "nav-item-home"), 312.0, 36.0);
+    assert_size(rect(&rt, "nav-selection-pill"), 3.0, 16.0);
+    assert!(rt.presented("nav-item-favorite-recent").is_some());
+    assert!(rect(&rt, "nav-item-help")[1] > 440.0);
+
+    click(&mut rt, "nav-item-library");
+    assert_eq!(rt.state.selected, "library");
+    assert_eq!(rt.state.group_toggles, 0);
+
+    click(&mut rt, "nav-item-favorites");
+    assert_eq!(rt.state.group_toggles, 1);
+    assert!(!rt.state.group_expanded);
+    settle(&mut rt);
+    assert!(rt.presented("nav-item-favorite-recent").is_none());
+
+    click(&mut rt, "nav-pane-toggle");
+    assert_eq!(rt.state.pane_toggles, 1);
+    assert!(!rt.state.pane_open);
+    settle(&mut rt);
+    assert_size(rect(&rt, "nav-pane"), 48.0, 500.0);
+
+    click(&mut rt, "nav-back");
+    assert_eq!(rt.state.backs, 1);
+}
+
+fn compact_nav_view(s: &NavState, _: &mut Cx<NavState>) -> El {
+    let mut state = NavState {
+        selected: s.selected.clone(),
+        pane_open: false,
+        group_expanded: s.group_expanded,
+        group_toggles: s.group_toggles,
+        pane_toggles: s.pane_toggles,
+        backs: s.backs,
+    };
+    state.pane_open = s.pane_open;
+    wire_navigation_view(&state, WinUiTheme::light(), PaneDisplayMode::LeftCompact).build()
+}
+
+#[test]
+fn navigation_view_compact_uses_48px_rail_and_search_icon() {
+    let initial = NavState {
+        pane_open: false,
+        ..NavState::new()
+    };
+    let mut rt = Runtime::new(
+        initial,
+        compact_nav_view,
+        (620.0, 420.0),
+        Env::new(false, 1.0),
+    );
+    rt.frame(0.0);
+    assert_size(rect(&rt, "nav-pane"), 48.0, 420.0);
+    assert!(rt.presented("nav-compact-search").is_some());
+    assert!(rt.presented("nav-search-box").is_none());
+    assert_size(rect(&rt, "nav-item-home"), 40.0, 36.0);
+
+    click(&mut rt, "nav-compact-search");
+    assert!(rt.state.pane_open);
+    settle(&mut rt);
+    assert_size(rect(&rt, "nav-pane"), 320.0, 420.0);
+}
+
+fn minimal_closed_nav_view(s: &NavState, _: &mut Cx<NavState>) -> El {
+    let mut state = NavState::new();
+    state.pane_open = s.pane_open;
+    state.selected = s.selected.clone();
+    state.group_expanded = s.group_expanded;
+    wire_navigation_view(&state, WinUiTheme::dark(), PaneDisplayMode::LeftMinimal).build()
+}
+
+#[test]
+fn navigation_view_left_minimal_closed_has_no_inline_pane() {
+    let initial = NavState {
+        pane_open: false,
+        ..NavState::new()
+    };
+    let mut rt = Runtime::new(
+        initial,
+        minimal_closed_nav_view,
+        (620.0, 420.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert_size(rect(&rt, "nav-pane"), 0.0, 420.0);
+    assert_rect(rect(&rt, "nav-content-host"), [0.0, 0.0, 620.0, 420.0]);
+    assert_eq!(
+        NavigationView::<()>::pane_width(PaneDisplayMode::LeftMinimal, false),
+        0.0
+    );
+    assert_eq!(
+        NavigationView::<()>::pane_width(PaneDisplayMode::Left, true),
+        320.0
+    );
+    assert_eq!(
+        NavigationView::<()>::pane_width(PaneDisplayMode::LeftCompact, false),
+        48.0
+    );
+}
+
+fn top_nav_view(s: &NavState, _: &mut Cx<NavState>) -> El {
+    wire_navigation_view(s, WinUiTheme::dark(), PaneDisplayMode::Top).build()
+}
+
+#[test]
+fn navigation_view_top_mode_uses_48px_strip_and_horizontal_pill() {
+    let mut rt = Runtime::new(
+        NavState::new(),
+        top_nav_view,
+        (720.0, 420.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert_rect(rect(&rt, "nav-pane"), [0.0, 0.0, 720.0, 48.0]);
+    assert_rect(rect(&rt, "nav-content-host"), [0.0, 48.0, 720.0, 372.0]);
+    assert_size(rect(&rt, "nav-top-pill"), 16.0, 3.0);
+
+    click(&mut rt, "nav-item-library");
+    assert_eq!(rt.state.selected, "library");
+}
+
+#[derive(Default)]
+struct TabsState {
+    selected: String,
+    closed: Vec<String>,
+    added: usize,
+}
+
+impl TabsState {
+    fn new() -> Self {
+        Self {
+            selected: "overview".into(),
+            closed: Vec::new(),
+            added: 0,
+        }
+    }
+}
+
+fn tab_items() -> Vec<TabItem> {
+    vec![
+        TabItem::new("overview", "Overview").closable(false),
+        TabItem::new("controls", "Controls"),
+        TabItem::new("tokens", "Tokens"),
+    ]
+}
+
+fn tabs_view(s: &TabsState, _: &mut Cx<TabsState>) -> El {
+    TabView::new(WinUiTheme::dark())
+        .key("tabs")
+        .tabs(tab_items())
+        .selected(s.selected.clone())
+        .add_button(true)
+        .content(el().key("tab-page"))
+        .on_select(|s: &mut TabsState, id| s.selected = id)
+        .on_close(|s: &mut TabsState, id| s.closed.push(id))
+        .on_add(|s: &mut TabsState| s.added += 1)
+        .build()
+}
+
+#[test]
+fn tab_view_geometry_select_close_and_add_callbacks() {
+    let mut rt = Runtime::new(
+        TabsState::new(),
+        tabs_view,
+        (640.0, 240.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert_rect(rect(&rt, "tabs-strip"), [0.0, 0.0, 640.0, 40.0]);
+    let selected = rect(&rt, "tabs-tab-overview");
+    assert_eq!(selected[1], 8.0);
+    assert_size(selected, selected[2], 32.0);
+    assert!(selected[2] >= 100.0 && selected[2] <= 240.01);
+    assert_rect(rect(&rt, "tabs-content-panel"), [0.0, 40.0, 640.0, 200.0]);
+    assert!(rt.presented("tab-page").is_some());
+    assert!(rt.presented("tabs-divider-1").is_some());
+
+    click(&mut rt, "tabs-tab-controls");
+    assert_eq!(rt.state.selected, "controls");
+
+    click(&mut rt, "tabs-tab-tokens-close");
+    assert_eq!(rt.state.closed, vec!["tokens"]);
+
+    click(&mut rt, "tabs-add");
+    assert_eq!(rt.state.added, 1);
+}
+
+#[derive(Default)]
+struct BreadcrumbState {
+    clicks: Vec<usize>,
+}
+
+fn breadcrumb_view(_: &BreadcrumbState, _: &mut Cx<BreadcrumbState>) -> El {
+    BreadcrumbBar::new(WinUiTheme::light())
+        .key("crumbs")
+        .items(vec![
+            "Home".into(),
+            "Library".into(),
+            "WinUI".into(),
+            "Controls".into(),
+        ])
+        .on_item_clicked(|s: &mut BreadcrumbState, index| s.clicks.push(index))
+        .build()
+}
+
+#[test]
+fn breadcrumb_bar_clicks_intermediate_items_but_not_current_item() {
+    let mut rt = Runtime::new(
+        BreadcrumbState::default(),
+        breadcrumb_view,
+        (420.0, 60.0),
+        Env::new(false, 1.0),
+    );
+    rt.frame(0.0);
+    assert_size(
+        rect(&rt, "crumbs-item-3"),
+        rect(&rt, "crumbs-item-3")[2],
+        26.0,
+    );
+
+    click(&mut rt, "crumbs-item-1");
+    assert_eq!(rt.state.clicks, vec![1]);
+    click(&mut rt, "crumbs-item-3");
+    assert_eq!(rt.state.clicks, vec![1]);
+}
+
+#[derive(Default)]
+struct SelectorState {
+    selected: String,
+}
+
+impl SelectorState {
+    fn new() -> Self {
+        Self {
+            selected: "recent".into(),
+        }
+    }
+}
+
+fn selector_items() -> Vec<SelectorBarItem> {
+    vec![
+        SelectorBarItem::new("recent", "Recent").icon(IconSource::Fluent(FluentIcon::Clock)),
+        SelectorBarItem::new("shared", "Shared").icon(IconSource::Fluent(FluentIcon::Share)),
+        SelectorBarItem::new("favorites", "Favorites")
+            .icon(IconSource::Fluent(FluentIcon::Favorite)),
+        SelectorBarItem::new("disabled", "Disabled").enabled(false),
+    ]
+}
+
+fn selector_view(s: &SelectorState, _: &mut Cx<SelectorState>) -> El {
+    SelectorBar::new(WinUiTheme::dark())
+        .key("selector")
+        .items(selector_items())
+        .selected(s.selected.clone())
+        .on_select(|s: &mut SelectorState, id| s.selected = id)
+        .build()
+}
+
+#[test]
+fn selector_bar_has_exact_pill_geometry_and_selects_enabled_items() {
+    let mut rt = Runtime::new(
+        SelectorState::new(),
+        selector_view,
+        (520.0, 80.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert_size(rect(&rt, "selector-selection-pill"), 16.0, 3.0);
+    assert_size(
+        rect(&rt, "selector-item-recent"),
+        rect(&rt, "selector-item-recent")[2],
+        40.0,
+    );
+
+    click(&mut rt, "selector-item-shared");
+    assert_eq!(rt.state.selected, "shared");
+    click(&mut rt, "selector-item-disabled");
+    assert_eq!(rt.state.selected, "shared");
+}
+
+#[derive(Default)]
+struct PivotState {
+    selected: String,
+}
+
+impl PivotState {
+    fn new() -> Self {
+        Self {
+            selected: "one".into(),
+        }
+    }
+}
+
+fn pivot_view(s: &PivotState, _: &mut Cx<PivotState>) -> El {
+    Pivot::new(WinUiTheme::dark())
+        .key("pivot")
+        .title("Pivot title")
+        .items(vec![
+            PivotItem::new("one", "First", el().key("pivot-page-one")),
+            PivotItem::new("two", "Second", el().key("pivot-page-two")),
+        ])
+        .selected(s.selected.clone())
+        .on_select(|s: &mut PivotState, id| s.selected = id)
+        .build()
+}
+
+#[test]
+fn pivot_renders_subtitle_headers_underline_and_selected_content() {
+    let mut rt = Runtime::new(
+        PivotState::new(),
+        pivot_view,
+        (500.0, 220.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert_size(rect(&rt, "pivot-headers"), 500.0, 40.0);
+    assert_size(rect(&rt, "pivot-selection-pill"), 24.0, 3.0);
+    assert!(rt.presented("pivot-page-one").is_some());
+    assert!(rt.presented("pivot-page-two").is_none());
+
+    click(&mut rt, "pivot-header-two");
+    assert_eq!(rt.state.selected, "two");
+    settle(&mut rt);
+    assert!(rt.presented("pivot-page-two").is_some());
+}
+
+#[derive(Default)]
+struct PipsState {
+    page: usize,
+}
+
+fn pips_view(s: &PipsState, _: &mut Cx<PipsState>) -> El {
+    PipsPager::new(WinUiTheme::dark())
+        .key("pips")
+        .number_of_pages(8)
+        .selected_page(s.page)
+        .max_visible_pips(5)
+        .on_page_changed(|s: &mut PipsState, page| s.page = page)
+        .build()
+}
+
+#[test]
+fn pips_pager_windows_pips_invokes_pages_and_chevrons() {
+    assert_eq!(visible_pip_range(8, 5, 0), 0..5);
+    assert_eq!(visible_pip_range(8, 5, 4), 2..7);
+    assert_eq!(visible_pip_range(8, 5, 7), 3..8);
+    assert_eq!(visible_pip_range(3, 5, 1), 0..3);
+    assert_eq!(visible_pip_range(0, 5, 0), 0..0);
+
+    let mut rt = Runtime::new(
+        PipsState { page: 4 },
+        pips_view,
+        (300.0, 60.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert!(rt.presented("pips-pip-0").is_none());
+    assert!(rt.presented("pips-pip-1").is_none());
+    for page in 2..=6 {
+        assert_size(rect(&rt, &format!("pips-pip-{page}")), 12.0, 24.0);
+    }
+    assert!(rt.presented("pips-pip-7").is_none());
+
+    click(&mut rt, "pips-pip-5");
+    assert_eq!(rt.state.page, 5);
+    click(&mut rt, "pips-next");
+    assert_eq!(rt.state.page, 6);
+    click(&mut rt, "pips-previous");
+    assert_eq!(rt.state.page, 5);
+}
+
+fn vertical_pips_view(s: &PipsState, _: &mut Cx<PipsState>) -> El {
+    PipsPager::new(WinUiTheme::light())
+        .key("vpips")
+        .number_of_pages(4)
+        .selected_page(s.page)
+        .orientation(crate::Orientation::Vertical)
+        .on_page_changed(|s: &mut PipsState, page| s.page = page)
+        .build()
+}
+
+#[test]
+fn pips_pager_vertical_targets_match_winui_orientation() {
+    let mut rt = Runtime::new(
+        PipsState { page: 1 },
+        vertical_pips_view,
+        (80.0, 200.0),
+        Env::new(false, 1.0),
+    );
+    rt.frame(0.0);
+    assert_size(rect(&rt, "vpips-pip-0"), 24.0, 12.0);
+    assert_size(rect(&rt, "vpips-previous"), 24.0, 24.0);
+    assert_size(rect(&rt, "vpips-next"), 24.0, 24.0);
+}
+
+#[derive(Clone, Copy)]
+struct ThemeCase {
+    theme: WinUiTheme,
+}
+
+fn themed_navigation_view(s: &ThemeCase, _: &mut Cx<ThemeCase>) -> El {
+    let theme = s.theme;
+    col()
+        .child(
+            NavigationView::<()>::new(theme)
+                .key("hc-nav")
+                .pane_display_mode(PaneDisplayMode::Top)
+                .items(vec![NavItem::item("home", "Home", None)])
+                .selected("home")
+                .content(el())
+                .build()
+                .h(180.0),
+        )
+        .child(
+            TabView::<()>::new(theme)
+                .key("hc-tabs")
+                .tabs(vec![TabItem::new("one", "One")])
+                .selected("one")
+                .content(el())
+                .build()
+                .h(100.0),
+        )
+        .child(
+            BreadcrumbBar::<()>::new(theme)
+                .key("hc-crumbs")
+                .items(vec!["Home".into(), "Controls".into()])
+                .build(),
+        )
+        .child(
+            SelectorBar::<()>::new(theme)
+                .key("hc-selector")
+                .items(vec![SelectorBarItem::new("one", "One")])
+                .selected("one")
+                .build(),
+        )
+        .child(
+            Pivot::<()>::new(theme)
+                .key("hc-pivot")
+                .items(vec![PivotItem::new("one", "One", el())])
+                .selected("one")
+                .build()
+                .h(100.0),
+        )
+        .child(
+            PipsPager::<()>::new(theme)
+                .key("hc-pips")
+                .number_of_pages(3)
+                .selected_page(1)
+                .build(),
+        )
+}
+
+#[test]
+fn navigation_controls_construct_across_all_high_contrast_schemes() {
+    for scheme in [
+        HighContrastScheme::Aquatic,
+        HighContrastScheme::Desert,
+        HighContrastScheme::Dusk,
+        HighContrastScheme::NightSky,
+    ] {
+        let theme = WinUiTheme::high_contrast(scheme);
+        let mut rt = Runtime::new(
+            ThemeCase { theme },
+            themed_navigation_view,
+            (640.0, 520.0),
+            Env::new(theme.mode.is_dark(), 1.0),
+        );
+        rt.frame(0.0);
+        for key in [
+            "hc-nav",
+            "hc-tabs",
+            "hc-crumbs",
+            "hc-selector",
+            "hc-pivot",
+            "hc-pips",
+        ] {
+            assert!(rt.presented(key).is_some(), "missing {key} in {scheme:?}");
+        }
+    }
+}
+
+fn dynamic_accent_view(s: &ThemeCase, _: &mut Cx<ThemeCase>) -> El {
+    col()
+        .child(
+            SelectorBar::<()>::new(s.theme)
+                .key("accent-selector")
+                .items(vec![
+                    SelectorBarItem::new("one", "One"),
+                    SelectorBarItem::new("two", "Two"),
+                ])
+                .selected("two")
+                .build(),
+        )
+        .child(text("dynamic accent"))
+}
+
+#[test]
+fn dynamic_accent_themes_construct_animated_selection_pills() {
+    let theme = WinUiTheme::dark().with_accent(AccentPalette::PURPLE);
+    assert_eq!(
+        theme.colors.accent_fill_default,
+        AccentPalette::PURPLE.light2
+    );
+    let mut rt = Runtime::new(
+        ThemeCase { theme },
+        dynamic_accent_view,
+        (300.0, 100.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert_size(rect(&rt, "accent-selector-selection-pill"), 16.0, 3.0);
+}
