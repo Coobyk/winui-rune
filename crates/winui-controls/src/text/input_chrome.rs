@@ -7,7 +7,11 @@ use rune::{
     text_input,
 };
 use winui_icons::FluentIcon;
-use winui_tokens::{FontPreference, WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType};
+use winui_tokens::{FontPreference, WinUiMetrics, WinUiRadii, WinUiTheme};
+
+use crate::primitives::control_micro_motion;
+
+use super::resolve_typeface;
 
 pub(crate) type EditAccess<S> = Rc<dyn for<'a> Fn(&'a mut S) -> &'a mut TextEdit>;
 pub(crate) type TxCallback<S> = Rc<dyn Fn(&mut S, &mut Tx)>;
@@ -27,7 +31,7 @@ pub(crate) fn text_control_border_widths(disabled: bool) -> [f32; 4] {
 pub(crate) struct TextControl<S: 'static> {
     pub key: String,
     pub edit: TextEdit,
-    pub fonts: FontPreference,
+    pub fonts: Option<FontPreference>,
     pub header: Option<String>,
     pub description: Option<String>,
     pub placeholder: Option<String>,
@@ -64,7 +68,7 @@ impl<S: 'static> TextControl<S> {
         Self {
             key: key.into(),
             edit: edit.clone(),
-            fonts: FontPreference::default(),
+            fonts: None,
             header: None,
             description: None,
             placeholder: None,
@@ -99,10 +103,10 @@ impl<S: 'static> TextControl<S> {
     pub fn build(self, theme: &WinUiTheme) -> El {
         let metrics = WinUiMetrics::for_mode(theme.mode);
         let radii = WinUiRadii::default();
-        let typeface = WinUiType::new(self.fonts);
+        let typeface = resolve_typeface(self.fonts, theme);
         let key = self.key;
         let disabled = self.disabled;
-        let focused = self.focused && !disabled;
+        let focused = (self.focused || self.edit.focused) && !disabled;
         let high_contrast = theme.mode.is_high_contrast();
 
         let text_color = if disabled {
@@ -238,76 +242,119 @@ impl<S: 'static> TextControl<S> {
 
         let fill = if disabled {
             theme.colors.control_fill_disabled
-        } else if focused {
-            theme.colors.control_fill_input_active
         } else {
             theme.colors.control_fill_default
         };
-        let mut frame = row()
-            .key(key.clone())
-            .min_w(self.min_width)
-            .min_h(self.min_height.unwrap_or(if self.multiline {
-                64.0
-            } else {
-                metrics.text_control_min_height
-            }))
-            .w_full()
-            .radius(radii.control)
-            .fill(fill)
-            .clip_rounded(radii.control);
-        frame = if self.multiline {
-            frame.items_start()
+        let focus_opacity = if focused { 1.0 } else { 0.0 };
+        let mut frame = control_micro_motion(
+            row()
+                .key(key.clone())
+                .min_w(self.min_width)
+                .min_h(self.min_height.unwrap_or(if self.multiline {
+                    64.0
+                } else {
+                    metrics.text_control_min_height
+                }))
+                .w_full()
+                .radius(radii.control)
+                .fill(fill)
+                .clip_rounded(radii.control)
+                .hover_group(),
+        );
+        if high_contrast && !disabled {
+            frame = frame.focus_within_ring(2.0, -2.0, theme.colors.control_aa_stroke_default);
+        }
+
+        if !disabled {
+            let focus_fill_inset = if high_contrast { 2.0 } else { 0.0 };
+            frame.push_child(
+                el().key(format!("{key}-focus-fill"))
+                    .pin(
+                        Some(focus_fill_inset),
+                        Some(focus_fill_inset),
+                        Some(focus_fill_inset),
+                        Some(focus_fill_inset),
+                    )
+                    .fill(theme.colors.control_fill_input_active)
+                    .group_focus_within(key.clone())
+                    .group_opacity(focus_opacity, 1.0)
+                    .a11y_hidden(),
+            );
+        }
+
+        let mut content = control_micro_motion(
+            row()
+                .key(format!("{key}-content"))
+                .grow(1.0)
+                .self_stretch()
+                .min_w(0.0)
+                .min_h(0.0)
+                .fill(Color::TRANSPARENT)
+                .hover_alone()
+                .focus_within_flat(),
+        );
+        content = if self.multiline {
+            content.items_start()
         } else {
-            frame.items_center()
+            content.items_center()
         };
         if !disabled && !focused {
-            frame = frame
+            content = content
                 .hover_fill(theme.colors.control_fill_secondary)
                 .press_fill(theme.colors.control_fill_secondary);
         }
+        content.push_child(input);
+        for item in trailing {
+            content.push_child(item);
+        }
+        frame.push_child(content);
 
         if high_contrast {
             let (width, color) = if disabled {
-                (
-                    if focused { 2.0 } else { 1.0 },
-                    theme.colors.control_aa_stroke_disabled,
-                )
+                (1.0, theme.colors.control_aa_stroke_disabled)
             } else if focused {
                 (2.0, theme.colors.control_aa_stroke_default)
             } else {
                 (1.0, theme.colors.control_aa_stroke_default)
             };
-            frame = frame.border(width, color);
-        } else {
-            frame = frame.border_sides(
-                text_control_border_widths(disabled),
-                theme.colors.control_stroke_default,
+            frame.push_child(
+                el().key(format!("{key}-border"))
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .radius(radii.control)
+                    .border(width, color)
+                    .a11y_hidden(),
             );
+        } else {
             if !disabled {
-                let bottom_color = if focused {
-                    theme.colors.accent_fill_default
-                } else {
-                    theme.colors.control_strong_stroke_default
-                };
-                let bottom_width = if focused {
-                    metrics.text_control_focused_bottom_border_thickness
-                } else {
-                    metrics.text_control_border_thickness
-                };
                 frame.push_child(
                     el().key(format!("{key}-elevation-bottom"))
                         .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                        .h(bottom_width)
-                        .fill(bottom_color)
+                        .h(metrics.text_control_border_thickness)
+                        .fill(theme.colors.control_strong_stroke_default)
+                        .a11y_hidden(),
+                );
+                frame.push_child(
+                    el().key(format!("{key}-focus-bar"))
+                        .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                        .h(metrics.text_control_focused_bottom_border_thickness)
+                        .fill(theme.colors.accent_fill_default)
+                        .group_focus_within(key.clone())
+                        .group_opacity(focus_opacity, 1.0)
                         .a11y_hidden(),
                 );
             }
+            frame.push_child(
+                el().key(format!("{key}-border"))
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .radius(radii.control)
+                    .border_sides(
+                        text_control_border_widths(disabled),
+                        theme.colors.control_stroke_default,
+                    )
+                    .a11y_hidden(),
+            );
         }
 
-        frame.push_child(input);
-        for item in trailing {
-            frame.push_child(item);
-        }
         if let Some(on_focus_within) = self.on_focus_within {
             frame = frame.on_focus_within_change(move |s: &mut S, within, tx: &mut Tx| {
                 on_focus_within(s, within, tx)
@@ -356,25 +403,29 @@ fn clear_text_button<S: 'static>(
     theme: &WinUiTheme,
     on_press: TxCallback<S>,
 ) -> El {
-    el().key(key)
-        .role("button")
-        .label("Clear text")
-        .w(30.0)
-        .self_stretch()
-        .my(4.0)
-        .mr(4.0)
-        .center()
-        .radius(3.0)
-        .fill(Color::TRANSPARENT)
-        .focus_ring(2.0, 1.0, theme.colors.focus_stroke_outer)
-        .focus_ring_radius(5.0)
-        .hit()
-        .focusable(true)
-        .cursor(Cursor::Pointer)
-        .hover_fill(theme.colors.subtle_fill_secondary)
-        .press_fill(theme.colors.subtle_fill_tertiary)
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| on_press(s, tx))
-        .child(FluentIcon::Dismiss.el(12.0, theme.colors.text_secondary))
+    control_micro_motion(
+        el().key(key)
+            .role("button")
+            .label("Clear text")
+            .w(30.0)
+            .self_stretch()
+            .my(4.0)
+            .mr(4.0)
+            .center()
+            .radius(3.0)
+            .fill(Color::TRANSPARENT)
+            .focus_ring(2.0, 1.0, theme.colors.focus_stroke_outer)
+            .focus_ring_radius(5.0)
+            .hit()
+            .focusable(true)
+            .cursor(Cursor::Pointer)
+            .preserve_focus_on_press(true)
+            .hover_alone()
+            .hover_fill(theme.colors.subtle_fill_secondary)
+            .press_fill(theme.colors.subtle_fill_tertiary)
+            .on_press_tx(move |s: &mut S, tx: &mut Tx| on_press(s, tx))
+            .child(FluentIcon::Dismiss.el(12.0, theme.colors.text_secondary)),
+    )
 }
 
 /// A small transparent WinUI button used for clear, reveal, query, and spin actions.
@@ -411,6 +462,8 @@ pub(crate) fn subtle_icon_button<S: 'static>(
             .hit()
             .focusable(true)
             .cursor(Cursor::Pointer)
+            .preserve_focus_on_press(true)
+            .hover_alone()
             .hover_fill(theme.colors.subtle_fill_secondary)
             .press_fill(theme.colors.subtle_fill_tertiary);
         if let Some(on_press) = on_press {
@@ -419,5 +472,5 @@ pub(crate) fn subtle_icon_button<S: 'static>(
     } else {
         button = button.disabled(true).focusable(false);
     }
-    button
+    control_micro_motion(button)
 }

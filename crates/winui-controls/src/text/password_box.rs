@@ -64,7 +64,7 @@ impl<S: 'static> PasswordBox<S> {
     }
 
     pub fn fonts(mut self, fonts: FontPreference) -> Self {
-        self.control.fonts = fonts;
+        self.control.fonts = Some(fonts);
         self
     }
 
@@ -167,7 +167,8 @@ impl<S: 'static> PasswordBox<S> {
         let show_reveal = self.reveal_mode == PasswordRevealMode::Peek
             && !self.control.edit.text.is_empty()
             && editable
-            && (self.control.focused || self.reveal_button_always_visible);
+            && ((self.control.focused || self.control.edit.focused)
+                || self.reveal_button_always_visible);
         if show_reveal {
             let key = format!("{}-reveal", self.control.key);
             let icon = if self.control.revealed {

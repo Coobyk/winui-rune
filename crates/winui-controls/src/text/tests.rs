@@ -1,7 +1,7 @@
 //! Tests for the WinUI 3 text control family.
 
 use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, TextEdit, col};
-use winui_tokens::{FontPreference, HighContrastScheme, WinUiTheme};
+use winui_tokens::{FontPreference, HighContrastScheme, WinUiTheme, WinUiType};
 
 use super::*;
 use crate::{OverlayLayer, winui_root};
@@ -10,6 +10,22 @@ fn rect<S>(rt: &Runtime<S>, key: &str) -> [f32; 4] {
     rt.presented(key)
         .unwrap_or_else(|| panic!("missing {key}"))
         .0
+}
+
+fn opacity<S>(rt: &Runtime<S>, key: &str) -> f32 {
+    rt.elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("missing {key}"))
+        .opacity
+}
+
+fn hover<S>(rt: &Runtime<S>, key: &str) -> f32 {
+    rt.elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("missing {key}"))
+        .hover
 }
 
 fn click<S>(rt: &mut Runtime<S>, key: &str) {
@@ -34,6 +50,12 @@ fn key_press<S>(rt: &mut Runtime<S>, key: Key) {
 fn settle<S>(rt: &mut Runtime<S>) {
     for _ in 0..30 {
         rt.invalidate();
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+fn pump<S>(rt: &mut Runtime<S>, frames: usize) {
+    for _ in 0..frames {
         rt.frame(1.0 / 60.0);
     }
 }
@@ -63,6 +85,25 @@ fn textblock_covers_all_eleven_type_ramp_variants() {
         let _ = TextBlock::new("Sample").variant(variant).build(&theme);
     }
     assert_eq!(TextStyleVariant::default(), TextStyleVariant::Body);
+}
+
+#[test]
+fn text_family_defaults_to_theme_and_explicit_fonts_win() {
+    let theme = WinUiTheme::dark().with_fonts(FontPreference::SegoeUi);
+    assert_eq!(
+        super::resolve_fonts(None, &theme),
+        FontPreference::SegoeUi,
+        "an unset font preference follows the theme"
+    );
+    assert_eq!(
+        super::resolve_fonts(Some(FontPreference::Medeo), &theme),
+        FontPreference::Medeo,
+        "an explicit font preference still wins"
+    );
+    assert_eq!(
+        super::resolve_typeface(None, &theme).body,
+        WinUiType::new(FontPreference::SegoeUi).body
+    );
 }
 
 #[test]
@@ -194,6 +235,17 @@ fn textbox_anatomy_geometry_and_clear_button() {
         frame[3] - 8.0,
         "clear button stretches vertically inside 4 px margins"
     );
+    rt.pointer_move(clear[0] + clear[2] * 0.5, clear[1] + clear[3] * 0.5);
+    settle(&mut rt);
+    assert!(
+        hover(&rt, "tb-clear") > 0.9,
+        "clear button owns its independent hover state"
+    );
+    assert!(
+        hover(&rt, "tb-content") <= 0.01,
+        "clear button hover does not also light the whole input: {}",
+        hover(&rt, "tb-content")
+    );
     click(&mut rt, "tb-clear");
     assert_eq!(rt.state.edit.text, "");
     assert_eq!(rt.state.clears, 1);
@@ -215,8 +267,103 @@ fn textbox_focused_state_has_two_px_accent_bar() {
     }
     let mut rt = Runtime::new((), view, (240.0, 60.0), Env::new(true, 1.0));
     rt.frame(0.0);
-    let bottom = rect(&rt, "focus-tb-elevation-bottom");
+    let bottom = rect(&rt, "focus-tb-focus-bar");
     assert_eq!(bottom[3], 2.0, "focused accent bar is 2 px");
+    assert_eq!(
+        opacity(&rt, "focus-tb-focus-bar"),
+        1.0,
+        "forced focus renders the accent bar immediately"
+    );
+}
+
+#[derive(Default)]
+struct FocusChromeState {
+    edit: TextEdit,
+}
+
+fn focus_chrome_view(s: &FocusChromeState, _: &mut Cx<FocusChromeState>) -> El {
+    let theme = WinUiTheme::dark();
+    col().child(
+        TextBox::new("intrinsic", &s.edit)
+            .header("Name")
+            .width(240.0)
+            .on_edit(|s: &mut FocusChromeState| &mut s.edit)
+            .build(&theme),
+    )
+}
+
+#[test]
+fn textbox_focus_chrome_is_intrinsic_and_hover_alone_does_not_reveal_it() {
+    let mut rt = Runtime::new(
+        FocusChromeState::default(),
+        focus_chrome_view,
+        (400.0, 100.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert_eq!(opacity(&rt, "intrinsic-focus-bar"), 0.0);
+    assert_eq!(opacity(&rt, "intrinsic-focus-fill"), 0.0);
+    assert_eq!(rect(&rt, "intrinsic-focus-bar")[3], 2.0);
+
+    let input = rect(&rt, "intrinsic-input");
+    let (ix, iy) = (input[0] + input[2] * 0.5, input[1] + input[3] * 0.5);
+    rt.pointer_move(ix, iy);
+    pump(&mut rt, 30);
+    assert!(
+        hover(&rt, "intrinsic-content") > 0.9,
+        "the input hover fill still animates while focus chrome stays hidden"
+    );
+    assert!(
+        opacity(&rt, "intrinsic-focus-bar") <= 0.01,
+        "hover alone revealed the accent bar: {}",
+        opacity(&rt, "intrinsic-focus-bar")
+    );
+    assert!(
+        opacity(&rt, "intrinsic-focus-fill") <= 0.01,
+        "hover alone revealed the active input fill"
+    );
+
+    click(&mut rt, "intrinsic-input");
+    assert!(rt.state.edit.focused, "click focused the bound text edit");
+    pump(&mut rt, 30);
+    assert!(
+        opacity(&rt, "intrinsic-focus-bar") > 0.9,
+        "click did not reveal the accent bar: {}",
+        opacity(&rt, "intrinsic-focus-bar")
+    );
+    assert!(
+        opacity(&rt, "intrinsic-focus-fill") > 0.9,
+        "click did not reveal the active input fill"
+    );
+
+    rt.pointer_move(390.0, 90.0);
+    rt.pointer_down(390.0, 90.0);
+    rt.pointer_up(390.0, 90.0);
+    rt.frame(1.0 / 60.0);
+    assert!(
+        !rt.state.edit.focused,
+        "outside click blurred the text edit"
+    );
+    pump(&mut rt, 30);
+    assert!(
+        opacity(&rt, "intrinsic-focus-bar") <= 0.05,
+        "accent bar did not hide on blur: {}",
+        opacity(&rt, "intrinsic-focus-bar")
+    );
+
+    key_press(&mut rt, Key::Tab);
+    assert!(rt.state.edit.focused, "Tab focused the bound text edit");
+    rt.pointer_move(ix, iy);
+    pump(&mut rt, 30);
+    assert!(
+        opacity(&rt, "intrinsic-focus-bar") > 0.9,
+        "Tab did not reveal the accent bar: {}",
+        opacity(&rt, "intrinsic-focus-bar")
+    );
+    assert!(
+        opacity(&rt, "intrinsic-focus-fill") > 0.9,
+        "Tab did not reveal the active input fill"
+    );
 }
 
 #[test]
@@ -327,6 +474,49 @@ fn textbox_clear_button_requires_focus_unless_forced() {
     rt.state.force = true;
     settle(&mut rt);
     assert!(rt.presented("clear-vis-clear").is_some());
+}
+
+#[derive(Default)]
+struct ClearPressState {
+    edit: TextEdit,
+    clears: usize,
+}
+
+fn clear_press_view(s: &ClearPressState, _: &mut Cx<ClearPressState>) -> El {
+    let theme = WinUiTheme::dark();
+    col().child(
+        TextBox::new("clear-press", &s.edit)
+            .clear_button(true)
+            .width(240.0)
+            .on_edit(|s: &mut ClearPressState| &mut s.edit)
+            .on_clear(|s: &mut ClearPressState, _| s.clears += 1)
+            .build(&theme),
+    )
+}
+
+#[test]
+fn textbox_clear_button_stays_pressed_when_it_is_clicked() {
+    let mut rt = Runtime::new(
+        ClearPressState {
+            edit: TextEdit::new("text"),
+            ..ClearPressState::default()
+        },
+        clear_press_view,
+        (280.0, 80.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert!(rt.presented("clear-press-clear").is_none());
+    click(&mut rt, "clear-press-input");
+    settle(&mut rt);
+    assert!(rt.presented("clear-press-clear").is_some());
+    click(&mut rt, "clear-press-clear");
+    assert_eq!(rt.state.clears, 1, "clear press fired");
+    assert_eq!(rt.state.edit.text, "");
+    assert!(
+        rt.state.edit.focused,
+        "pressing an inner action preserves focus in the input"
+    );
 }
 
 #[derive(Default)]
@@ -491,7 +681,6 @@ fn peek_view(s: &PeekState, _: &mut Cx<PeekState>) -> El {
     let theme = WinUiTheme::dark();
     col().child(
         PasswordBox::new("peek", &s.edit)
-            .focused(true)
             .revealed(s.revealed)
             .on_edit(|s: &mut PeekState| &mut s.edit)
             .on_reveal_change(|s: &mut PeekState, revealed, _| {
@@ -515,12 +704,19 @@ fn passwordbox_peek_reveals_on_pointer_down_and_masks_on_pointer_up() {
         Env::new(true, 1.0),
     );
     rt.frame(0.0);
+    assert!(rt.presented("peek-reveal").is_none());
+    click(&mut rt, "peek-input");
+    settle(&mut rt);
     let r = rect(&rt, "peek-reveal");
     let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
 
     rt.pointer_down(x, y);
     rt.frame(1.0 / 60.0);
     assert!(rt.state.revealed, "press-and-hold reveals immediately");
+    assert!(
+        rt.state.edit.focused,
+        "peek press preserves focus in the password input"
+    );
 
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);

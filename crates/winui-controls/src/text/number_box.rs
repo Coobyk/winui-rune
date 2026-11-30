@@ -9,7 +9,7 @@ use winui_tokens::{FontPreference, WinUiMetrics, WinUiTheme};
 use crate::OverlayLayer;
 
 use super::input_chrome::{TextControl, TxCallback, subtle_icon_button};
-use crate::primitives::surface_flyout;
+use crate::primitives::{control_micro_motion, surface_flyout};
 
 /// NumberBox value and editing model owned by application state.
 #[derive(Clone, Debug, PartialEq)]
@@ -273,7 +273,7 @@ impl<S: 'static> NumberBox<S> {
     }
 
     pub fn fonts(mut self, fonts: FontPreference) -> Self {
-        self.control.fonts = fonts;
+        self.control.fonts = Some(fonts);
         self
     }
 
@@ -593,6 +593,8 @@ fn inline_spin_button<S: 'static>(
             .hit()
             .focusable(true)
             .cursor(rune::Cursor::Pointer)
+            .preserve_focus_on_press(true)
+            .hover_alone()
             .hover_fill(theme.colors.subtle_fill_secondary)
             .press_fill(theme.colors.subtle_fill_tertiary);
         if let Some(on_press) = on_press {
@@ -601,7 +603,7 @@ fn inline_spin_button<S: 'static>(
     } else {
         button = button.disabled(true).focusable(false);
     }
-    button
+    control_micro_motion(button)
 }
 
 #[derive(Clone, Copy)]

@@ -6,12 +6,13 @@ use rune::{
     Color, Cursor, El, InputMode, Key, ScrollSpec, Span, TextEdit, Tx, col, el, rich, row, text,
 };
 use winui_icons::FluentIcon;
-use winui_tokens::{FontPreference, WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{FontPreference, WinUiMetrics, WinUiTheme};
 
 use crate::OverlayLayer;
 use crate::primitives::surface_flyout;
 
 use super::input_chrome::{EditAccess, TextControl, TxCallback, subtle_icon_button};
+use super::resolve_typeface;
 
 type SuggestionCallback<S> = Rc<dyn Fn(&mut S, usize, &mut Tx)>;
 type HighlightCallback<S> = Rc<dyn Fn(&mut S, Option<usize>, &mut Tx)>;
@@ -88,7 +89,7 @@ impl<S: 'static> AutoSuggestBox<S> {
     }
 
     pub fn fonts(mut self, fonts: FontPreference) -> Self {
-        self.control.fonts = fonts;
+        self.control.fonts = Some(fonts);
         self
     }
 
@@ -282,7 +283,7 @@ impl<S: 'static> AutoSuggestBox<S> {
     fn suggestion_row(&self, theme: &WinUiTheme, index: usize, suggestion: &str) -> El {
         let metrics = WinUiMetrics::default();
         let key = format!("{}-suggestion-{index}", self.control.key);
-        let typeface = WinUiType::new(self.control.fonts);
+        let typeface = resolve_typeface(self.control.fonts, theme);
         let content = if self.highlight_matches {
             highlighted_suggestion(suggestion, &self.control.edit.text, theme, typeface.body)
         } else {

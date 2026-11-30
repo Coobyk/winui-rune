@@ -3,6 +3,8 @@
 use rune::{Align, Color, El, TextStyle, text};
 use winui_tokens::{FontPreference, WinUiTheme, WinUiType};
 
+use super::resolve_fonts;
+
 /// The current Windows 11 / WinUI 3 type-ramp variants.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TextStyleVariant {
@@ -77,7 +79,7 @@ pub struct TextBlock {
     content: String,
     variant: TextStyleVariant,
     tone: TextTone,
-    fonts: FontPreference,
+    fonts: Option<FontPreference>,
     wrap: bool,
     truncate: bool,
     align: Option<Align>,
@@ -93,7 +95,7 @@ impl TextBlock {
             content: content.into(),
             variant: TextStyleVariant::default(),
             tone: TextTone::default(),
-            fonts: FontPreference::default(),
+            fonts: None,
             wrap: false,
             truncate: false,
             align: None,
@@ -115,7 +117,7 @@ impl TextBlock {
     }
 
     pub fn fonts(mut self, fonts: FontPreference) -> Self {
-        self.fonts = fonts;
+        self.fonts = Some(fonts);
         self
     }
 
@@ -155,7 +157,7 @@ impl TextBlock {
     }
 
     pub fn style(&self) -> TextStyle {
-        self.variant.style(self.fonts)
+        self.variant.style(self.fonts.unwrap_or_default())
     }
 
     pub fn color(&self, theme: &WinUiTheme) -> Color {
@@ -163,8 +165,9 @@ impl TextBlock {
     }
 
     pub fn build(self, theme: &WinUiTheme) -> El {
+        let fonts = resolve_fonts(self.fonts, theme);
         let mut element = text(self.content)
-            .font(self.variant.style(self.fonts))
+            .font(self.variant.style(fonts))
             .color(self.tone.color(theme));
         if let Some(key) = self.key {
             element = element.key(key);

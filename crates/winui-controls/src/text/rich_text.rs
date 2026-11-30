@@ -6,10 +6,11 @@ use rune::{
     Align, Color, Cursor, El, Mark, RichStyle, Span, TextEdit, Tx, col, el, rich, row, text,
 };
 use winui_icons::FluentIcon;
-use winui_tokens::{FontPreference, WinUiTheme, WinUiType};
+use winui_tokens::{FontPreference, WinUiTheme};
 
 use super::input_chrome::TextControl;
 use super::text_block::{TextStyleVariant, TextTone};
+use super::{resolve_fonts, resolve_typeface};
 
 /// One styled run in a [`RichTextBlock`]. Helpers cover the common WinUI text
 /// treatments and can be refined with [`color`](Self::color),
@@ -98,7 +99,7 @@ pub struct RichTextBlock {
     runs: Vec<RichRun>,
     variant: TextStyleVariant,
     tone: TextTone,
-    fonts: FontPreference,
+    fonts: Option<FontPreference>,
     wrap: bool,
     truncate: bool,
     align: Option<Align>,
@@ -112,7 +113,7 @@ impl RichTextBlock {
             runs: Vec::new(),
             variant: TextStyleVariant::default(),
             tone: TextTone::default(),
-            fonts: FontPreference::default(),
+            fonts: None,
             wrap: true,
             truncate: false,
             align: None,
@@ -154,7 +155,7 @@ impl RichTextBlock {
     }
 
     pub fn fonts(mut self, fonts: FontPreference) -> Self {
-        self.fonts = fonts;
+        self.fonts = Some(fonts);
         self
     }
 
@@ -230,8 +231,9 @@ impl RichTextBlock {
             }
         }
 
+        let fonts = resolve_fonts(self.fonts, theme);
         let mut element = rich(content, spans)
-            .font(self.variant.style(self.fonts))
+            .font(self.variant.style(fonts))
             .color(base_color);
         if let Some(key) = self.key {
             element = element.key(key);
@@ -301,7 +303,7 @@ impl<S: 'static> RichEditBox<S> {
     }
 
     pub fn fonts(mut self, fonts: FontPreference) -> Self {
-        self.control.fonts = fonts;
+        self.control.fonts = Some(fonts);
         self
     }
 
@@ -446,7 +448,7 @@ impl<S: 'static> RichEditBox<S> {
         mark: Mark,
         active: bool,
     ) -> El {
-        let typeface = WinUiType::new(self.control.fonts);
+        let typeface = resolve_typeface(self.control.fonts, theme);
         let style = match name {
             "bold" => typeface.body_strong,
             "italic" => typeface.body.italic(),

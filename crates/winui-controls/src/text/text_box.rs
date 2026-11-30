@@ -40,7 +40,7 @@ impl<S: 'static> TextBox<S> {
     }
 
     pub fn fonts(mut self, fonts: FontPreference) -> Self {
-        self.control.fonts = fonts;
+        self.control.fonts = Some(fonts);
         self
     }
 

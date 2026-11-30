@@ -1,5 +1,15 @@
 //! WinUI 3 Text & Textual Input controls (TextBlock, TextBox, PasswordBox, NumberBox, AutoSuggestBox, RichEditBox, RichTextBlock).
 
+use winui_tokens::{FontPreference, WinUiTheme, WinUiType};
+
+pub(crate) fn resolve_fonts(fonts: Option<FontPreference>, theme: &WinUiTheme) -> FontPreference {
+    fonts.unwrap_or(theme.fonts)
+}
+
+pub(crate) fn resolve_typeface(fonts: Option<FontPreference>, theme: &WinUiTheme) -> WinUiType {
+    WinUiType::new(resolve_fonts(fonts, theme))
+}
+
 mod auto_suggest_box;
 mod input_chrome;
 mod number_box;
