@@ -1,8 +1,12 @@
-use rune::{Color, Cx, El, Env, Runtime, col, el, row, text};
+use rune::motion_gate::Run;
+use rune::motion_gate::check::paint::C_FILL;
+use rune::{
+    Color, Cx, El, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, ScrollSpec, col, el, row, text,
+};
 use winui_icons::FluentIcon;
 use winui_tokens::{
     BackdropMaterial, ElevationLevel, HighContrastScheme, ThemeMode, WinUiTheme,
-    accent_control_elevation_border, control_elevation_border,
+    accent_control_elevation_border, control_elevation_border, rgb8,
 };
 
 use crate::*;
@@ -28,6 +32,39 @@ fn click<S>(rt: &mut Runtime<S>, key: &str) {
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
+}
+
+fn click_at<S>(rt: &mut Runtime<S>, x: f32, y: f32) {
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+}
+
+fn settle<S>(rt: &mut Runtime<S>) {
+    for _ in 0..90 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+fn element<S>(rt: &Runtime<S>, key: &str) -> ElementInfo {
+    rt.elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("missing element {key}"))
+}
+
+fn assert_color_close(actual: Color, expected: Color) {
+    for (actual, expected, channel) in [
+        (actual.r, expected.r, "r"),
+        (actual.g, expected.g, "g"),
+        (actual.b, expected.b, "b"),
+        (actual.a, expected.a, "a"),
+    ] {
+        assert!(
+            (actual - expected).abs() < 0.015,
+            "channel {channel}: {actual:?} != {expected:?}"
+        );
+    }
 }
 
 #[test]
@@ -126,6 +163,7 @@ fn selection_pills_have_exact_winui_geometry_and_matched_variants_build() {
 
     let theme = WinUiTheme::dark();
     let _ = selection_pill_vertical(&theme, Some("shared-pill"));
+    let _ = primitives::selection_pill_vertical_with_radius(&theme, 1.5, None);
     let _ = selection_pill_horizontal(&theme, 18.0, Some("shared-pill"));
 }
 
@@ -188,6 +226,40 @@ fn surfaces_elevation_focus_text_and_dividers_construct_and_layout() {
     assert_eq!(rect(&rt, "divider-v")[2..], [1.0, 10.0]);
 }
 
+fn flyout_surface_view(theme: &WinUiTheme, _: &mut Cx<WinUiTheme>) -> El {
+    surface_flyout(theme)
+        .key("flyout-surface")
+        .size(120.0, 80.0)
+}
+
+#[test]
+fn flyout_surface_is_unclipped_opaque_frosted_acrylic() {
+    for (theme, alpha, blur) in [
+        (WinUiTheme::light(), 0.90, 24.0),
+        (WinUiTheme::dark(), 0.86, 24.0),
+        (
+            WinUiTheme::high_contrast(HighContrastScheme::Aquatic),
+            1.0,
+            0.0,
+        ),
+    ] {
+        let mut rt = Runtime::new(
+            theme,
+            flyout_surface_view,
+            (160.0, 120.0),
+            Env::new(theme.mode.is_dark(), 1.0),
+        );
+        rt.frame(0.0);
+        settle(&mut rt);
+        let info = element(&rt, "flyout-surface");
+        let mut expected = theme.colors.acrylic_default_fallback;
+        expected.a = alpha;
+        assert_color_close(info.fill, expected);
+        assert_eq!(info.backdrop_blur, blur);
+        assert!(!info.clips, "elevation shadow must not be clipped");
+    }
+}
+
 #[test]
 fn control_state_helpers_choose_forced_fills() {
     let rest = Color::TRANSPARENT;
@@ -245,6 +317,140 @@ fn modal_scrim_light_dismiss_fires() {
     assert!(!rt.state.open);
 }
 
+#[test]
+fn nonmodal_scrim_does_not_steal_sibling_dialog_input() {
+    #[derive(Default)]
+    struct S {
+        presses: usize,
+        dismisses: usize,
+    }
+
+    fn view(_: &S, _: &mut Cx<S>) -> El {
+        let theme = WinUiTheme::dark();
+        let button = el()
+            .key("dialog-button")
+            .role("button")
+            .label("Invoke")
+            .size(72.0, 28.0)
+            .hit()
+            .on_press(|s: &mut S| s.presses += 1);
+        let dialog = el()
+            .key("sibling-dialog")
+            .absolute(100.0, 55.0)
+            .size(160.0, 90.0)
+            .fill(theme.colors.card_bg_solid)
+            .center()
+            .child(button);
+        el().w_full()
+            .h_full()
+            .child(modal_scrim(&theme, |s: &mut S| s.dismisses += 1).key("modeless-scrim"))
+            .child(dialog)
+    }
+
+    let mut rt = Runtime::new(S::default(), view, (360.0, 200.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+    click(&mut rt, "dialog-button");
+    assert_eq!(rt.state.presses, 1);
+    assert_eq!(rt.state.dismisses, 0);
+
+    click_at(&mut rt, 12.0, 12.0);
+    assert_eq!(rt.state.presses, 1);
+    assert_eq!(rt.state.dismisses, 1);
+}
+
+#[test]
+fn modal_host_keeps_dialog_controls_interactive_and_dismisses_outside_and_escape() {
+    #[derive(Default)]
+    struct S {
+        presses: usize,
+        dismisses: usize,
+    }
+
+    fn view(_: &S, _: &mut Cx<S>) -> El {
+        let theme = WinUiTheme::dark();
+        let button = el()
+            .key("hosted-dialog-button")
+            .role("button")
+            .label("Invoke")
+            .size(72.0, 28.0)
+            .hit()
+            .on_press(|s: &mut S| s.presses += 1);
+        let dialog = el()
+            .key("hosted-dialog")
+            .size(180.0, 110.0)
+            .fill(theme.colors.card_bg_solid)
+            .center()
+            .child(button);
+        el().w_full().h_full().child(primitives::modal_host(
+            "host",
+            &theme,
+            dialog,
+            true,
+            |s: &mut S| s.dismisses += 1,
+        ))
+    }
+
+    let mut rt = Runtime::new(S::default(), view, (360.0, 200.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+    assert_rect(rect(&rt, "host"), [0.0, 0.0, 360.0, 200.0]);
+    assert_rect(rect(&rt, "host-scrim"), [0.0, 0.0, 360.0, 200.0]);
+    assert_rect(rect(&rt, "host-center-host"), [0.0, 0.0, 360.0, 200.0]);
+    assert_rect(rect(&rt, "hosted-dialog"), [90.0, 45.0, 180.0, 110.0]);
+
+    click(&mut rt, "hosted-dialog-button");
+    assert_eq!(rt.state.presses, 1);
+    assert_eq!(rt.state.dismisses, 0);
+
+    click_at(&mut rt, 12.0, 12.0);
+    assert_eq!(rt.state.presses, 1);
+    assert_eq!(rt.state.dismisses, 1);
+
+    rt.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::default(),
+    });
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.dismisses, 2);
+}
+
+#[test]
+fn modal_host_honors_light_dismiss_false_for_outside_clicks_but_not_escape() {
+    #[derive(Default)]
+    struct S {
+        dismisses: usize,
+    }
+
+    fn view(_: &S, _: &mut Cx<S>) -> El {
+        let theme = WinUiTheme::dark();
+        let dialog = el()
+            .key("modal-dialog")
+            .size(180.0, 110.0)
+            .fill(theme.colors.card_bg_solid);
+        el().w_full().h_full().child(primitives::modal_host(
+            "modal-host",
+            &theme,
+            dialog,
+            false,
+            |s: &mut S| s.dismisses += 1,
+        ))
+    }
+
+    let mut rt = Runtime::new(S::default(), view, (360.0, 200.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+    click_at(&mut rt, 12.0, 12.0);
+    assert_eq!(rt.state.dismisses, 0);
+
+    rt.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::default(),
+    });
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.dismisses, 1);
+}
+
 #[derive(Clone, Copy)]
 struct BackdropCase {
     theme: WinUiTheme,
@@ -281,6 +487,17 @@ fn window_backdrop_covers_every_material_and_theme_mode() {
             rt.frame(0.0);
             assert_rect(rect(&rt, "backdrop"), [0.0, 0.0, 320.0, 200.0]);
             assert_rect(rect(&rt, "content"), [0.0, 0.0, 320.0, 200.0]);
+            let info = element(&rt, "backdrop");
+            assert_eq!(info.backdrop_blur, 0.0);
+            let expected_base = match material {
+                BackdropMaterial::Mica => theme.colors.solid_bg_base,
+                BackdropMaterial::MicaAlt => theme.colors.solid_bg_base_alt,
+                BackdropMaterial::Acrylic | BackdropMaterial::AcrylicThin => {
+                    material.spec(theme.mode, &theme.colors).fallback_color
+                }
+                BackdropMaterial::Solid => theme.colors.solid_bg_base,
+            };
+            assert_color_close(info.fill, expected_base);
         }
     }
 }
@@ -352,6 +569,81 @@ fn windows11_titlebar_layouts_and_invokes_caption_callbacks() {
     assert_eq!(rt.state.panes, 1);
 }
 
+fn light_caption_titlebar_view(_: &ChromeState, _: &mut Cx<ChromeState>) -> El {
+    TitleBar::new(WinUiTheme::light())
+        .key("light-tb")
+        .title("Light")
+        .on_close(|s: &mut ChromeState| s.closes += 1)
+        .build()
+}
+
+#[test]
+fn light_close_caption_paints_white_vector_over_red_hover_and_press() {
+    let close_paint = |run: &Run<ChromeState>| {
+        let frame = run.rec.frames - 1;
+        let track = run
+            .rec
+            .tracks
+            .iter()
+            .find(|track| track.path.ends_with("light-tb-close"))
+            .unwrap_or_else(|| panic!("missing close paint track"));
+        let paint = track
+            .paint_at(frame)
+            .unwrap_or_else(|| panic!("missing close paint at frame {frame}"));
+        (paint.colors[C_FILL], paint.pointer)
+    };
+    let mut run = Run::new(
+        Runtime::new(
+            ChromeState::default(),
+            light_caption_titlebar_view,
+            (500.0, 120.0),
+            Env::new(false, 1.0),
+        ),
+        60.0,
+    );
+    run.idle(0.5);
+    run.step();
+
+    for key in ["light-tb-minimize", "light-tb-maximize", "light-tb-close"] {
+        assert!(
+            !element(&run.rt, key).focusable,
+            "Windows caption buttons are not Tab stops"
+        );
+    }
+    assert_eq!(element(&run.rt, "light-tb-close-icon-hover").opacity, 0.0);
+
+    let close_rect = rect(&run.rt, "light-tb-close");
+    let (x, y) = (
+        close_rect[0] + close_rect[2] * 0.5,
+        close_rect[1] + close_rect[3] * 0.5,
+    );
+    run.act("hover close", |rt| rt.pointer_move(x, y));
+    run.play(1.0);
+
+    assert!(element(&run.rt, "light-tb-close").hover > 0.99);
+    assert!(
+        element(&run.rt, "light-tb-close-icon-hover").opacity > 0.99,
+        "white close vector must fully replace the resting glyph on hover"
+    );
+    let (fill, pointer) = close_paint(&run);
+    assert_eq!(pointer[0], 1.0);
+    assert_color_close(fill, rgb8(0xC4, 0x2B, 0x1C));
+
+    run.act("press close", |rt| rt.pointer_down(x, y));
+    run.play(1.0);
+    assert!(element(&run.rt, "light-tb-close").press > 0.99);
+    assert!(
+        element(&run.rt, "light-tb-close-icon-hover").opacity > 0.99,
+        "white close vector must remain up while pressed"
+    );
+    let (fill, pointer) = close_paint(&run);
+    assert_eq!(pointer[1], 1.0);
+    assert_color_close(fill, rgb8(0xB2, 0x27, 0x19));
+
+    run.act("release close", |rt| rt.pointer_up(x, y));
+    assert_eq!(run.rt.state.closes, 1);
+}
+
 fn host_native_titlebar_view(_: &ChromeState, _: &mut Cx<ChromeState>) -> El {
     let theme = WinUiTheme::dark();
     TitleBar::<ChromeState>::new(theme)
@@ -378,6 +670,53 @@ fn host_native_tall_centered_titlebar_omits_windows_captions() {
     assert!(rt.presented("host-tb-maximize").is_none());
     assert!(rt.presented("host-tb-close").is_none());
     assert_eq!(rect(&rt, "center-search")[2..], [220.0, 28.0]);
+}
+
+fn narrow_titlebar_view(_: &ChromeState, _: &mut Cx<ChromeState>) -> El {
+    TitleBar::new(WinUiTheme::dark())
+        .key("narrow-tb")
+        .title("Narrow")
+        .center_content(
+            el().key("narrow-center")
+                .size(360.0, 28.0)
+                .fill(Color::WHITE),
+        )
+        .on_minimize(|s: &mut ChromeState| s.minimizes += 1)
+        .on_maximize(|s: &mut ChromeState| s.maximizes += 1)
+        .on_close(|s: &mut ChromeState| s.closes += 1)
+        .build()
+}
+
+#[test]
+fn narrow_centered_titlebar_never_overlaps_caption_buttons() {
+    let mut rt = Runtime::new(
+        ChromeState::default(),
+        narrow_titlebar_view,
+        (420.0, 120.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+
+    let minimize = rect(&rt, "narrow-tb-minimize");
+    let center_visible = element(&rt, "narrow-center").visible;
+    let region = rect(&rt, "narrow-tb-center-region");
+    assert!(minimize[0] >= 420.0 - 3.0 * 46.0 - 0.01);
+    assert!(
+        region[0] + region[2] <= minimize[0] + 0.01,
+        "center region {:?} overlaps minimize {:?}",
+        region,
+        minimize
+    );
+    assert!(
+        center_visible[0] + center_visible[2] <= minimize[0] + 0.01,
+        "visible center content {:?} overlaps minimize {:?}",
+        center_visible,
+        minimize
+    );
+
+    click(&mut rt, "narrow-tb-close");
+    assert_eq!(rt.state.closes, 1);
 }
 
 #[test]
@@ -409,6 +748,39 @@ fn window_shell_composes_backdrop_titlebar_body_and_overlays() {
     assert_rect(rect(&rt, "shell-tb"), [0.0, 0.0, 400.0, 32.0]);
     assert_eq!(rect(&rt, "shell-body")[2..], [400.0, 268.0]);
     assert_rect(rect(&rt, "shell-overlay"), [20.0, 20.0, 10.0, 10.0]);
+}
+
+#[test]
+fn window_shell_bounds_tall_scrollable_body_to_window_height() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let theme = WinUiTheme::dark();
+        let rows = col()
+            .key("tall-content")
+            .children((0..50).map(|i| el().key(format!("row-{i}")).w_full().h(20.0)));
+        let scroll = col()
+            .key("tall-scroll")
+            .scroll(ScrollSpec::default())
+            .child(rows);
+        WindowShell::new(
+            theme,
+            TitleBar::<()>::new(theme)
+                .key("tall-shell-tb")
+                .chrome_style(ChromeStyle::HostNative),
+        )
+        .body(scroll)
+        .build()
+    }
+
+    let mut rt = Runtime::new((), view, (400.0, 300.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    assert_eq!(rect(&rt, "tall-shell-tb")[3], 32.0);
+    assert_eq!(rect(&rt, "tall-scroll")[2..], [400.0, 268.0]);
+    assert!(element(&rt, "tall-scroll").clips);
+    assert_eq!(element(&rt, "tall-scroll").scroll_axes, [false, true]);
+    assert!(
+        rect(&rt, "tall-content")[3] >= 1000.0,
+        "test content must be tall enough to overflow"
+    );
 }
 
 #[test]

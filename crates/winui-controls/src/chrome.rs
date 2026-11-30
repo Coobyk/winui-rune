@@ -19,51 +19,29 @@ pub enum ChromeStyle {
 
 type Press<S> = Box<dyn Fn(&mut S)>;
 
-fn accent_luminance(theme: &WinUiTheme, material: BackdropMaterial) -> (Color, f32) {
-    let dark = theme.mode.is_dark();
-    let accent = if dark {
-        theme.accent.light2
-    } else {
-        theme.accent.dark1
-    };
-    let alpha = match (material, dark) {
-        (BackdropMaterial::Mica, true) => 0.075,
-        (BackdropMaterial::Mica, false) => 0.105,
-        (BackdropMaterial::MicaAlt, true) => 0.11,
-        (BackdropMaterial::MicaAlt, false) => 0.14,
-        (BackdropMaterial::Acrylic, true) => 0.09,
-        (BackdropMaterial::Acrylic, false) => 0.12,
-        (BackdropMaterial::AcrylicThin, true) => 0.055,
-        (BackdropMaterial::AcrylicThin, false) => 0.075,
-        (BackdropMaterial::Solid, _) => 0.0,
-    };
-    (accent, alpha)
-}
-
 fn ambient_alpha(theme: &WinUiTheme, material: BackdropMaterial) -> (f32, f32) {
     let dark = theme.mode.is_dark();
     match (material, dark) {
-        (BackdropMaterial::Mica, true) => (0.035, 0.06),
-        (BackdropMaterial::Mica, false) => (0.16, 0.035),
-        (BackdropMaterial::MicaAlt, true) => (0.05, 0.085),
-        (BackdropMaterial::MicaAlt, false) => (0.2, 0.05),
-        (BackdropMaterial::Acrylic, true) => (0.045, 0.05),
-        (BackdropMaterial::Acrylic, false) => (0.18, 0.03),
-        (BackdropMaterial::AcrylicThin, true) => (0.03, 0.035),
-        (BackdropMaterial::AcrylicThin, false) => (0.12, 0.02),
+        (BackdropMaterial::Mica, true) => (0.024, 0.014),
+        (BackdropMaterial::Mica, false) => (0.028, 0.010),
+        (BackdropMaterial::MicaAlt, true) => (0.028, 0.018),
+        (BackdropMaterial::MicaAlt, false) => (0.030, 0.012),
+        (BackdropMaterial::Acrylic, true) => (0.026, 0.016),
+        (BackdropMaterial::Acrylic, false) => (0.030, 0.012),
+        (BackdropMaterial::AcrylicThin, true) => (0.020, 0.012),
+        (BackdropMaterial::AcrylicThin, false) => (0.024, 0.008),
         (BackdropMaterial::Solid, _) => (0.0, 0.0),
     }
 }
 
 /// Cross-platform Windows 11 window backdrop.
 ///
-/// Mica, Mica Alt, Acrylic, and Acrylic Thin combine the token fallback base, a subtle vertical
-/// ambient luminance gradient, a soft accent-tinted top-left luminosity glow, and (for Acrylic)
-/// Rune's in-window backdrop blur. This keeps the material warm and dimensional on Windows,
-/// macOS, Linux, and deterministic headless renders even when no live OS wallpaper exists behind
-/// the window. High contrast always uses the solid high-contrast base color.
+/// Mica and Mica Alt are ultra-subtle neutral desktop-luminosity surfaces, not accent-tinted
+/// spotlights: the solid base receives only a faint neutral vertical luminosity veil. Acrylic
+/// uses its opaque token fallback for deterministic cross-platform rendering when no live OS
+/// wallpaper exists behind the window. High contrast always uses the solid high-contrast base
+/// color.
 pub fn window_backdrop(theme: &WinUiTheme, material: BackdropMaterial, child: El) -> El {
-    let spec = material.spec(theme.mode, &theme.colors);
     let high_contrast = theme.mode.is_high_contrast();
 
     if high_contrast || material == BackdropMaterial::Solid {
@@ -74,12 +52,18 @@ pub fn window_backdrop(theme: &WinUiTheme, material: BackdropMaterial, child: El
             .child(child.w_full().h_full());
     }
 
+    let spec = material.spec(theme.mode, &theme.colors);
+    let base = match material {
+        BackdropMaterial::Mica => theme.colors.solid_bg_base,
+        BackdropMaterial::MicaAlt => theme.colors.solid_bg_base_alt,
+        BackdropMaterial::Acrylic | BackdropMaterial::AcrylicThin => spec.fallback_color,
+        BackdropMaterial::Solid => theme.colors.solid_bg_base,
+    };
     let (top_alpha, bottom_alpha) = ambient_alpha(theme, material);
-    let (accent, accent_alpha) = accent_luminance(theme, material);
-    let tint = spec.tint_color.alpha(spec.tint_opacity);
-    let mut ambient = el()
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(tint)
+
+    el().w_full()
+        .h_full()
+        .fill(base)
         .linear_gradient(
             std::f32::consts::PI,
             [
@@ -88,29 +72,6 @@ pub fn window_backdrop(theme: &WinUiTheme, material: BackdropMaterial, child: El
                 (1.0, Color::BLACK.alpha(bottom_alpha)),
             ],
         )
-        .a11y_hidden();
-    if spec.blur_sigma > 0.0 {
-        ambient = ambient.backdrop_blur(spec.blur_sigma);
-    }
-
-    let glow = el()
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .radial_gradient(
-            [0.0, 0.0],
-            [620.0, 390.0],
-            [
-                (0.0, accent.alpha(accent_alpha)),
-                (0.48, accent.alpha(accent_alpha * 0.32)),
-                (1.0, Color::TRANSPARENT),
-            ],
-        )
-        .a11y_hidden();
-
-    el().w_full()
-        .h_full()
-        .fill(spec.fallback_color)
-        .child(ambient)
-        .child(glow)
         .child(child.w_full().h_full())
 }
 
@@ -144,19 +105,26 @@ fn caption_button<S: 'static>(
     height: f32,
     theme: WinUiTheme,
     close: bool,
+    active: bool,
     on_press: Option<Press<S>>,
 ) -> El {
-    let (hover, pressed, active_icon) = caption_colors(&theme, close);
-    let rest_icon = theme.colors.text_primary;
+    let (hover, pressed, hover_icon) = caption_colors(&theme, close);
+    let enabled = on_press.is_some();
+    let rest_icon = if active && enabled {
+        theme.colors.text_primary
+    } else {
+        theme.colors.text_disabled
+    };
+    let hover_icon = if close { hover_icon } else { rest_icon };
+    let rest_key = format!("{key}-icon-rest");
+    let hover_key = format!("{key}-icon-hover");
 
     let button = el()
         .key(key)
         .role("button")
         .label(label)
-        .focusable(true)
-        .press_on_return()
-        .hit()
-        .cursor(Cursor::Pointer)
+        // Windows 11's caption buttons are pointer targets, not keyboard Tab stops.
+        .focusable(false)
         .size(width, height)
         .center()
         .hover_group();
@@ -169,15 +137,27 @@ fn caption_button<S: 'static>(
         Color::TRANSPARENT,
     );
     let button = if let Some(callback) = on_press {
-        button.on_press(move |s: &mut S| callback(s))
-    } else {
         button
+            .hit()
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut S| callback(s))
+    } else {
+        button.disabled(true)
     };
 
+    // Shape canvases do not participate in `group_color` tinting. Layer the identical vector in
+    // its hover ink and reveal it with `group_opacity`; because a pressed caption is still under
+    // the pointer, the same white/correct-contrast glyph remains up through the press.
     button.child(
-        icon.el(10.0, rest_icon)
-            .group_color(active_icon)
-            .a11y_hidden(),
+        el().size(10.0, 10.0)
+            .a11y_hidden()
+            .child(icon.el(10.0, rest_icon).key(rest_key).absolute(0.0, 0.0))
+            .child(
+                icon.el(10.0, hover_icon)
+                    .key(hover_key)
+                    .absolute(0.0, 0.0)
+                    .group_opacity(0.0, 1.0),
+            ),
     )
 }
 
@@ -447,7 +427,20 @@ impl<S: 'static> TitleBar<S> {
             );
         }
 
-        let drag_spacer = el().grow(1.0).h_full().window_drag().a11y_hidden();
+        let has_center_content = self.center_content.is_some();
+        let center_key = format!("{}-center-region", self.key);
+        let mut center_region = el()
+            .key(center_key)
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0)
+            .h_full()
+            .center()
+            .clip_soft(0.0)
+            .window_drag();
+        if let Some(center) = self.center_content {
+            center_region = center_region.child(center.max_w(380.0).shrink().min_w(0.0));
+        }
 
         let mut trailing = row().h_full().center_y();
         if let Some(content) = self.trailing_content {
@@ -475,6 +468,7 @@ impl<S: 'static> TitleBar<S> {
                 caption_height,
                 theme,
                 false,
+                self.active,
                 self.on_minimize,
             ));
             captions.push_child(caption_button(
@@ -485,6 +479,7 @@ impl<S: 'static> TitleBar<S> {
                 caption_height,
                 theme,
                 false,
+                self.active,
                 self.on_maximize,
             ));
             captions.push_child(caption_button(
@@ -495,6 +490,7 @@ impl<S: 'static> TitleBar<S> {
                 caption_height,
                 theme,
                 true,
+                self.active,
                 self.on_close,
             ));
             trailing.push_child(captions);
@@ -508,15 +504,11 @@ impl<S: 'static> TitleBar<S> {
             .center_y()
             .window_drag()
             .child(leading)
-            .child(drag_spacer)
+            .child(center_region)
             .child(trailing);
 
-        if let Some(center) = self.center_content {
-            el().w_full().h(height).child(bar).child(
-                el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                    .center()
-                    .child(center.max_w(380.0)),
-            )
+        if has_center_content {
+            el().w_full().h(height).child(bar)
         } else {
             bar
         }
@@ -569,10 +561,11 @@ impl<S: 'static> WindowShell<S> {
     }
 
     pub fn build(self) -> El {
-        let body = self.body.unwrap_or_else(el).w_full().grow(1.0);
+        let body = self.body.unwrap_or_else(el).w_full().grow(1.0).min_h(0.0);
         let frame = col()
             .w_full()
             .h_full()
+            .min_h(0.0)
             .child(self.titlebar.build())
             .child(body);
         winui_root(

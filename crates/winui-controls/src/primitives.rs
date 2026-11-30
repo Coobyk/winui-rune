@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use rune::{Color, El, TextStyle, Transition, el, text};
 use winui_tokens::{
-    BackdropMaterial, ElevationBorder, ElevationLevel, WinUiElevation, WinUiMetrics, WinUiMotion,
-    WinUiRadii, WinUiTheme,
+    ElevationBorder, ElevationLevel, WinUiElevation, WinUiMetrics, WinUiMotion, WinUiRadii,
+    WinUiTheme,
 };
 
 use crate::ControlState;
@@ -122,43 +122,44 @@ pub fn surface_layer(theme: &WinUiTheme) -> El {
         .border(1.0, theme.colors.card_stroke_default)
 }
 
-/// Standard WinUI flyout surface: in-app acrylic (or its high-contrast fallback), backdrop
-/// blur, flyout stroke, overlay radius, flyout elevation, and a scale-plus-fade entrance.
+/// Standard WinUI flyout surface: opaque frosted acrylic (or its high-contrast fallback),
+/// backdrop blur, flyout stroke, overlay radius, flyout elevation, and a scale-plus-fade
+/// entrance.
+///
+/// The elevation-bearing element intentionally has no clip: clipping it would cut off the
+/// outer 32 px Fluent flyout shadow. Rune's rounded fill and border already follow the overlay
+/// radius without one.
 pub fn surface_flyout(theme: &WinUiTheme) -> El {
     let radii = WinUiRadii::default();
     let high_contrast = theme.mode.is_high_contrast();
     let fill = if high_contrast {
         theme.colors.acrylic_default_fallback
+    } else if theme.mode.is_dark() {
+        theme.colors.acrylic_default_fallback.alpha(0.86)
     } else {
-        theme.colors.acrylic_in_app_default
+        theme.colors.acrylic_default_fallback.alpha(0.90)
     };
-    let blur = BackdropMaterial::Acrylic
-        .spec(theme.mode, &theme.colors)
-        .blur_sigma;
 
     let surface = el()
         .radius(radii.overlay)
         .fill(fill)
         .border(1.0, theme.colors.surface_stroke_flyout)
-        .clip_rounded(radii.overlay)
         .transition(Transition::opacity().combined(Transition::scale(0.96)));
     let surface = if high_contrast {
         surface
     } else {
-        surface.backdrop_blur(blur)
+        surface.backdrop_blur(24.0)
     };
     apply_elevation_shadow(surface, theme, ElevationLevel::Flyout)
 }
 
 /// Full-window light-dismiss smoke layer for modal content.
 ///
-/// The layer is modal so it traps focus and blocks the background. It also treats presses on
-/// the scrim itself as light-dismiss; dialog or flyout content mounted above it remains
-/// interactive and does not activate the scrim's own press target.
+/// This is deliberately only a visual backdrop and press target: it is not the modal scope.
+/// Putting `.modal` on the scrim makes dialogs painted as later siblings inaccessible because
+/// they are outside the scrim's modal subtree. Use [`modal_host`] when a dialog needs modal
+/// input trapping, Escape dismissal, and light-dismiss behavior.
 pub fn modal_scrim<S: 'static>(theme: &WinUiTheme, on_dismiss: impl Fn(&mut S) + 'static) -> El {
-    let dismiss = Rc::new(on_dismiss);
-    let press_dismiss = Rc::clone(&dismiss);
-    let modal_dismiss = Rc::clone(&dismiss);
     el().role("none")
         .absolute(0.0, 0.0)
         .w_full()
@@ -166,23 +167,76 @@ pub fn modal_scrim<S: 'static>(theme: &WinUiTheme, on_dismiss: impl Fn(&mut S) +
         .fill(theme.colors.smoke_fill_default)
         .hit()
         .a11y_hidden()
-        .on_press(move |s: &mut S| press_dismiss(s))
-        .modal(true, move |s: &mut S| modal_dismiss(s))
+        .on_press(on_dismiss)
 }
 
-/// The signature vertical WinUI selection indicator: 3 x 16 px, rounded to 1.5 px.
+/// Full-screen modal host containing both the smoke scrim and a centered dialog.
+///
+/// The dialog itself carries Rune's `.modal` scope, so controls inside it remain reachable while
+/// presses outside it are light-dismissed when `light_dismiss` is true. Escape requests dismissal
+/// through the same callback. The returned element is meant to be mounted as one overlay above
+/// the window content.
+pub fn modal_host<S: 'static>(
+    key: impl Into<String>,
+    theme: &WinUiTheme,
+    dialog: El,
+    light_dismiss: bool,
+    on_dismiss: impl Fn(&mut S) + 'static,
+) -> El {
+    let key = key.into();
+    let scrim_key = format!("{key}-scrim");
+    let center_key = format!("{key}-center-host");
+    let dismiss = Rc::new(on_dismiss);
+    let scrim_dismiss = Rc::clone(&dismiss);
+    let modal_dismiss = Rc::clone(&dismiss);
+
+    el().key(key)
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .child(
+            modal_scrim(theme, move |s: &mut S| {
+                if light_dismiss {
+                    scrim_dismiss(s);
+                }
+            })
+            .key(scrim_key),
+        )
+        .child(
+            el().key(center_key)
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .center()
+                .child(dialog.modal(light_dismiss, move |s: &mut S| modal_dismiss(s))),
+        )
+}
+
+/// The signature vertical WinUI navigation selection indicator: 3 x 16 px, rounded to 2 px.
 ///
 /// Passing `matched_id` opts into Rune's shared-element flight and WinUI's asymmetric
 /// navigation-indicator lead/trail springs, producing the stretching pill glide when selection
 /// moves between items.
 pub fn selection_pill_vertical(theme: &WinUiTheme, matched_id: Option<&str>) -> El {
+    selection_pill_vertical_with_radius(
+        theme,
+        WinUiMetrics::default().nav_selection_pill_radius,
+        matched_id,
+    )
+}
+
+/// [`selection_pill_vertical`] with a caller-selected corner radius. NavigationView uses the
+/// standard 2 px pill radius; popup list selections can pass WinUI's smaller 1.5 px radius.
+pub fn selection_pill_vertical_with_radius(
+    theme: &WinUiTheme,
+    radius: f32,
+    matched_id: Option<&str>,
+) -> El {
     let metrics = WinUiMetrics::default();
     let pill = el()
         .size(
             metrics.nav_selection_pill_width,
             metrics.nav_selection_pill_height,
         )
-        .radius(metrics.nav_selection_pill_radius)
+        .radius(radius)
         .fill(theme.colors.accent_fill_default)
         .a11y_hidden();
     if let Some(id) = matched_id {
