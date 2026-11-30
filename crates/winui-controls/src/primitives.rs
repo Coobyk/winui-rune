@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use rune::{Anim, Color, El, Spring, TextStyle, Transition, el, text};
+use rune::{Anim, Color, El, FillRule, Path, Shape, Spring, TextStyle, Transition, canvas_with, el, text};
 use winui_tokens::{
     ElevationBorder, ElevationLevel, WinUiElevation, WinUiMetrics, WinUiMotion, WinUiRadii,
     WinUiTheme,
@@ -168,6 +168,68 @@ fn mix_stroke_srgb(first: Color, last: Color, t: f32) -> Color {
     }
 }
 
+/// Adds one rounded-rectangle contour to `path`. Cubic quarter-circle corners use the
+/// standard Bézier circle constant; the compound fill flattens them through Rune's `Path`.
+fn rounded_rect_subpath(path: Path, x: f32, y: f32, w: f32, h: f32, radius: f32) -> Path {
+    let r = radius.max(0.0).min(w * 0.5).min(h * 0.5);
+    if r <= 0.0 {
+        return path
+            .move_to([x, y])
+            .line_to([x + w, y])
+            .line_to([x + w, y + h])
+            .line_to([x, y + h])
+            .close();
+    }
+    let c = r * 0.552_284_75;
+    path.move_to([x + r, y])
+        .line_to([x + w - r, y])
+        .cubic_to([x + w - r + c, y], [x + w, y + r - c], [x + w, y + r])
+        .line_to([x + w, y + h - r])
+        .cubic_to(
+            [x + w, y + h - r + c],
+            [x + w - r + c, y + h],
+            [x + w - r, y + h],
+        )
+        .line_to([x + r, y + h])
+        .cubic_to([x + r - c, y + h], [x, y + h - r + c], [x, y + h - r])
+        .line_to([x, y + r])
+        .cubic_to([x, y + r - c], [x + r - c, y], [x + r, y])
+        .close()
+}
+
+/// A vector stroke centred on a rounded rectangle's edge, as XAML draws `Rectangle.Stroke`.
+///
+/// Rune's element borders are CSS-like inset borders whose widths snap to whole device pixels.
+/// That is right for XAML `BorderThickness`, but not for the vector `Rectangle` primitives used
+/// by CheckBox, RadioButton, and ToggleSwitch: those strokes are centred on the geometry edge
+/// and keep fractional device-pixel coverage at scales such as 150%. This overlay instead fills
+/// the even-odd ring between the outer and inner stroke boundaries. It is pinned half a stroke
+/// outside its host, so the host's own fill can end exactly at the geometry edge while the
+/// stroke composites half over the outside surface and half over that fill.
+pub(crate) fn centered_rounded_stroke_overlay(thickness: f32, radius: f32, color: Color) -> El {
+    let half = thickness * 0.5;
+    canvas_with(move |size, _scale| {
+        let outer = rounded_rect_subpath(Path::new(), 0.0, 0.0, size[0], size[1], radius + half);
+        let inner_w = size[0] - thickness * 2.0;
+        let inner_h = size[1] - thickness * 2.0;
+        let path = if inner_w > 0.0 && inner_h > 0.0 {
+            rounded_rect_subpath(
+                outer,
+                thickness,
+                thickness,
+                inner_w,
+                inner_h,
+                (radius - half).max(0.0),
+            )
+        } else {
+            outer
+        };
+        Shape::new().fill_path_with(&path, FillRule::EvenOdd, color)
+    })
+    .pin(Some(-half), Some(-half), Some(-half), Some(-half))
+    .a11y_hidden()
+}
+
 /// The effective per-zone colors of WinUI's absolute 3 px elevation ramp.
 ///
 /// `ControlElevationBorderBrush` is a `LinearGradientBrush` with `MappingMode="Absolute"`,
@@ -202,7 +264,7 @@ pub fn elevation_ramp_stops(rim: Color, body: Color) -> (Color, Color, Color, Co
 #[allow(clippy::too_many_arguments)]
 fn elevation_band(
     width: f32,
-    radius: f32,
+    _radius: f32,
     color: Color,
     press_color: Option<Color>,
     strip_top: Option<f32>,

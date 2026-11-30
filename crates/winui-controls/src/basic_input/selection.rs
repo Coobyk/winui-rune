@@ -5,7 +5,7 @@ use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme};
 
 use crate::ControlState;
-use crate::primitives::apply_focus_visual;
+use crate::primitives::{apply_focus_visual, centered_rounded_stroke_overlay};
 
 use super::shared::{body_text, effective_state, is_disabled, key_suffix, normal_text_color};
 
@@ -173,9 +173,15 @@ impl<S: 'static> CheckBox<S> {
             .size(metrics.checkbox_size, metrics.checkbox_size)
             .radius(radii.control)
             .fill(fill)
-            .border(metrics.checkbox_border_thickness, stroke)
             .center()
             .a11y_hidden();
+        if stroke.a > 0.0 {
+            box_el = box_el.child(centered_rounded_stroke_overlay(
+                metrics.checkbox_border_thickness,
+                radii.control,
+                stroke,
+            ));
+        }
         if state == ControlState::Rest {
             let hover_fill = if checked {
                 checked_fill(theme, ControlState::Hover)
@@ -187,21 +193,7 @@ impl<S: 'static> CheckBox<S> {
             } else {
                 unchecked_box_colors(theme, ControlState::Pressed).0
             };
-            let hover_stroke = if checked {
-                stroke
-            } else {
-                unchecked_box_colors(theme, ControlState::Hover).1
-            };
-            let press_stroke = if checked {
-                stroke
-            } else {
-                unchecked_box_colors(theme, ControlState::Pressed).1
-            };
-            box_el = box_el
-                .hover_fill(hover_fill)
-                .press_fill(press_fill)
-                .hover_border(hover_stroke)
-                .press_border(press_stroke);
+            box_el = box_el.hover_fill(hover_fill).press_fill(press_fill);
             // Frame-verified against native WinUI 3: the checked accent fill snaps
             // instantly (one shared brush's opacity), while the unchecked neutral fill
             // transitions over 83 ms. Rune's unset-motion fallback is a 100 ms spring,
@@ -338,8 +330,14 @@ impl<S: 'static> RadioButton<S> {
             .size(metrics.radio_size, metrics.radio_size)
             .radius(metrics.radio_size * 0.5)
             .fill(fill)
-            .border(metrics.radio_border_thickness, stroke)
             .a11y_hidden();
+        if stroke.a > 0.0 {
+            circle = circle.child(centered_rounded_stroke_overlay(
+                metrics.radio_border_thickness,
+                metrics.radio_size * 0.5,
+                stroke,
+            ));
+        }
         if state == ControlState::Rest {
             let hover_fill = if self.checked {
                 checked_fill(theme, ControlState::Hover)
@@ -351,21 +349,7 @@ impl<S: 'static> RadioButton<S> {
             } else {
                 unchecked_box_colors(theme, ControlState::Pressed).0
             };
-            let hover_stroke = if self.checked {
-                stroke
-            } else {
-                unchecked_box_colors(theme, ControlState::Hover).1
-            };
-            let press_stroke = if self.checked {
-                stroke
-            } else {
-                unchecked_box_colors(theme, ControlState::Pressed).1
-            };
-            circle = circle
-                .hover_fill(hover_fill)
-                .press_fill(press_fill)
-                .hover_border(hover_stroke)
-                .press_border(press_stroke);
+            circle = circle.hover_fill(hover_fill).press_fill(press_fill);
             // Frame-verified against native WinUI 3: the checked accent fill snaps
             // instantly, while the unchecked neutral fill transitions over 83 ms.
             if self.checked {

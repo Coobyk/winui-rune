@@ -97,9 +97,9 @@ fn basic_input(state: &State) -> El {
     let theme = state.theme();
     let ns = &state.northstar_state.basic_input;
     let buttons = col()
-        .gap(8.0)
+        .gap(12.0)
         .child(section_header(state, &theme, "Buttons"))
-        .child(row().gap(8.0).children(vec![
+        .child(row().gap(10.0).children(vec![
             bi::Button::<State>::new("ns-standard", "Standard")
                 .width(112.0)
                 .build(&theme),
@@ -161,7 +161,7 @@ fn basic_input(state: &State) -> El {
         );
 
     let selection = col()
-        .gap(8.0)
+        .gap(12.0)
         .child(section_header(state, &theme, "Selection"))
         .child(
             bi::CheckBox::<State>::new("ns-check-off", "Unchecked")
@@ -198,7 +198,7 @@ fn basic_input(state: &State) -> El {
             col()
                 .role("radiogroup")
                 .focus_group()
-                .gap(8.0)
+                .gap(12.0)
                 .child(
                     bi::RadioButton::<State>::new("ns-radio-off", "RadioButton unchecked")
                         .checked(ns.radio_selection == "off")
@@ -227,7 +227,7 @@ fn basic_input(state: &State) -> El {
         );
 
     let switches = col()
-        .gap(8.0)
+        .gap(14.0)
         .child(section_header(state, &theme, "Switches and sliders"))
         .child(
             bi::ToggleSwitch::<State>::new("ns-switch-off")

@@ -4,7 +4,10 @@ use rune::{Color, Cursor, El, col, el, row};
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiTheme};
 
 use crate::ControlState;
-use crate::primitives::{apply_control_state, apply_control_state_instant, apply_focus_visual};
+use crate::primitives::{
+    apply_control_state, apply_control_state_instant, apply_focus_visual,
+    centered_rounded_stroke_overlay,
+};
 
 use super::shared::{body_text, effective_state, is_disabled, key_suffix, normal_text_color};
 
@@ -165,13 +168,19 @@ impl<S: 'static> ToggleSwitch<S> {
                 .motion(WinUiMotion::toggle_switch())
                 .a11y_hidden()
         };
-        let track_el = el()
+        let mut track_el = el()
             .key(key_suffix(&self.key, "track"))
             .size(metrics.toggle_track_width, metrics.toggle_track_height)
             .radius(metrics.toggle_track_radius)
-            .border(1.0, stroke)
-            .child(knob)
             .a11y_hidden();
+        if stroke.a > 0.0 {
+            track_el = track_el.child(centered_rounded_stroke_overlay(
+                1.0,
+                metrics.toggle_track_radius,
+                stroke,
+            ));
+        }
+        track_el = track_el.child(knob);
         // Frame-verified against native WinUI 3: the on-state accent fills snap instantly
         // (one shared brush's opacity), while the off-state neutral fills swap brush
         // resources over the fast control transition.

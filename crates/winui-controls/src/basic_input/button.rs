@@ -96,7 +96,20 @@ fn apply_button_border(
         ButtonVariant::Standard | ButtonVariant::Accent if !high_contrast => {
             let (rim, body, inverted) = button_ring_stops(theme, variant);
             let press = (state == ControlState::Rest).then_some(body);
-            apply_elevation_ring(element, rim, body, 1.0, WinUiRadii::default().control, inverted, press)
+            // XAML pixel-rounds the one-dip border: two device px at 150% scale. Rune's
+            // CSS-like border width floors to whole device px, so a plain 1.0 loses the
+            // second row/column there. Four-thirds dips rasterizes as the same one or two
+            // device px as XAML at the common 100-200% scales while the inset fill keeps
+            // its semantic one-dip edge (which pixel-rounds to the same boundary).
+            apply_elevation_ring(
+                element,
+                rim,
+                body,
+                4.0 / 3.0,
+                WinUiRadii::default().control,
+                inverted,
+                press,
+            )
         }
         ButtonVariant::Standard => apply_elevation_border(
             element,
