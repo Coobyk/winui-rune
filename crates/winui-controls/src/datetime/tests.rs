@@ -203,6 +203,26 @@ fn calendar_view_layout_selection_and_navigation() {
     assert_eq!(rt.state.selected, Some(WinUiDate::new(2026, 11, 18)));
 }
 
+#[test]
+fn calendar_view_width_cannot_compress_below_three_hundred() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let theme = WinUiTheme::dark();
+        el().padding(10.0).child(
+            CalendarView::<()>::new("small-cal", 2026, 11)
+                .width(220.0)
+                .build(&theme),
+        )
+    }
+
+    let mut rt = Runtime::new((), view, (340.0, 380.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    assert_eq!(
+        rect(&rt, "small-cal")[2],
+        300.0,
+        "CalendarView clamps narrow widths to its 300 px day-grid minimum"
+    );
+}
+
 #[derive(Default)]
 struct CalendarPickerState {
     open: bool,

@@ -120,7 +120,7 @@ impl<S: 'static> CalendarView<S> {
     }
 
     pub fn width(mut self, width: f32) -> Self {
-        self.width = Some(width);
+        self.width = Some(width.max(300.0));
         self
     }
 

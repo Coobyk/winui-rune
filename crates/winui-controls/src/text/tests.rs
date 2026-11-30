@@ -173,6 +173,11 @@ fn textbox_anatomy_geometry_and_clear_button() {
     let frame = rect(&rt, "tb");
     assert_eq!(frame[2], 280.0);
     assert!(frame[3] >= 32.0, "frame height {} >= 32", frame[3]);
+    assert_eq!(
+        super::input_chrome::text_control_border_widths(false),
+        [1.0, 1.0, 0.0, 1.0],
+        "unfocused chrome leaves the bottom edge to the single strong-stroke bar"
+    );
 
     // Unfocused elevation bottom bar is exactly 1 px; header uses 8 px margin.
     let bottom = rect(&rt, "tb-elevation-bottom");
@@ -263,6 +268,11 @@ fn textbox_multiline_placeholder_disabled_and_states_build() {
     assert!(
         rt.presented("disabled-tb-elevation-bottom").is_none(),
         "disabled inputs use the uniform faint border without the strong bottom bar"
+    );
+    assert_eq!(
+        super::input_chrome::text_control_border_widths(true),
+        [1.0, 1.0, 1.0, 1.0],
+        "disabled inputs keep their uniform bottom border"
     );
     // Disabled inputs never show a clear button even with text.
     let theme = WinUiTheme::light();
@@ -832,6 +842,9 @@ fn autosuggestbox_popup_mounts_rows_and_choosing_writes_text() {
         rt.presented("asb-query").is_some(),
         "trailing search button"
     );
+    let query_icon = rect(&rt, "asb-query-icon");
+    assert_eq!(query_icon[2], 14.0, "WinUI search glyph width");
+    assert_eq!(query_icon[3], 14.0, "WinUI search glyph height");
     assert!(
         rt.presented("asb-suggestions").is_some(),
         "anchored popup mounted"

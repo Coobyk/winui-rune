@@ -1,6 +1,6 @@
 use rune::{El, TextStyle, el, text};
 use winui_icons::FluentIcon;
-use winui_tokens::{FontPreference, WinUiTheme};
+use winui_tokens::{FontPreference, ThemeMode, WinUiTheme};
 
 fn key_suffix(key: &str, suffix: &str) -> String {
     format!("{key}-{suffix}")
@@ -104,7 +104,10 @@ impl InfoBadge {
         self
     }
 
-    fn fill(&self, theme: &WinUiTheme) -> rune::Color {
+    pub(crate) fn fill(&self, theme: &WinUiTheme) -> rune::Color {
+        if let ThemeMode::HighContrast(scheme) = theme.mode {
+            return scheme.colors().highlight;
+        }
         match self.style {
             InfoBadgeStyle::Attention => theme.colors.system_attention,
             InfoBadgeStyle::Informational => theme.colors.system_solid_neutral,
@@ -114,8 +117,11 @@ impl InfoBadge {
         }
     }
 
-    fn foreground(&self, theme: &WinUiTheme) -> rune::Color {
-        if matches!(self.style, InfoBadgeStyle::Caution) && !theme.mode.is_high_contrast() {
+    pub(crate) fn foreground(&self, theme: &WinUiTheme) -> rune::Color {
+        if let ThemeMode::HighContrast(scheme) = theme.mode {
+            return scheme.colors().highlight_text;
+        }
+        if matches!(self.style, InfoBadgeStyle::Caution) {
             if theme.mode.is_dark() {
                 rune::Color::BLACK
             } else {

@@ -6,7 +6,8 @@ use super::info_bar::severity_badge_colors;
 use super::person_picture::{PERSON_PICTURE_BADGE_BORDER_WIDTH, PERSON_PICTURE_BADGE_OUTSET};
 use super::progress::{
     INDETERMINATE_CYCLE_SECONDS, INDETERMINATE_FIRST_PULSE_SECONDS,
-    INDETERMINATE_SECOND_PULSE_DELAY_SECONDS, progressbar_track_opacity, pulse_positions,
+    INDETERMINATE_SECOND_PULSE_DELAY_SECONDS, progress_track_color, progressbar_track_opacity,
+    pulse_positions, state_color,
 };
 use super::*;
 use crate::Severity;
@@ -327,25 +328,33 @@ fn status_controls_have_winui_geometry_across_light_dark_custom_accent_and_high_
             assert_color_close(expected_badge_inner, theme.colors.text_inverse);
         }
 
-        assert_color_close(
-            element(&rt, "badge-dot").fill,
-            theme.colors.system_attention,
-        );
+        let (expected_attention_fill, expected_neutral_fill, expected_badge_foreground) =
+            if let ThemeMode::HighContrast(scheme) = theme.mode {
+                let hc = scheme.colors();
+                (hc.highlight, hc.highlight, hc.highlight_text)
+            } else {
+                (
+                    theme.colors.system_attention,
+                    theme.colors.system_solid_neutral,
+                    theme.colors.text_on_accent_primary,
+                )
+            };
+        assert_color_close(element(&rt, "badge-dot").fill, expected_attention_fill);
         assert_color_close(
             element(&rt, "badge-value-informational").fill,
-            theme.colors.system_solid_neutral,
+            expected_neutral_fill,
         );
         assert_color_close(
             element(&rt, "badge-value-value-text")
                 .text_color
                 .unwrap_or(Color::TRANSPARENT),
-            theme.colors.text_on_accent_primary,
+            expected_badge_foreground,
         );
         let caution_text = element(&rt, "badge-value-caution-value-text")
             .text_color
             .unwrap_or(Color::TRANSPARENT);
         if theme.mode.is_high_contrast() {
-            assert_color_close(caution_text, theme.colors.text_on_accent_primary);
+            assert_color_close(caution_text, expected_badge_foreground);
         } else if theme.mode.is_dark() {
             assert_color_close(caution_text, Color::BLACK);
         } else {
@@ -481,6 +490,40 @@ fn progressring_defaults_to_four_point_stroke_and_allows_override() {
 }
 
 #[test]
+fn progress_high_contrast_uses_highlight_button_text_and_gray_text() {
+    for scheme in [
+        HighContrastScheme::Aquatic,
+        HighContrastScheme::Desert,
+        HighContrastScheme::Dusk,
+        HighContrastScheme::NightSky,
+    ] {
+        let theme = WinUiTheme::high_contrast(scheme);
+        let colors = scheme.colors();
+        for state in [
+            ProgressState::Determinate(0.5),
+            ProgressState::Indeterminate,
+            ProgressState::Error(0.5),
+        ] {
+            assert_eq!(
+                state_color(&theme, state),
+                colors.highlight,
+                "{scheme:?} active {state:?}"
+            );
+        }
+        assert_eq!(
+            state_color(&theme, ProgressState::Paused(0.5)),
+            colors.gray_text,
+            "{scheme:?} paused"
+        );
+        assert_eq!(
+            progress_track_color(&theme),
+            colors.button_text,
+            "{scheme:?} track"
+        );
+    }
+}
+
+#[test]
 fn initials_are_explicit_or_derived_from_display_names() {
     assert_eq!(initials_from_display_name("Ada King"), "AK");
     assert_eq!(initials_from_display_name("alex kim"), "AK");
@@ -549,6 +592,39 @@ fn badge_number_caps_at_99_plus() {
         InfoBadge::value("custom", 8).max_value(5).value_text(),
         "5+"
     );
+}
+
+#[test]
+fn infobadge_high_contrast_uses_highlight_fill_and_highlight_text_foreground() {
+    for scheme in [
+        HighContrastScheme::Aquatic,
+        HighContrastScheme::Desert,
+        HighContrastScheme::Dusk,
+        HighContrastScheme::NightSky,
+    ] {
+        let theme = WinUiTheme::high_contrast(scheme);
+        let colors = scheme.colors();
+        assert_eq!(InfoBadge::new("dot").fill(&theme), colors.highlight);
+        assert_eq!(
+            InfoBadge::icon("icon", FluentIcon::Info).foreground(&theme),
+            colors.highlight_text
+        );
+        for style in [
+            InfoBadgeStyle::Attention,
+            InfoBadgeStyle::Informational,
+            InfoBadgeStyle::Success,
+            InfoBadgeStyle::Caution,
+            InfoBadgeStyle::Critical,
+        ] {
+            let badge = InfoBadge::value("value", 7).style(style);
+            assert_eq!(badge.fill(&theme), colors.highlight, "{scheme:?} {style:?}");
+            assert_eq!(
+                badge.foreground(&theme),
+                colors.highlight_text,
+                "{scheme:?} {style:?}"
+            );
+        }
+    }
 }
 
 #[test]

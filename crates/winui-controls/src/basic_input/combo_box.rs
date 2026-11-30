@@ -176,12 +176,30 @@ impl<S: 'static> ComboBox<S> {
         };
         let chevron_color = normal_text_color(theme, state);
 
+        let chevron_slot = el()
+            .key(key_suffix(&self.key, "chevron-slot"))
+            .w(32.0)
+            .center()
+            .a11y_hidden()
+            .child(
+                FluentIcon::ChevronDown
+                    .el(12.0, chevron_color)
+                    .key(key_suffix(&self.key, "chevron")),
+            );
         let mut content = row()
             .w_full()
             .center_y()
             .justify_between()
-            .child(body_text(shown, text_color).a11y_hidden())
-            .child(FluentIcon::ChevronDown.el(12.0, chevron_color));
+            .child(
+                body_text(shown, text_color)
+                    .key(key_suffix(&self.key, "text"))
+                    .truncate()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0)
+                    .a11y_hidden(),
+            )
+            .child(chevron_slot);
         content = content.gap(8.0);
 
         let mut trigger = el()

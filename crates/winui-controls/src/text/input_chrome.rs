@@ -14,6 +14,14 @@ pub(crate) type TxCallback<S> = Rc<dyn Fn(&mut S, &mut Tx)>;
 pub(crate) type InputKeyCallback<S> = Rc<dyn Fn(&mut S, &rune::KeyEvent, &mut Tx) -> bool>;
 pub(crate) type FocusWithinCallback<S> = Rc<dyn Fn(&mut S, bool, &mut Tx)>;
 
+pub(crate) fn text_control_border_widths(disabled: bool) -> [f32; 4] {
+    if disabled {
+        [1.0, 1.0, 1.0, 1.0]
+    } else {
+        [1.0, 1.0, 0.0, 1.0]
+    }
+}
+
 /// Shared visual/interaction anatomy of TextBox, PasswordBox, NumberBox,
 /// AutoSuggestBox, and RichEditBox.
 pub(crate) struct TextControl<S: 'static> {
@@ -271,11 +279,10 @@ impl<S: 'static> TextControl<S> {
             };
             frame = frame.border(width, color);
         } else {
-            frame = if focused {
-                frame.border_sides([1.0, 1.0, 0.0, 1.0], theme.colors.control_stroke_default)
-            } else {
-                frame.border(1.0, theme.colors.control_stroke_default)
-            };
+            frame = frame.border_sides(
+                text_control_border_widths(disabled),
+                theme.colors.control_stroke_default,
+            );
             if !disabled {
                 let bottom_color = if focused {
                     theme.colors.accent_fill_default
@@ -387,8 +394,9 @@ pub(crate) fn subtle_icon_button<S: 'static>(
     } else {
         theme.colors.text_disabled
     };
+    let key = key.into();
     let mut button = el()
-        .key(key)
+        .key(key.clone())
         .role("button")
         .label(label)
         .size(width, height)
@@ -397,7 +405,7 @@ pub(crate) fn subtle_icon_button<S: 'static>(
         .fill(Color::TRANSPARENT)
         .focus_ring(2.0, 1.0, theme.colors.focus_stroke_outer)
         .focus_ring_radius(5.0)
-        .child(icon.el(icon_size, ink));
+        .child(icon.el(icon_size, ink).key(format!("{key}-icon")));
     if enabled {
         button = button
             .hit()

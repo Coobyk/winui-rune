@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Phase, Shape, Tx, canvas_with, col};
-use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, circle_elevation_border};
+use winui_tokens::{ThemeMode, WinUiMetrics, WinUiRadii, WinUiTheme, circle_elevation_border};
 
 use crate::primitives::apply_focus_visual;
 use crate::{ControlState, Orientation};
@@ -165,6 +165,32 @@ fn push_tick(
     }
 }
 
+pub(crate) fn slider_track_active_colors(
+    theme: &WinUiTheme,
+    state: ControlState,
+) -> (Color, Color) {
+    let disabled = is_disabled(state);
+    if let ThemeMode::HighContrast(scheme) = theme.mode {
+        let colors = scheme.colors();
+        if disabled {
+            return (colors.gray_text, colors.gray_text);
+        }
+        return (colors.button_text, colors.highlight);
+    }
+
+    let track = if disabled {
+        theme.colors.control_strong_fill_disabled
+    } else {
+        theme.colors.control_strong_fill_default
+    };
+    let active = if disabled {
+        theme.colors.accent_fill_disabled
+    } else {
+        theme.colors.accent_fill_default
+    };
+    (track, active)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn slider_shape(
     size: [f32; 2],
@@ -182,16 +208,7 @@ pub(crate) fn slider_shape(
     let fraction = math.fraction(value);
     let thumb = metrics.slider_thumb_width;
     let track = metrics.slider_track_height;
-    let track_color = if disabled {
-        theme.colors.control_strong_fill_disabled
-    } else {
-        theme.colors.control_strong_fill_default
-    };
-    let active_color = if disabled {
-        theme.colors.accent_fill_disabled
-    } else {
-        theme.colors.accent_fill_default
-    };
+    let (track_color, active_color) = slider_track_active_colors(theme, state);
     let mut shape = Shape::new();
 
     let (width, height) = (size[0].max(0.0), size[1].max(0.0));

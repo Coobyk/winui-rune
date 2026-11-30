@@ -1,5 +1,5 @@
 use rune::{Color, Easing, El, LineCap, LoopSpec, Shape, canvas_with, el};
-use winui_tokens::{WinUiMetrics, WinUiTheme};
+use winui_tokens::{ThemeMode, WinUiMetrics, WinUiTheme};
 
 fn key_suffix(key: &str, suffix: &str) -> String {
     format!("{key}-{suffix}")
@@ -39,13 +39,30 @@ impl ProgressState {
     }
 }
 
-fn state_color(theme: &WinUiTheme, state: ProgressState) -> Color {
+pub(crate) fn state_color(theme: &WinUiTheme, state: ProgressState) -> Color {
+    if let ThemeMode::HighContrast(scheme) = theme.mode {
+        let colors = scheme.colors();
+        return match state {
+            ProgressState::Paused(_) => colors.gray_text,
+            ProgressState::Determinate(_)
+            | ProgressState::Indeterminate
+            | ProgressState::Error(_) => colors.highlight,
+        };
+    }
     match state {
         ProgressState::Determinate(_) | ProgressState::Indeterminate => {
             theme.colors.accent_fill_default
         }
         ProgressState::Paused(_) => theme.colors.system_caution,
         ProgressState::Error(_) => theme.colors.system_critical,
+    }
+}
+
+pub(crate) fn progress_track_color(theme: &WinUiTheme) -> Color {
+    if let ThemeMode::HighContrast(scheme) = theme.mode {
+        scheme.colors().button_text
+    } else {
+        theme.colors.control_strong_fill_default
     }
 }
 
@@ -136,11 +153,11 @@ fn progress_bar_shape(
     let width = size[0].max(0.0);
     let height = size[1].max(0.0);
     let track_color = {
-        let color = theme.colors.control_strong_fill_default;
+        let color = progress_track_color(theme);
         color.alpha(color.a * progressbar_track_opacity(state))
     };
     let active_color = state_color(theme, state);
-    let opacity = if matches!(state, ProgressState::Paused(_)) {
+    let opacity = if matches!(state, ProgressState::Paused(_)) && !theme.mode.is_high_contrast() {
         0.6
     } else {
         1.0
@@ -249,7 +266,7 @@ impl ProgressBar {
         let mut root = canvas_with(move |size, _scale| {
             if use_live_loop {
                 // Live pulses are separate looping elements; the vector layer draws only the track.
-                let color = theme_copy.colors.control_strong_fill_default;
+                let color = progress_track_color(&theme_copy);
                 Shape::new().rounded_rect(
                     [0.0, (size[1] - 1.0).max(0.0) * 0.5, size[0].max(0.0), 1.0],
                     0.5,
@@ -351,14 +368,17 @@ fn ring_shape(
     let active = state_color(theme, state);
     let mut shape = Shape::new();
     if show_track {
+        let track = progress_track_color(theme);
+        let track = if theme.mode.is_high_contrast() {
+            track
+        } else {
+            track.alpha(track.a * 0.28)
+        };
         shape = shape.stroke_svg(
             &circle_path(extent, stroke_width),
             stroke_width,
             LineCap::Round,
-            theme
-                .colors
-                .control_strong_fill_default
-                .alpha(theme.colors.control_strong_fill_default.a * 0.28),
+            track,
         );
     }
     match state {

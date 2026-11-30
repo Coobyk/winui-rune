@@ -175,12 +175,61 @@ fn controls_have_winui_geometry_across_light_dark_custom_accent_and_high_contras
         assert_size(rect(&rt, "switch-knob"), 12.0, 12.0);
         assert_size(rect(&rt, "slider-visual"), 200.0, 32.0);
         assert_size(rect(&rt, "combo-trigger"), 180.0, 32.0);
-        assert_size(rect(&rt, "rating-star-0"), 16.0, 16.0);
+        assert_size(rect(&rt, "rating-star-0"), 20.0, 20.0);
         assert_size(rect(&rt, "color-spectrum"), 160.0, 160.0);
         assert_size(rect(&rt, "color-preview"), 44.0, 160.0);
         assert_size(rect(&rt, "color-value-slider"), 216.0, 12.0);
         assert_size(rect(&rt, "color-alpha-slider"), 216.0, 12.0);
         assert_size(rect(&rt, "color-hex"), 128.0, 32.0);
+    }
+}
+
+#[test]
+fn hyperlink_button_fits_content_and_starts_in_vertical_columns() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let theme = WinUiTheme::dark();
+        col()
+            .w(300.0)
+            .padding(10.0)
+            .child(HyperlinkButton::<()>::new("link", "Open documentation").build(&theme))
+    }
+
+    let mut rt = Runtime::new((), view, (320.0, 80.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let link = rect(&rt, "link");
+    assert_eq!(link[0], 10.0, "hyperlink stays left-aligned in the column");
+    assert!(
+        link[2] < 200.0,
+        "hyperlink width {} should fit its label rather than stretching across the column",
+        link[2]
+    );
+}
+
+#[test]
+fn slider_high_contrast_uses_system_highlight_button_text_and_gray_text() {
+    for scheme in [
+        HighContrastScheme::Aquatic,
+        HighContrastScheme::Desert,
+        HighContrastScheme::Dusk,
+        HighContrastScheme::NightSky,
+    ] {
+        let theme = WinUiTheme::high_contrast(scheme);
+        let colors = scheme.colors();
+        assert_eq!(
+            super::slider::slider_track_active_colors(&theme, ControlState::Rest),
+            (colors.button_text, colors.highlight),
+            "{scheme:?} rest"
+        );
+        assert_eq!(
+            super::slider::slider_track_active_colors(&theme, ControlState::Hover),
+            (colors.button_text, colors.highlight),
+            "{scheme:?} hover"
+        );
+        assert_eq!(
+            super::slider::slider_track_active_colors(&theme, ControlState::Disabled),
+            (colors.gray_text, colors.gray_text),
+            "{scheme:?} disabled"
+        );
     }
 }
 
@@ -403,6 +452,80 @@ fn combobox_mounts_anchored_overlay_and_select_close_light_dismiss() {
     rt.frame(3.0 / 60.0);
     assert_eq!(rt.state.closes, 2);
     assert!(!rt.state.open);
+}
+
+#[test]
+fn combobox_chevron_stays_inset_and_label_truncates_across_themes_and_disabled() {
+    #[derive(Clone, Copy)]
+    struct Case {
+        theme: WinUiTheme,
+        disabled: bool,
+    }
+
+    fn view(s: &Case, _: &mut Cx<Case>) -> El {
+        let theme = s.theme;
+        let mut overlays = crate::OverlayLayer::new();
+        let control = ComboBox::<Case>::new("combo")
+            .items([ComboBoxItem::new(
+                "A very long selection that must truncate before the chevron",
+            )])
+            .selected(Some(0))
+            .disabled(s.disabled)
+            .width(96.0)
+            .build(&theme, &mut overlays);
+        col().w(140.0).padding(10.0).child(control)
+    }
+
+    let themes = [
+        WinUiTheme::light(),
+        WinUiTheme::dark(),
+        WinUiTheme::high_contrast(HighContrastScheme::Aquatic),
+        WinUiTheme::high_contrast(HighContrastScheme::Desert),
+        WinUiTheme::high_contrast(HighContrastScheme::Dusk),
+        WinUiTheme::high_contrast(HighContrastScheme::NightSky),
+    ];
+    for theme in themes {
+        for disabled in [false, true] {
+            let mut rt = Runtime::new(
+                Case { theme, disabled },
+                view,
+                (140.0, 70.0),
+                Env::new(theme.mode.is_dark(), 1.0),
+            );
+            rt.frame(0.0);
+            let trigger = rect(&rt, "combo-trigger");
+            let slot = rect(&rt, "combo-chevron-slot");
+            let chevron = rect(&rt, "combo-chevron");
+            assert_eq!(slot[2], 32.0, "combo reserves a 32 px trailing glyph slot");
+            assert_size(chevron, 12.0, 12.0);
+            let trigger_right = trigger[0] + trigger[2];
+            let chevron_right = chevron[0] + chevron[2];
+            assert!(
+                trigger_right - chevron_right >= 8.0,
+                "chevron is flush with the trigger edge: trigger={trigger:?}, chevron={chevron:?}"
+            );
+            assert!(
+                chevron_right <= trigger_right - 1.0,
+                "chevron must remain inside the trigger border"
+            );
+
+            let label_rect = rect(&rt, "combo-text");
+            let label_right = label_rect[0] + label_rect[2];
+            assert!(
+                label_right + 8.0 <= slot[0] + 0.01,
+                "label rect {label_rect:?} must leave the 8 px gap before slot {slot:?}"
+            );
+            let label = rt
+                .elements()
+                .into_iter()
+                .find(|element| element.key.as_deref() == Some("combo-text"))
+                .expect("combo label");
+            assert!(
+                label.truncate,
+                "combo label must truncate before the chevron"
+            );
+        }
+    }
 }
 
 #[test]

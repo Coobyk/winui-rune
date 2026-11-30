@@ -112,25 +112,25 @@ impl<S: 'static> RatingControl<S> {
         for index in 0..self.max_rating {
             let star_value = index as f32 + 1.0;
             let glyph = if shown >= star_value {
-                FluentIcon::StarFill.el(16.0, filled)
+                FluentIcon::StarFill.el(20.0, filled)
             } else if shown >= star_value - 0.5 {
                 row()
-                    .size(16.0, 16.0)
+                    .size(20.0, 20.0)
                     .center()
-                    .child(FluentIcon::Star.el(16.0, empty).a11y_hidden())
+                    .child(FluentIcon::Star.el(20.0, empty).a11y_hidden())
                     .child(
                         FluentIcon::StarHalf
-                            .el(16.0, filled)
+                            .el(20.0, filled)
                             .absolute(0.0, 0.0)
                             .a11y_hidden(),
                     )
                     .a11y_hidden()
             } else {
-                FluentIcon::Star.el(16.0, empty)
+                FluentIcon::Star.el(20.0, empty)
             };
             let mut star = row()
                 .key(format!("{}-star-{index}", self.key))
-                .size(16.0, 16.0)
+                .size(20.0, 20.0)
                 .center()
                 .child(glyph);
             if interactive {

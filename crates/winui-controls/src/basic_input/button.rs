@@ -555,9 +555,11 @@ impl<S: 'static> HyperlinkButton<S> {
             .center()
             .radius(WinUiRadii::default().control);
         element = super::shared::winui_padding(element, metrics.hyperlink_button_padding);
-        if let Some(width) = self.width {
-            element = element.w(width);
-        }
+        element = if let Some(width) = self.width {
+            element.w(width)
+        } else {
+            element.w_fit()
+        };
         element = apply_control_state(
             element,
             state,
