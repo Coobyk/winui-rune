@@ -1,4 +1,4 @@
-use rune::{Color, El, LineCap, LoopSpec, Shape, canvas_with, el};
+use rune::{Color, Easing, El, LineCap, LoopSpec, Shape, canvas_with, el};
 use winui_tokens::{WinUiMetrics, WinUiTheme};
 
 fn key_suffix(key: &str, suffix: &str) -> String {
@@ -56,11 +56,75 @@ fn progress_a11y_value(state: ProgressState) -> String {
     }
 }
 
-fn pulse_positions(phase: f32) -> (f32, f32) {
-    // The two WinUI indeterminate pulses are staggered by half a cycle. Positions are
-    // track-relative starts for pulses whose own width is 35% of the track.
-    let cycle = |offset: f32| ((phase + offset).rem_euclid(1.0)) * 1.65 - 0.45;
-    (cycle(0.0), cycle(0.5))
+pub(crate) const INDETERMINATE_CYCLE_SECONDS: f64 = 2.0;
+pub(crate) const INDETERMINATE_FIRST_PULSE_SECONDS: f64 = 1.5;
+pub(crate) const INDETERMINATE_SECOND_PULSE_DELAY_SECONDS: f64 = 0.75;
+const FIRST_PULSE_END_PHASE: f32 =
+    (INDETERMINATE_FIRST_PULSE_SECONDS / INDETERMINATE_CYCLE_SECONDS) as f32;
+const SECOND_PULSE_START_PHASE: f32 =
+    (INDETERMINATE_SECOND_PULSE_DELAY_SECONDS / INDETERMINATE_CYCLE_SECONDS) as f32;
+const INDETERMINATE_PULSE_WIDTH: f32 = 0.35;
+const INDETERMINATE_START: f32 = -INDETERMINATE_PULSE_WIDTH;
+const INDETERMINATE_END: f32 = 1.0;
+
+// Piecewise-linear samples of WinUI's cubic-bezier(0.4, 0, 0.6, 1) key spline.
+// The x coordinates are normalized over the 2 s cycle: the first pulse reaches
+// the end at 1.5 s and holds there; the second holds for 0.75 s before moving.
+const FIRST_PULSE_STOPS: &[[f32; 2]] = &[
+    [0.0, 0.0],
+    [0.046875, 0.008269],
+    [0.09375, 0.03349],
+    [0.140625, 0.075953],
+    [0.1875, 0.135307],
+    [0.234375, 0.210316],
+    [0.28125, 0.298633],
+    [0.328125, 0.396721],
+    [0.375, 0.5],
+    [0.421875, 0.603279],
+    [0.46875, 0.701367],
+    [0.515625, 0.789684],
+    [0.5625, 0.864693],
+    [0.609375, 0.924047],
+    [0.65625, 0.96651],
+    [0.703125, 0.991731],
+    [FIRST_PULSE_END_PHASE, 1.0],
+    [1.0, 1.0],
+];
+const SECOND_PULSE_STOPS: &[[f32; 2]] = &[
+    [SECOND_PULSE_START_PHASE, 0.0],
+    [0.414063, 0.008269],
+    [0.453125, 0.03349],
+    [0.492188, 0.075953],
+    [0.53125, 0.135307],
+    [0.570313, 0.210316],
+    [0.609375, 0.298633],
+    [0.648438, 0.396721],
+    [0.6875, 0.5],
+    [0.726563, 0.603279],
+    [0.765625, 0.701367],
+    [0.804688, 0.789684],
+    [0.84375, 0.864693],
+    [0.882813, 0.924047],
+    [0.921875, 0.96651],
+    [0.960938, 0.991731],
+    [1.0, 1.0],
+];
+const FIRST_PULSE_EASING: Easing = Easing::Piecewise(FIRST_PULSE_STOPS);
+const SECOND_PULSE_EASING: Easing = Easing::Piecewise(SECOND_PULSE_STOPS);
+
+pub(crate) fn progressbar_track_opacity(state: ProgressState) -> f32 {
+    if state.is_indeterminate() { 0.0 } else { 1.0 }
+}
+
+fn pulse_position(phase: f32, easing: Easing) -> f32 {
+    INDETERMINATE_START + (INDETERMINATE_END - INDETERMINATE_START) * easing.eval(phase)
+}
+
+pub(crate) fn pulse_positions(phase: f32) -> (f32, f32) {
+    (
+        pulse_position(phase, FIRST_PULSE_EASING),
+        pulse_position(phase, SECOND_PULSE_EASING),
+    )
 }
 
 fn progress_bar_shape(
@@ -71,7 +135,10 @@ fn progress_bar_shape(
 ) -> Shape {
     let width = size[0].max(0.0);
     let height = size[1].max(0.0);
-    let track_color = theme.colors.control_strong_fill_default;
+    let track_color = {
+        let color = theme.colors.control_strong_fill_default;
+        color.alpha(color.a * progressbar_track_opacity(state))
+    };
     let active_color = state_color(theme, state);
     let opacity = if matches!(state, ProgressState::Paused(_)) {
         0.6
@@ -182,10 +249,11 @@ impl ProgressBar {
         let mut root = canvas_with(move |size, _scale| {
             if use_live_loop {
                 // Live pulses are separate looping elements; the vector layer draws only the track.
+                let color = theme_copy.colors.control_strong_fill_default;
                 Shape::new().rounded_rect(
                     [0.0, (size[1] - 1.0).max(0.0) * 0.5, size[0].max(0.0), 1.0],
                     0.5,
-                    theme_copy.colors.control_strong_fill_default,
+                    color.alpha(color.a * progressbar_track_opacity(state)),
                 )
             } else {
                 progress_bar_shape(size, &theme_copy, state, shape_phase)
@@ -211,12 +279,14 @@ impl ProgressBar {
 
         if use_live_loop {
             let active = state_color(theme, state);
-            // Width is 35% of the track, so offsets are expressed in pulse widths. The second
-            // pulse is staggered by half a cycle, producing WinUI's dual-pulse indeterminate motion.
-            let first = LoopSpec::slide(1.9, [-1.0, 0.0], [3.86, 0.0]).easing(rune::Easing::LINEAR);
-            let mut second =
-                LoopSpec::slide(1.9, [-1.0, 0.0], [3.86, 0.0]).easing(rune::Easing::LINEAR);
-            second.delay = 0.95;
+            // Width is 35% of the track, so offsets are expressed in pulse widths. The
+            // piecewise curves encode WinUI's 2 s cycle: pulse one travels for 1.5 s,
+            // while pulse two waits 0.75 s inside each cycle before its eased sweep.
+            let end = 1.0 / INDETERMINATE_PULSE_WIDTH;
+            let first = LoopSpec::slide(INDETERMINATE_CYCLE_SECONDS, [-1.0, 0.0], [end, 0.0])
+                .easing(FIRST_PULSE_EASING);
+            let second = LoopSpec::slide(INDETERMINATE_CYCLE_SECONDS, [-1.0, 0.0], [end, 0.0])
+                .easing(SECOND_PULSE_EASING);
             for (suffix, spec) in [("pulse-a", first), ("pulse-b", second)] {
                 root = root.child(
                     el().key(key_suffix(&self.key, suffix))
@@ -365,12 +435,12 @@ impl ProgressRing {
         self
     }
 
-    /// Explicit stroke width. Defaults to 3 px at 32 px diameter and scales proportionally.
+    /// Explicit stroke width. Defaults to WinUI's 4 px `ProgressRingStrokeThickness`.
     pub fn stroke_width(mut self, width: f32) -> Self {
         self.stroke_width = Some(if width.is_finite() {
             width.max(1.0)
         } else {
-            3.0
+            WinUiMetrics::default().progressring_stroke_thickness
         });
         self
     }
@@ -400,9 +470,14 @@ impl ProgressRing {
         self
     }
 
+    pub(crate) fn resolved_stroke_width(&self) -> f32 {
+        self.stroke_width
+            .unwrap_or(WinUiMetrics::default().progressring_stroke_thickness)
+    }
+
     pub fn build(self, theme: &WinUiTheme) -> El {
         let size = self.size;
-        let stroke_width = self.stroke_width.unwrap_or(size * (3.0 / 32.0));
+        let stroke_width = self.resolved_stroke_width();
         let use_live_loop = self.state.is_indeterminate() && self.animated && self.phase.is_none();
         let phase = self.phase.unwrap_or(0.0);
         let theme_copy = *theme;

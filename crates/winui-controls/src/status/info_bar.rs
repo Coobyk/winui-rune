@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Transition, el, row, text};
 use winui_icons::{FluentIcon, badge_icon};
-use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType};
+use winui_tokens::{ThemeMode, WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType};
 
 use crate::Severity;
 use crate::primitives::apply_focus_visual;
@@ -38,13 +38,12 @@ fn severity_surface(theme: &WinUiTheme, severity: Severity) -> Color {
     }
 }
 
-fn badge_inner_ink(theme: &WinUiTheme) -> Color {
-    if theme.mode.is_high_contrast() {
-        theme.colors.solid_bg_base
-    } else if theme.mode.is_dark() {
-        theme.colors.solid_bg_base
+pub(crate) fn severity_badge_colors(theme: &WinUiTheme, severity: Severity) -> (Color, Color) {
+    if let ThemeMode::HighContrast(scheme) = theme.mode {
+        let colors = scheme.colors();
+        (colors.highlight, colors.highlight_text)
     } else {
-        Color::WHITE
+        (severity_accent(theme, severity), theme.colors.text_inverse)
     }
 }
 
@@ -148,8 +147,7 @@ impl<S: 'static> InfoBar<S> {
         let radii = WinUiRadii::default();
         let typography = WinUiType::medeo();
         let surface = severity_surface(theme, self.severity);
-        let accent = severity_accent(theme, self.severity);
-        let inner = badge_inner_ink(theme);
+        let (badge_outer, badge_inner) = severity_badge_colors(theme, self.severity);
         let role = if matches!(self.severity, Severity::Warning | Severity::Error) {
             "alert"
         } else {
@@ -175,18 +173,29 @@ impl<S: 'static> InfoBar<S> {
             .shrink()
             .center_y()
             .gap(14.0)
+            .mr(16.0)
             .a11y_hidden();
-        content = content.child(badge_icon(
-            severity_icon(self.severity),
-            metrics.infobar_icon_font_size,
-            accent,
-            inner,
-        ));
+        content = content.child(
+            badge_icon(
+                severity_icon(self.severity),
+                metrics.infobar_icon_font_size,
+                badge_outer,
+                badge_inner,
+            )
+            .key(key_suffix(&self.key, "severity-icon")),
+        );
 
-        let mut text_row = row().grow(1.0).shrink().center_y().gap(12.0).flex_wrap();
+        let mut text_row = row()
+            .key(key_suffix(&self.key, "text-panel"))
+            .grow(1.0)
+            .shrink()
+            .center_y()
+            .gaps(4.0, 12.0)
+            .flex_wrap();
         if let Some(title) = self.title {
             text_row = text_row.child(
                 text(title)
+                    .key(key_suffix(&self.key, "title"))
                     .font(typography.body_strong)
                     .color(theme.colors.text_primary)
                     .wrap(),
@@ -195,6 +204,7 @@ impl<S: 'static> InfoBar<S> {
         if let Some(message) = self.message {
             text_row = text_row.child(
                 text(message)
+                    .key(key_suffix(&self.key, "message"))
                     .font(typography.body)
                     .color(theme.colors.text_primary)
                     .wrap(),
@@ -219,8 +229,7 @@ impl<S: 'static> InfoBar<S> {
             .fill(surface)
             .border(1.0, theme.colors.card_stroke_default)
             .clip_rounded(radii.control)
-            .pl(14.0)
-            .pr(14.0)
+            .pl(metrics.infobar_content_root_padding.left)
             .py(if self.is_open { 10.0 } else { 0.0 })
             .transition(Transition::opacity().combined(Transition::scale(0.98)))
             .animated_changes()
@@ -244,13 +253,23 @@ impl<S: 'static> InfoBar<S> {
                 .press_on_return()
                 .hit()
                 .cursor(Cursor::Pointer)
-                .size(32.0, 32.0)
+                .size(
+                    metrics.infobar_close_button_size,
+                    metrics.infobar_close_button_size,
+                )
                 .center()
                 .radius(radii.control)
                 .fill(theme.colors.subtle_fill_transparent)
                 .hover_fill(theme.colors.subtle_fill_secondary)
                 .press_fill(theme.colors.subtle_fill_tertiary)
-                .child(FluentIcon::Dismiss.el(10.0, theme.colors.text_secondary));
+                .child(
+                    FluentIcon::Dismiss
+                        .el(
+                            metrics.infobar_close_glyph_size,
+                            theme.colors.text_secondary,
+                        )
+                        .key(key_suffix(&self.key, "close-icon")),
+                );
             close = apply_focus_visual(close, theme, radii.control);
             if let Some(on_close) = self.on_close {
                 close = close.on_press(move |s: &mut S| on_close(s));

@@ -49,7 +49,7 @@ impl InfoBadge {
             kind: InfoBadgeKind::Dot,
             value: 0,
             icon: FluentIcon::Info,
-            compact: false,
+            compact: true,
             max_value: 99,
         }
     }
@@ -97,7 +97,8 @@ impl InfoBadge {
         self.icon_inner(icon)
     }
 
-    /// Dot badges are normally 10x10; compact dots are 6x6.
+    /// Selects the compact native 4 px dot when `true`; `false` opts into a slightly
+    /// larger 6 px medium compatibility dot. New badges default to the native compact size.
     pub fn compact(mut self, compact: bool) -> Self {
         self.compact = compact;
         self
@@ -105,7 +106,7 @@ impl InfoBadge {
 
     fn fill(&self, theme: &WinUiTheme) -> rune::Color {
         match self.style {
-            InfoBadgeStyle::Attention => theme.colors.accent_fill_default,
+            InfoBadgeStyle::Attention => theme.colors.system_attention,
             InfoBadgeStyle::Informational => theme.colors.system_solid_neutral,
             InfoBadgeStyle::Success => theme.colors.system_success,
             InfoBadgeStyle::Caution => theme.colors.system_caution,
@@ -115,7 +116,11 @@ impl InfoBadge {
 
     fn foreground(&self, theme: &WinUiTheme) -> rune::Color {
         if matches!(self.style, InfoBadgeStyle::Caution) && !theme.mode.is_high_contrast() {
-            theme.colors.solid_bg_base
+            if theme.mode.is_dark() {
+                rune::Color::BLACK
+            } else {
+                rune::Color::WHITE
+            }
         } else {
             theme.colors.text_on_accent_primary
         }
@@ -134,7 +139,7 @@ impl InfoBadge {
         let foreground = self.foreground(theme);
         match self.kind {
             InfoBadgeKind::Dot => {
-                let size = if self.compact { 6.0 } else { 10.0 };
+                let size = if self.compact { 4.0 } else { 6.0 };
                 el().key(self.key)
                     .role("status")
                     .label("Notification")
@@ -144,7 +149,8 @@ impl InfoBadge {
             }
             InfoBadgeKind::Value => {
                 let label = self.value_text();
-                let badge_font = TextStyle::new(10.0, 600.0)
+                let value_key = key_suffix(&self.key, "value-text");
+                let badge_font = TextStyle::new(11.0, 600.0)
                     .family(FontPreference::Medeo.sans_family())
                     .lh(12.0);
                 el().key(self.key)
@@ -157,7 +163,14 @@ impl InfoBadge {
                     .radius(8.0)
                     .px(4.0)
                     .fill(fill)
-                    .child(text(label).font(badge_font).color(foreground).truncate())
+                    .child(
+                        text(label)
+                            .key(value_key)
+                            .font(badge_font)
+                            .color(foreground)
+                            .truncate()
+                            .mb(2.0),
+                    )
             }
             InfoBadgeKind::Icon => el()
                 .key(self.key.clone())

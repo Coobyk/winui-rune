@@ -1,7 +1,13 @@
 use rune::{Color, Cx, El, ElementInfo, Env, Runtime, col, el, text};
 use winui_icons::FluentIcon;
-use winui_tokens::{AccentPalette, HighContrastScheme, WinUiTheme};
+use winui_tokens::{AccentPalette, HighContrastScheme, ThemeMode, WinUiTheme};
 
+use super::info_bar::severity_badge_colors;
+use super::person_picture::{PERSON_PICTURE_BADGE_BORDER_WIDTH, PERSON_PICTURE_BADGE_OUTSET};
+use super::progress::{
+    INDETERMINATE_CYCLE_SECONDS, INDETERMINATE_FIRST_PULSE_SECONDS,
+    INDETERMINATE_SECOND_PULSE_DELAY_SECONDS, progressbar_track_opacity, pulse_positions,
+};
 use super::*;
 use crate::Severity;
 
@@ -22,6 +28,13 @@ fn assert_min_size(actual: [f32; 4], w: f32, h: f32) {
     assert!(
         actual[2] + 0.02 >= w && actual[3] + 0.02 >= h,
         "size {actual:?} smaller than {w}x{h}"
+    );
+}
+
+fn assert_near(actual: f32, expected: f32, label: &str) {
+    assert!(
+        (actual - expected).abs() < 0.02,
+        "{label}: {actual} != {expected}"
     );
 }
 
@@ -109,7 +122,22 @@ fn matrix_view(s: &ThemeCase, _: &mut Cx<ThemeCase>) -> El {
                         .compact(true)
                         .build(&theme),
                 )
+                .child(
+                    InfoBadge::new("badge-dot-medium")
+                        .compact(false)
+                        .build(&theme),
+                )
                 .child(InfoBadge::value("badge-value", 10).build(&theme))
+                .child(
+                    InfoBadge::value("badge-value-informational", 4)
+                        .style(InfoBadgeStyle::Informational)
+                        .build(&theme),
+                )
+                .child(
+                    InfoBadge::value("badge-value-caution", 5)
+                        .style(InfoBadgeStyle::Caution)
+                        .build(&theme),
+                )
                 .child(InfoBadge::value("badge-value-cap", 128).build(&theme))
                 .child(
                     InfoBadge::icon("badge-icon", FluentIcon::Info)
@@ -201,9 +229,11 @@ fn status_controls_have_winui_geometry_across_light_dark_custom_accent_and_high_
         ] {
             assert_min_size(rect(&rt, key), 400.0, 48.0);
         }
-        assert_size(rect(&rt, "info-informational-close"), 32.0, 32.0);
-        assert_size(rect(&rt, "badge-dot"), 10.0, 10.0);
-        assert_size(rect(&rt, "badge-dot-compact"), 6.0, 6.0);
+        assert_size(rect(&rt, "info-informational-close"), 38.0, 38.0);
+        assert_size(rect(&rt, "info-informational-close-icon"), 16.0, 16.0);
+        assert_size(rect(&rt, "badge-dot"), 4.0, 4.0);
+        assert_size(rect(&rt, "badge-dot-compact"), 4.0, 4.0);
+        assert_size(rect(&rt, "badge-dot-medium"), 6.0, 6.0);
         assert_min_size(rect(&rt, "badge-value"), 16.0, 16.0);
         assert_min_size(rect(&rt, "badge-value-cap"), 16.0, 16.0);
         assert_size(rect(&rt, "badge-icon"), 16.0, 16.0);
@@ -252,10 +282,75 @@ fn status_controls_have_winui_geometry_across_light_dark_custom_accent_and_high_
         assert_eq!(close.role, "button");
         assert!(close.focusable);
 
+        let bar_rect = rect(&rt, "info-informational");
+        let content_rect = rect(&rt, "info-informational-content");
+        let severity_icon_rect = rect(&rt, "info-informational-severity-icon");
+        let text_panel_rect = rect(&rt, "info-informational-text-panel");
+        let close_rect = rect(&rt, "info-informational-close");
+        assert_near(
+            severity_icon_rect[0],
+            bar_rect[0] + 16.0,
+            "InfoBar left padding",
+        );
+        assert_near(
+            text_panel_rect[0],
+            severity_icon_rect[0] + severity_icon_rect[2] + 14.0,
+            "InfoBar icon right margin",
+        );
+        assert_near(
+            close_rect[0] - (content_rect[0] + content_rect[2]),
+            16.0,
+            "InfoBar panel right margin",
+        );
+        assert_near(
+            close_rect[0] + close_rect[2],
+            bar_rect[0] + bar_rect[2],
+            "InfoBar close trailing edge",
+        );
+        let title_rect = rect(&rt, "info-informational-title");
+        let message_rect = rect(&rt, "info-informational-message");
+        assert_near(
+            message_rect[0] - (title_rect[0] + title_rect[2]),
+            12.0,
+            "InfoBar horizontal title-to-message spacing",
+        );
+
+        let (_, expected_badge_inner) = severity_badge_colors(&theme, Severity::Informational);
+        if let ThemeMode::HighContrast(scheme) = theme.mode {
+            let hc = scheme.colors();
+            assert_color_close(expected_badge_inner, hc.highlight_text);
+            assert_color_close(
+                severity_badge_colors(&theme, Severity::Error).0,
+                hc.highlight,
+            );
+        } else {
+            assert_color_close(expected_badge_inner, theme.colors.text_inverse);
+        }
+
         assert_color_close(
             element(&rt, "badge-dot").fill,
-            theme.colors.accent_fill_default,
+            theme.colors.system_attention,
         );
+        assert_color_close(
+            element(&rt, "badge-value-informational").fill,
+            theme.colors.system_solid_neutral,
+        );
+        assert_color_close(
+            element(&rt, "badge-value-value-text")
+                .text_color
+                .unwrap_or(Color::TRANSPARENT),
+            theme.colors.text_on_accent_primary,
+        );
+        let caution_text = element(&rt, "badge-value-caution-value-text")
+            .text_color
+            .unwrap_or(Color::TRANSPARENT);
+        if theme.mode.is_high_contrast() {
+            assert_color_close(caution_text, theme.colors.text_on_accent_primary);
+        } else if theme.mode.is_dark() {
+            assert_color_close(caution_text, Color::BLACK);
+        } else {
+            assert_color_close(caution_text, Color::WHITE);
+        }
         assert_eq!(
             element(&rt, "badge-value").label.as_deref(),
             Some("10 notifications")
@@ -264,6 +359,11 @@ fn status_controls_have_winui_geometry_across_light_dark_custom_accent_and_high_
             element(&rt, "badge-value-cap").label.as_deref(),
             Some("99+ notifications")
         );
+        let value_style = element(&rt, "badge-value-value-text")
+            .text_style
+            .expect("badge value typography");
+        assert_eq!(value_style.size, 11.0);
+        assert_eq!(value_style.weight, 600.0);
         assert_eq!(element(&rt, "progress-determinate").role, "progressbar");
         assert_eq!(element(&rt, "ring-determinate").role, "progressbar");
         assert_eq!(element(&rt, "person-initials").role, "image");
@@ -275,7 +375,109 @@ fn status_controls_have_winui_geometry_across_light_dark_custom_accent_and_high_
             element(&rt, "person-initials-circle").fill,
             theme.colors.control_alt_fill_quarternary,
         );
+        let person_rect = rect(&rt, "person-explicit");
+        let person_badge_rect = rect(&rt, "person-explicit-badge");
+        assert_near(
+            person_badge_rect[1],
+            person_rect[1] - PERSON_PICTURE_BADGE_OUTSET,
+            "PersonPicture badge top offset",
+        );
+        assert_near(
+            (person_badge_rect[0] + person_badge_rect[2]) - (person_rect[0] + person_rect[2]),
+            PERSON_PICTURE_BADGE_OUTSET,
+            "PersonPicture badge right offset",
+        );
+        assert_eq!(PERSON_PICTURE_BADGE_OUTSET, 4.0);
+        assert_eq!(PERSON_PICTURE_BADGE_BORDER_WIDTH, 2.0);
+        assert_color_close(
+            element(&rt, "person-explicit-badge")
+                .border_color
+                .unwrap_or(Color::TRANSPARENT),
+            theme.colors.surface_stroke_default,
+        );
     }
+}
+
+fn wrapped_info_bar_view(_: &(), _: &mut Cx<()>) -> El {
+    let theme = WinUiTheme::light();
+    col().child(
+        InfoBar::<()>::new("wrapped-info", Severity::Informational)
+            .title("Informational")
+            .message("A status message")
+            .width(240.0)
+            .build(&theme),
+    )
+}
+
+#[test]
+fn infobar_wrapped_title_and_message_use_four_point_vertical_spacing() {
+    let mut rt = Runtime::new(
+        (),
+        wrapped_info_bar_view,
+        (260.0, 120.0),
+        Env::new(false, 1.0),
+    );
+    rt.frame(0.0);
+
+    let title_rect = rect(&rt, "wrapped-info-title");
+    let message_rect = rect(&rt, "wrapped-info-message");
+    assert_near(
+        message_rect[1] - (title_rect[1] + title_rect[3]),
+        4.0,
+        "InfoBar wrapped vertical spacing",
+    );
+    assert_near(
+        message_rect[0],
+        title_rect[0],
+        "InfoBar wrapped text alignment",
+    );
+}
+
+#[test]
+fn progressbar_indeterminate_hides_track_and_uses_winui_cycle_timing() {
+    assert_eq!(INDETERMINATE_CYCLE_SECONDS, 2.0);
+    assert_eq!(INDETERMINATE_FIRST_PULSE_SECONDS, 1.5);
+    assert_eq!(INDETERMINATE_SECOND_PULSE_DELAY_SECONDS, 0.75);
+    assert_eq!(progressbar_track_opacity(ProgressState::Indeterminate), 0.0);
+    assert_eq!(
+        progressbar_track_opacity(ProgressState::Determinate(0.5)),
+        1.0
+    );
+    assert_eq!(progressbar_track_opacity(ProgressState::Paused(0.5)), 1.0);
+    assert_eq!(progressbar_track_opacity(ProgressState::Error(0.5)), 1.0);
+
+    let (first_start, second_start) = pulse_positions(0.0);
+    assert_eq!(first_start, -0.35);
+    assert_eq!(second_start, -0.35);
+
+    // At 0.75 s the first pulse is halfway through its eased 1.5 s travel,
+    // while the second pulse is still waiting at its offscreen start.
+    let (first_mid, second_waiting) = pulse_positions(0.375);
+    assert_near(first_mid, 0.325, "first pulse midpoint");
+    assert_eq!(second_waiting, -0.35);
+
+    // At 1.5 s the first pulse has reached the end and holds there; the second
+    // is partway through its own eased sweep. Both finish together at 2.0 s.
+    let (first_end, second_moving) = pulse_positions(0.75);
+    assert_near(first_end, 1.0, "first pulse end");
+    assert!(second_moving > -0.35 && second_moving < 1.0);
+    let (first_done, second_done) = pulse_positions(1.0);
+    assert_near(first_done, 1.0, "first pulse cycle end");
+    assert_near(second_done, 1.0, "second pulse cycle end");
+}
+
+#[test]
+fn progressring_defaults_to_four_point_stroke_and_allows_override() {
+    assert_eq!(
+        ProgressRing::determinate("ring", 0.5).resolved_stroke_width(),
+        4.0
+    );
+    assert_eq!(
+        ProgressRing::determinate("ring", 0.5)
+            .stroke_width(2.5)
+            .resolved_stroke_width(),
+        2.5
+    );
 }
 
 #[test]

@@ -6,6 +6,9 @@ fn key_suffix(key: &str, suffix: &str) -> String {
     format!("{key}-{suffix}")
 }
 
+pub(crate) const PERSON_PICTURE_BADGE_OUTSET: f32 = 4.0;
+pub(crate) const PERSON_PICTURE_BADGE_BORDER_WIDTH: f32 = 2.0;
+
 /// Derives WinUI-style initials from a display name: the first letter of the first
 /// whitespace-separated word plus the first letter of the last word.
 pub fn initials_from_display_name(display_name: &str) -> String {
@@ -35,7 +38,7 @@ enum PersonBadge {
 /// Circular WinUI 3 `PersonPicture` identity control.
 ///
 /// It renders a clipped custom picture when provided, then initials, and finally the Fluent
-/// person silhouette. An optional small circular badge is anchored at the bottom-right.
+/// person silhouette. An optional small circular badge is anchored at the top-right.
 pub struct PersonPicture {
     key: String,
     size: f32,
@@ -178,12 +181,18 @@ impl PersonPicture {
             let badge_size = (size / 3.0).clamp(12.0, 24.0);
             let mut badge_el = el()
                 .key(key_suffix(&self.key, "badge"))
-                .absolute(size - badge_size + 2.0, size - badge_size + 2.0)
+                .absolute(
+                    size - badge_size + PERSON_PICTURE_BADGE_OUTSET,
+                    -PERSON_PICTURE_BADGE_OUTSET,
+                )
                 .size(badge_size, badge_size)
                 .center()
                 .radius(badge_size * 0.5)
                 .fill(theme.colors.accent_fill_default)
-                .border(1.0, theme.colors.control_fill_transparent)
+                .border(
+                    PERSON_PICTURE_BADGE_BORDER_WIDTH,
+                    theme.colors.surface_stroke_default,
+                )
                 .clip_rounded(badge_size * 0.5)
                 .a11y_hidden();
             let fg = theme.colors.text_on_accent_primary;
