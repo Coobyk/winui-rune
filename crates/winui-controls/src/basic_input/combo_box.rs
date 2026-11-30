@@ -1,12 +1,12 @@
 use std::rc::Rc;
 
-use rune::{Align, Cursor, El, Side, col, el, row};
+use rune::{Align, Color, Cursor, El, Side, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, control_elevation_border};
 
 use crate::primitives::{
-    apply_control_state, apply_elevation_border, apply_focus_visual, modal_scrim,
-    selection_pill_vertical, surface_flyout,
+    apply_control_state, apply_elevation_border, apply_focus_visual,
+    selection_pill_vertical_with_radius, surface_flyout,
 };
 use crate::{ControlState, OverlayLayer};
 
@@ -81,7 +81,7 @@ impl<S: 'static> ComboBox<S> {
             disabled: false,
             visual_state: ControlState::Rest,
             width: None,
-            min_width: 120.0,
+            min_width: WinUiMetrics::default().combo_min_width,
             on_toggle: None,
             on_close: None,
             on_select: None,
@@ -206,7 +206,7 @@ impl<S: 'static> ComboBox<S> {
         if let Some(width) = self.width {
             trigger = trigger.w(width);
         }
-        trigger = super::shared::winui_padding(trigger, metrics.button_padding);
+        trigger = super::shared::winui_padding(trigger, metrics.combo_padding);
         trigger = apply_control_state(
             trigger,
             state,
@@ -229,12 +229,20 @@ impl<S: 'static> ComboBox<S> {
 
         if self.open && !disabled {
             let close = self.on_close.clone();
-            let scrim = modal_scrim(theme, move |s: &mut S| {
-                if let Some(close) = &close {
-                    close(s);
-                }
-            })
-            .key(key_suffix(&self.key, "scrim"));
+            let mut scrim = el()
+                .key(key_suffix(&self.key, "scrim"))
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(Color::TRANSPARENT)
+                .hit()
+                .press_focuses_below()
+                .hover_passes_below()
+                .wheel_dismiss_below(true)
+                .a11y_hidden();
+            if let Some(close) = close {
+                scrim = scrim.on_press(move |s: &mut S| close(s));
+            }
 
             let mut list = col().key(key_suffix(&self.key, "items")).gap(1.0);
             let count = self.items.len();
@@ -267,7 +275,7 @@ impl<S: 'static> ComboBox<S> {
                     .press_on_return()
                     .cursor(Cursor::Pointer)
                     .pl(metrics.combo_item_padding.left)
-                    .px(metrics.combo_item_padding.left)
+                    .px(metrics.combo_item_padding.right)
                     .pt(metrics.combo_item_padding.top)
                     .pb(metrics.combo_item_padding.bottom)
                     .child(body_text(item.text.clone(), color).a11y_hidden());
@@ -277,9 +285,13 @@ impl<S: 'static> ComboBox<S> {
                         .hover_fill(theme.colors.subtle_fill_tertiary)
                         .press_fill(theme.colors.subtle_fill_tertiary)
                         .child(
-                            selection_pill_vertical(theme, None)
-                                .key(format!("{}-item-{index}-pill", self.key))
-                                .absolute(1.0, 8.0),
+                            selection_pill_vertical_with_radius(
+                                theme,
+                                metrics.combo_selection_pill_radius,
+                                None,
+                            )
+                            .key(format!("{}-item-{index}-pill", self.key))
+                            .absolute(1.0, 8.0),
                         )
                 } else {
                     row_el
@@ -304,6 +316,8 @@ impl<S: 'static> ComboBox<S> {
             }
 
             let mut popup = surface_flyout(theme)
+                .max_h(504.0)
+                .min_w(80.0)
                 .key(key_suffix(&self.key, "popup"))
                 .role("listbox")
                 .min_w(self.min_width.max(metrics.combo_popup_min_width))
@@ -315,7 +329,8 @@ impl<S: 'static> ComboBox<S> {
             if let Some(width) = self.width {
                 popup = popup.w(width);
             }
-            overlays.push(scrim.child(popup));
+            overlays.push(scrim);
+            overlays.push(popup);
         }
 
         let mut root = col().key(self.key).gap(8.0);

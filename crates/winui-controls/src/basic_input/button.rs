@@ -116,14 +116,29 @@ fn button_content(
     leading_icon: Option<IconSource>,
     trailing_icon: Option<IconSource>,
     trailing_icon_size: f32,
+    trailing_icon_color: Option<Color>,
+    content_grows: bool,
 ) -> El {
+    if content_grows {
+        let mut leading = row().center_y().gap(8.0).grow(1.0).min_w(0.0);
+        if let Some(icon) = leading_icon {
+            leading = leading.child(icon.el(16.0, color));
+        }
+        leading = leading.child(body_text(label, color).a11y_hidden());
+        let mut content = row().w_full().center_y().gap(8.0).child(leading);
+        if let Some(icon) = trailing_icon {
+            content =
+                content.child(icon.el(trailing_icon_size, trailing_icon_color.unwrap_or(color)));
+        }
+        return content;
+    }
     let mut content = row().center_y().gap(8.0);
     if let Some(icon) = leading_icon {
         content = content.child(icon.el(16.0, color));
     }
     content = content.child(body_text(label, color).a11y_hidden());
     if let Some(icon) = trailing_icon {
-        content = content.child(icon.el(trailing_icon_size, color));
+        content = content.child(icon.el(trailing_icon_size, trailing_icon_color.unwrap_or(color)));
     }
     content
 }
@@ -140,6 +155,8 @@ fn button_visual(
     leading_icon: Option<IconSource>,
     trailing_icon: Option<IconSource>,
     trailing_icon_size: f32,
+    trailing_icon_color: Option<Color>,
+    content_grows: bool,
 ) -> El {
     let metrics = WinUiMetrics::default();
     let radii = WinUiRadii::default();
@@ -168,15 +185,14 @@ fn button_visual(
     element = apply_control_state(element, state, rest, hover, pressed, disabled);
     element = apply_button_border(element, theme, variant, state);
     element = apply_focus_visual(element, theme, radii.control);
-    if !is_disabled(state) {
-        element = element.press_scale(0.98);
-    }
     element.child(button_content(
         &label,
         foreground,
         leading_icon,
         trailing_icon,
         trailing_icon_size,
+        trailing_icon_color,
+        content_grows,
     ))
 }
 
@@ -196,6 +212,8 @@ pub struct Button<S> {
     leading_icon: Option<IconSource>,
     trailing_icon: Option<IconSource>,
     trailing_icon_size: f32,
+    trailing_icon_color: Option<Color>,
+    content_grows: bool,
     default_button: bool,
     on_press: Option<Press<S>>,
     on_press_tx: Option<PressTx<S>>,
@@ -214,6 +232,8 @@ impl<S: 'static> Button<S> {
             leading_icon: None,
             trailing_icon: None,
             trailing_icon_size: 16.0,
+            trailing_icon_color: None,
+            content_grows: false,
             default_button: false,
             on_press: None,
             on_press_tx: None,
@@ -285,6 +305,8 @@ impl<S: 'static> Button<S> {
             self.leading_icon,
             self.trailing_icon,
             self.trailing_icon_size,
+            self.trailing_icon_color,
+            self.content_grows,
         );
         if self.default_button && !disabled {
             element = element.default_button();
@@ -605,8 +627,16 @@ impl<S: 'static> DropDownButton<S> {
     }
 
     pub fn build(mut self, theme: &WinUiTheme) -> El {
+        let state = effective_state(self.button.state, self.button.disabled);
         self.button.trailing_icon = Some(IconSource::Fluent(FluentIcon::ChevronDown));
         self.button.trailing_icon_size = 12.0;
+        self.button.trailing_icon_color = Some(match self.button.variant {
+            ButtonVariant::Accent if is_disabled(state) => theme.colors.text_on_accent_disabled,
+            ButtonVariant::Accent => theme.colors.text_on_accent_secondary,
+            _ if is_disabled(state) => theme.colors.text_disabled,
+            _ => theme.colors.text_secondary,
+        });
+        self.button.content_grows = true;
         self.button.build(theme).expanded(self.expanded)
     }
 }
@@ -653,12 +683,10 @@ fn split_segment<S: 'static>(
         segment = super::shared::winui_padding(segment, metrics.split_button_padding);
     }
     segment = apply_control_state(segment, state, rest, hover, pressed, disabled_fill);
-    if !disabled {
-        segment = segment.press_scale(0.99);
-    }
     if let Some(open) = expanded {
         segment = segment.expanded(open);
     }
+    segment = apply_focus_visual(segment, theme, radii.control);
     segment = segment.child(content);
     attach_press(segment, disabled, on_press, on_press_tx)
 }
@@ -751,12 +779,12 @@ impl<S: 'static> SplitButton<S> {
             .center_y()
             .child(body_text(self.label.clone(), foreground).a11y_hidden());
         let chevron = el()
-            .w(32.0)
+            .w(WinUiMetrics::default().split_button_secondary_size)
             .h_full()
             .center()
             .child(FluentIcon::ChevronDown.el(12.0, foreground));
 
-        let dropdown_width = Some(32.0);
+        let dropdown_width = Some(metrics.split_button_secondary_size);
         let primary_width = None;
         let primary = split_segment(
             primary_key,
@@ -795,6 +823,15 @@ impl<S: 'static> SplitButton<S> {
             .fill(divider_color)
             .a11y_hidden();
 
+        let border_overlay = apply_button_border(
+            el().key(key_suffix(&self.key, "elevation-border"))
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .radius(radii.control)
+                .a11y_hidden(),
+            theme,
+            self.variant,
+            state,
+        );
         let mut root = row()
             .key(self.key)
             .role("group")
@@ -804,12 +841,12 @@ impl<S: 'static> SplitButton<S> {
             .clip_rounded(radii.control)
             .child(primary)
             .child(divider)
-            .child(dropdown);
+            .child(dropdown)
+            .child(border_overlay);
         if let Some(width) = self.width {
             root = root.w(width);
         }
-        root = apply_button_border(root, theme, self.variant, state);
-        apply_focus_visual(root, theme, radii.control)
+        root
     }
 }
 

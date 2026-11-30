@@ -19,7 +19,8 @@ pub struct RatingControl<S> {
     read_only: bool,
     disabled: bool,
     visual_state: ControlState,
-    on_change: Option<Rc<dyn Fn(&mut S, f32) + 'static>>,
+    on_change: Option<Rc<dyn Fn(&mut S, Option<f32>) + 'static>>,
+    clear_enabled: bool,
 }
 
 impl<S: 'static> RatingControl<S> {
@@ -34,6 +35,7 @@ impl<S: 'static> RatingControl<S> {
             disabled: false,
             visual_state: ControlState::Rest,
             on_change: None,
+            clear_enabled: false,
         }
     }
 
@@ -72,15 +74,21 @@ impl<S: 'static> RatingControl<S> {
         self
     }
 
-    pub fn on_change(mut self, f: impl Fn(&mut S, f32) + 'static) -> Self {
+    pub fn on_change(mut self, f: impl Fn(&mut S, Option<f32>) + 'static) -> Self {
         self.on_change = Some(Rc::new(f));
+        self
+    }
+
+    pub fn clear_enabled(mut self, enabled: bool) -> Self {
+        self.clear_enabled = enabled;
         self
     }
 
     pub fn build(self, theme: &WinUiTheme) -> El {
         let metrics = WinUiMetrics::default();
         let state = effective_state(self.visual_state, self.disabled);
-        let disabled = is_disabled(state) || self.read_only;
+        let disabled = is_disabled(state);
+        let interactive = !disabled && !self.read_only;
         let shown = self
             .value
             .or(self.placeholder_value)
@@ -94,34 +102,41 @@ impl<S: 'static> RatingControl<S> {
         let empty = if disabled {
             theme.colors.text_disabled
         } else {
-            theme.colors.control_strong_stroke_default
+            theme.colors.text_secondary
         };
-        let interactive = !disabled && self.on_change.is_some();
+        let interactive = interactive && self.on_change.is_some();
         let mut stars = row()
             .key(key_suffix(&self.key, "stars"))
             .gap(metrics.rating_item_spacing)
             .center_y();
         for index in 0..self.max_rating {
             let star_value = index as f32 + 1.0;
-            let icon = if shown >= star_value {
-                FluentIcon::StarFill
+            let glyph = if shown >= star_value {
+                FluentIcon::StarFill.el(16.0, filled)
             } else if shown >= star_value - 0.5 {
-                FluentIcon::StarHalf
+                row()
+                    .size(16.0, 16.0)
+                    .center()
+                    .child(FluentIcon::Star.el(16.0, empty).a11y_hidden())
+                    .child(
+                        FluentIcon::StarHalf
+                            .el(16.0, filled)
+                            .absolute(0.0, 0.0)
+                            .a11y_hidden(),
+                    )
+                    .a11y_hidden()
             } else {
-                FluentIcon::Star
-            };
-            let color = if icon == FluentIcon::Star {
-                empty
-            } else {
-                filled
+                FluentIcon::Star.el(16.0, empty)
             };
             let mut star = row()
                 .key(format!("{}-star-{index}", self.key))
                 .size(16.0, 16.0)
                 .center()
-                .child(icon.el(16.0, color));
+                .child(glyph);
             if interactive {
                 let change = self.on_change.clone();
+                let current = self.value;
+                let clear_enabled = self.clear_enabled;
                 star = star
                     .hit()
                     .focusable(true)
@@ -131,7 +146,14 @@ impl<S: 'static> RatingControl<S> {
                     .label(format!("{} stars", index + 1))
                     .on_press(move |s: &mut S| {
                         if let Some(change) = &change {
-                            change(s, star_value);
+                            let next = if clear_enabled
+                                && current.is_some_and(|v| (v - star_value).abs() < 0.01)
+                            {
+                                None
+                            } else {
+                                Some(star_value)
+                            };
+                            change(s, next);
                         }
                     });
             }

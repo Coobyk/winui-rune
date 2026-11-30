@@ -1,7 +1,9 @@
 use std::rc::Rc;
 
 use rune::color::{srgb_decode, srgb_encode};
-use rune::{Color, Cursor, Drag, El, LineCap, Shape, canvas_with, col, el, row, text};
+use rune::{
+    Color, Cursor, Drag, El, LineCap, Shape, TextEdit, canvas_with, col, el, row, text, text_input,
+};
 use winui_tokens::{WinUiRadii, WinUiTheme, WinUiType};
 
 use crate::ControlState;
@@ -147,7 +149,7 @@ fn circle_points(cx: f32, cy: f32, radius: f32, count: usize) -> Vec<[f32; 2]> {
 
 fn spectrum_shape(size: [f32; 2], state: ColorPickerState) -> Shape {
     let (w, h) = (size[0].max(1.0), size[1].max(1.0));
-    let cells = 24usize;
+    let cells = 96usize;
     let mut points = Vec::with_capacity(cells * cells * 6);
     let mut colors = Vec::with_capacity(cells * cells * 2);
     for y in 0..cells {
@@ -156,9 +158,11 @@ fn spectrum_shape(size: [f32; 2], state: ColorPickerState) -> Shape {
             let x1 = (x + 1) as f32 / cells as f32 * w;
             let y0 = y as f32 / cells as f32 * h;
             let y1 = (y + 1) as f32 / cells as f32 * h;
-            let hue = (x as f32 + 0.5) / cells as f32 * 360.0;
-            let sat = 1.0 - (y as f32 + 0.5) / cells as f32;
-            let color = hsv_color(hue, sat, 1.0);
+            let color = hsv_color(
+                (x as f32 + 0.5) / cells as f32 * 360.0,
+                1.0 - (y as f32 + 0.5) / cells as f32,
+                1.0,
+            );
             points.extend([[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]]);
             colors.extend([color, color]);
         }
@@ -182,9 +186,38 @@ fn spectrum_shape(size: [f32; 2], state: ColorPickerState) -> Shape {
     )
 }
 
-fn gradient_slider_shape(size: [f32; 2], colors: (Color, Color), fraction: f32) -> Shape {
+fn checkerboard(mut shape: Shape, w: f32, h: f32) -> Shape {
+    let light = Color::WHITE;
+    let dark = Color::WHITE.alpha(0.72).mix(Color::BLACK.alpha(0.2), 0.35);
+    shape = shape.rect([0.0, 0.0, w, h], light);
+    let cell = 4.0_f32;
+    let mut y = 0.0;
+    let mut row = 0usize;
+    while y < h {
+        let mut x = 0.0;
+        let mut col = 0usize;
+        while x < w {
+            if (row + col) % 2 == 1 {
+                shape = shape.rect([x, y, cell.min(w - x), cell.min(h - y)], dark);
+            }
+            x += cell;
+            col += 1;
+        }
+        y += cell;
+        row += 1;
+    }
+    shape
+}
+
+fn gradient_slider_shape(
+    size: [f32; 2],
+    colors: (Color, Color),
+    fraction: f32,
+    thumb_fill: Color,
+    checker: bool,
+) -> Shape {
     let (w, h) = (size[0].max(1.0), size[1].max(1.0));
-    let segments = 64usize;
+    let segments = 96usize;
     let mut points = Vec::with_capacity(segments * 6);
     let mut tri_colors = Vec::with_capacity(segments * 2);
     for i in 0..segments {
@@ -194,22 +227,22 @@ fn gradient_slider_shape(size: [f32; 2], colors: (Color, Color), fraction: f32) 
         points.extend([[x0, 0.0], [x1, 0.0], [x1, h], [x0, 0.0], [x1, h], [x0, h]]);
         tri_colors.extend([color, color]);
     }
-    let mut shape = Shape::new().triangles(points, tri_colors);
+    let mut shape = Shape::new();
+    if checker {
+        shape = checkerboard(shape, w, h);
+    }
+    shape = shape.triangles(points, tri_colors);
     let cx = clamp01(fraction) * w;
-    shape = shape.stroke_with(
-        circle_points(cx, h * 0.5, h * 0.42, 28),
-        true,
-        3.0,
-        LineCap::Round,
-        Color::BLACK.alpha(0.7),
-    );
-    shape.stroke_with(
-        circle_points(cx, h * 0.5, h * 0.42, 28),
-        true,
-        1.5,
-        LineCap::Round,
-        Color::WHITE,
-    )
+    let cy = h * 0.5;
+    shape = shape
+        .rounded_rect(
+            [cx - 6.0, cy - 6.0, 12.0, 12.0],
+            6.0,
+            Color::BLACK.alpha(0.78),
+        )
+        .rounded_rect([cx - 5.0, cy - 5.0, 10.0, 10.0], 5.0, Color::WHITE)
+        .rounded_rect([cx - 3.5, cy - 3.5, 7.0, 7.0], 3.5, thumb_fill);
+    shape
 }
 
 fn drag_x_fraction(d: &Drag) -> f32 {
@@ -220,6 +253,9 @@ fn drag_x_fraction(d: &Drag) -> f32 {
 /// color preview strip, and uppercase hex pill.
 pub struct ColorPicker<S> {
     key: String,
+    hex_edit: Option<TextEdit>,
+    hex_access: Option<Rc<dyn for<'a> Fn(&'a mut S) -> &'a mut TextEdit>>,
+    on_hex_submit: Option<Rc<dyn Fn(&mut S, ColorPickerState)>>,
     state_value: ColorPickerState,
     header: Option<String>,
     spectrum_size: f32,
@@ -233,9 +269,12 @@ impl<S: 'static> ColorPicker<S> {
     pub fn new(key: impl Into<String>, state: ColorPickerState) -> Self {
         Self {
             key: key.into(),
+            hex_edit: None,
+            hex_access: None,
+            on_hex_submit: None,
             state_value: state,
             header: None,
-            spectrum_size: 252.0,
+            spectrum_size: 256.0,
             alpha_slider: false,
             disabled: false,
             visual_state: ControlState::Rest,
@@ -273,6 +312,18 @@ impl<S: 'static> ColorPicker<S> {
         self
     }
 
+    pub fn hex_input(
+        mut self,
+        edit: &TextEdit,
+        access: impl for<'a> Fn(&'a mut S) -> &'a mut TextEdit + 'static,
+        on_submit: impl Fn(&mut S, ColorPickerState) + 'static,
+    ) -> Self {
+        self.hex_edit = Some(edit.clone());
+        self.hex_access = Some(Rc::new(access));
+        self.on_hex_submit = Some(Rc::new(on_submit));
+        self
+    }
+
     pub fn build(self, theme: &WinUiTheme) -> El {
         let radii = WinUiRadii::default();
         let visual_state = effective_state(self.visual_state, self.disabled);
@@ -307,28 +358,32 @@ impl<S: 'static> ColorPicker<S> {
             }
         }
 
-        let preview = el()
-            .key(key_suffix(&self.key, "preview"))
-            .w(40.0)
-            .h(spectrum_size)
-            .radius(radii.control)
-            .fill(state.to_color())
-            .border(1.0, theme.colors.control_stroke_default)
-            .a11y_hidden();
+        let preview_color = state.to_color();
+        let preview = canvas_with(move |size, _| {
+            checkerboard(Shape::new(), size[0], size[1])
+                .rect([0.0, 0.0, size[0], size[1]], preview_color)
+        })
+        .key(key_suffix(&self.key, "preview"))
+        .w(44.0)
+        .h(spectrum_size)
+        .radius(radii.control)
+        .clip_rounded(radii.control)
+        .border(1.0, theme.colors.control_stroke_default)
+        .a11y_hidden();
         let spectrum_row = row()
             .key(key_suffix(&self.key, "spectrum-row"))
-            .gap(8.0)
+            .gap(12.0)
             .child(spectrum)
             .child(preview);
 
         let full = hsv_color(state.hue, state.sat, 1.0);
         let value_fraction = state.val;
         let mut value_slider = canvas_with(move |size, _| {
-            gradient_slider_shape(size, (Color::BLACK, full), value_fraction)
+            gradient_slider_shape(size, (Color::BLACK, full), value_fraction, full, false)
         })
         .key(key_suffix(&self.key, "value-slider"))
-        .w(spectrum_size)
-        .h(18.0)
+        .w(spectrum_size + 56.0)
+        .h(12.0)
         .radius(radii.color_picker_slider)
         .clip_rounded(radii.color_picker_slider)
         .border(1.0, theme.colors.control_stroke_default)
@@ -364,11 +419,17 @@ impl<S: 'static> ColorPicker<S> {
             let alpha_color = state.to_color().alpha(1.0);
             let alpha_fraction = state.alpha;
             let mut alpha = canvas_with(move |size, _| {
-                gradient_slider_shape(size, (Color::TRANSPARENT, alpha_color), alpha_fraction)
+                gradient_slider_shape(
+                    size,
+                    (Color::TRANSPARENT, alpha_color),
+                    alpha_fraction,
+                    alpha_color,
+                    true,
+                )
             })
             .key(key_suffix(&self.key, "alpha-slider"))
-            .w(spectrum_size)
-            .h(18.0)
+            .w(spectrum_size + 56.0)
+            .h(12.0)
             .radius(radii.color_picker_slider)
             .clip_rounded(radii.color_picker_slider)
             .border(1.0, theme.colors.control_stroke_default)
@@ -396,20 +457,49 @@ impl<S: 'static> ColorPicker<S> {
             root_col = root_col.child(alpha);
         }
 
-        let hex = el()
+        let hex_shell = el()
             .key(key_suffix(&self.key, "hex"))
             .w(128.0)
             .h(32.0)
             .center()
             .radius(radii.control)
             .fill(theme.colors.control_fill_input_active)
-            .border(1.0, theme.colors.control_stroke_default)
-            .child(
+            .border(1.0, theme.colors.control_stroke_default);
+        let hex = if let Some(edit) = self.hex_edit {
+            let ink = normal_text_color(theme, visual_state);
+            let mut input = text_input(&edit, WinUiType::medeo().mono)
+                .key(key_suffix(&self.key, "hex-input"))
+                .single_line()
+                .color(ink)
+                .caret(ink, theme.colors.accent_fill_default.alpha(0.45))
+                .read_only(disabled)
+                .w_full()
+                .h_full()
+                .pl(11.0)
+                .pr(11.0)
+                .pt(5.0)
+                .pb(6.0)
+                .label("Hex color");
+            if let Some(access) = self.hex_access.clone() {
+                input = input.on_edit(move |s: &mut S| access(s));
+            }
+            if let (Some(access), Some(submit)) = (self.hex_access, self.on_hex_submit) {
+                input = input.on_submit(move |s: &mut S, _tx| {
+                    let text = access(s).text.clone();
+                    if let Some(color) = ColorPickerState::from_hex(&text) {
+                        submit(s, color);
+                    }
+                });
+            }
+            hex_shell.child(input)
+        } else {
+            hex_shell.child(
                 text(state.hex())
                     .font(WinUiType::medeo().mono)
                     .color(normal_text_color(theme, visual_state))
                     .a11y_hidden(),
-            );
+            )
+        };
         root_col = root_col.child(hex);
 
         let accessible = self.header.clone().unwrap_or_else(|| "Color picker".into());

@@ -1,6 +1,7 @@
+use std::cell::Cell;
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, col, el, row};
+use rune::{Color, Cursor, Drag, El, Phase, Shape, Tx, canvas_with, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme};
 
@@ -176,6 +177,33 @@ impl<S: 'static> CheckBox<S> {
             .border(metrics.checkbox_border_thickness, stroke)
             .center()
             .a11y_hidden();
+        if state == ControlState::Rest {
+            let hover_fill = if checked {
+                checked_fill(theme, ControlState::Hover)
+            } else {
+                unchecked_box_colors(theme, ControlState::Hover).0
+            };
+            let press_fill = if checked {
+                checked_fill(theme, ControlState::Pressed)
+            } else {
+                unchecked_box_colors(theme, ControlState::Pressed).0
+            };
+            let hover_stroke = if checked {
+                stroke
+            } else {
+                unchecked_box_colors(theme, ControlState::Hover).1
+            };
+            let press_stroke = if checked {
+                stroke
+            } else {
+                unchecked_box_colors(theme, ControlState::Pressed).1
+            };
+            box_el = box_el
+                .hover_fill(hover_fill)
+                .press_fill(press_fill)
+                .hover_border(hover_stroke)
+                .press_border(press_stroke);
+        }
         if checked {
             let icon = if self.state_value == CheckState::Indeterminate {
                 FluentIcon::IndeterminateDash
@@ -299,21 +327,69 @@ impl<S: 'static> RadioButton<S> {
             .fill(fill)
             .border(metrics.radio_border_thickness, stroke)
             .a11y_hidden();
-        if self.checked {
-            let dot_size = match state {
-                ControlState::Rest => metrics.radio_glyph_size,
-                ControlState::Hover => metrics.radio_glyph_pointer_over_size,
-                ControlState::Pressed => metrics.radio_glyph_pressed_size,
-                ControlState::Disabled => metrics.radio_glyph_size,
+        if state == ControlState::Rest {
+            let hover_fill = if self.checked {
+                checked_fill(theme, ControlState::Hover)
+            } else {
+                unchecked_box_colors(theme, ControlState::Hover).0
             };
+            let press_fill = if self.checked {
+                checked_fill(theme, ControlState::Pressed)
+            } else {
+                unchecked_box_colors(theme, ControlState::Pressed).0
+            };
+            let hover_stroke = if self.checked {
+                stroke
+            } else {
+                unchecked_box_colors(theme, ControlState::Hover).1
+            };
+            let press_stroke = if self.checked {
+                stroke
+            } else {
+                unchecked_box_colors(theme, ControlState::Pressed).1
+            };
+            circle = circle
+                .hover_fill(hover_fill)
+                .press_fill(press_fill)
+                .hover_border(hover_stroke)
+                .press_border(press_stroke);
+        }
+        let hovered_dot = Rc::new(Cell::new(false));
+        let pressed_dot = Rc::new(Cell::new(false));
+        if self.checked {
+            let hover_shape = Rc::clone(&hovered_dot);
+            let press_shape = Rc::clone(&pressed_dot);
+            let dot_fill = on_accent_glyph(theme, state);
+            let dot_visual = canvas_with(move |_size, _scale| {
+                let live_state = match state {
+                    ControlState::Rest if press_shape.get() => ControlState::Pressed,
+                    ControlState::Rest if hover_shape.get() => ControlState::Hover,
+                    fixed => fixed,
+                };
+                let size = match live_state {
+                    ControlState::Hover => metrics.radio_glyph_pointer_over_size,
+                    ControlState::Pressed => metrics.radio_glyph_pressed_size,
+                    _ => metrics.radio_glyph_size,
+                };
+                Shape::new().rounded_rect(
+                    [(14.0 - size) * 0.5, (14.0 - size) * 0.5, size, size],
+                    size * 0.5,
+                    dot_fill,
+                )
+            })
+            .key(key_suffix(&self.key, "dot-visual"))
+            .size(14.0, 14.0)
+            .absolute(-1.0, -1.0)
+            .motion(WinUiMotion::fast_invoke())
+            .a11y_hidden();
+            let dot_size = metrics.radio_glyph_size;
             let inset = (metrics.radio_size - dot_size) * 0.5;
             circle = circle.child(
                 el().key(key_suffix(&self.key, "dot"))
                     .size(dot_size, dot_size)
                     .absolute(inset, inset)
-                    .radius(dot_size * 0.5)
-                    .fill(on_accent_glyph(theme, state))
-                    .motion(WinUiMotion::fast_invoke()),
+                    .motion(WinUiMotion::fast_invoke())
+                    .child(dot_visual),
             );
         }
 
@@ -329,6 +405,7 @@ impl<S: 'static> RadioButton<S> {
             .focusable(!disabled)
             .press_on_return()
             .cursor(Cursor::Pointer)
+            .hover_group()
             .child(circle);
         let accessible_label = self
             .label
@@ -340,6 +417,16 @@ impl<S: 'static> RadioButton<S> {
         }
         root = apply_focus_visual(root, theme, metrics.radio_size * 0.5);
         if !disabled {
+            let hover_event = Rc::clone(&hovered_dot);
+            root = root.on_hover_change(move |_s: &mut S, hovering, tx: &mut Tx| {
+                hover_event.set(hovering);
+                tx.live_only();
+            });
+            let press_event = Rc::clone(&pressed_dot);
+            root = root.on_drag(move |_s: &mut S, d: &mut Drag, tx: &mut Tx| {
+                press_event.set(d.phase != Phase::Up);
+                tx.live_only();
+            });
             if let Some(change) = self.on_change {
                 root = root.on_press(move |s: &mut S| change(s, true));
             }

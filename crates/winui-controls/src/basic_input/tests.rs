@@ -166,7 +166,7 @@ fn controls_have_winui_geometry_across_light_dark_custom_accent_and_high_contras
         assert_size(rect(&rt, "dropdown-button"), 150.0, 32.0);
         assert_size(rect(&rt, "split-button"), 180.0, 32.0);
         assert_size(rect(&rt, "split-button-divider"), 1.0, 32.0);
-        assert_size(rect(&rt, "split-button-dropdown"), 32.0, 32.0);
+        assert_size(rect(&rt, "split-button-dropdown"), 35.0, 32.0);
         assert_size(rect(&rt, "check-box"), 20.0, 20.0);
         assert_size(rect(&rt, "mixed-box"), 20.0, 20.0);
         assert_size(rect(&rt, "radio-circle"), 20.0, 20.0);
@@ -177,9 +177,9 @@ fn controls_have_winui_geometry_across_light_dark_custom_accent_and_high_contras
         assert_size(rect(&rt, "combo-trigger"), 180.0, 32.0);
         assert_size(rect(&rt, "rating-star-0"), 16.0, 16.0);
         assert_size(rect(&rt, "color-spectrum"), 160.0, 160.0);
-        assert_size(rect(&rt, "color-preview"), 40.0, 160.0);
-        assert_size(rect(&rt, "color-value-slider"), 160.0, 18.0);
-        assert_size(rect(&rt, "color-alpha-slider"), 160.0, 18.0);
+        assert_size(rect(&rt, "color-preview"), 44.0, 160.0);
+        assert_size(rect(&rt, "color-value-slider"), 216.0, 12.0);
+        assert_size(rect(&rt, "color-alpha-slider"), 216.0, 12.0);
         assert_size(rect(&rt, "color-hex"), 128.0, 32.0);
     }
 }
@@ -192,7 +192,7 @@ struct InteractionState {
     radio: usize,
     switch: Option<bool>,
     slider: Vec<f32>,
-    rating: Vec<f32>,
+    rating: Vec<Option<f32>>,
     split_primary: usize,
     split_dropdown: usize,
 }
@@ -278,7 +278,7 @@ fn callbacks_fire_for_buttons_selection_switch_rating_and_split_segments() {
     assert_eq!(rt.state.check, Some(CheckState::Checked));
     assert_eq!(rt.state.radio, 1);
     assert_eq!(rt.state.switch, Some(true));
-    assert_eq!(rt.state.rating, [3.0]);
+    assert_eq!(rt.state.rating, [Some(3.0)]);
     assert_eq!(rt.state.split_primary, 1);
     assert_eq!(rt.state.split_dropdown, 1);
 }
@@ -396,6 +396,13 @@ fn combobox_mounts_anchored_overlay_and_select_close_light_dismiss() {
     assert!(rt.state.open);
     rt.frame(1.0 / 60.0);
     assert!(rt.presented("combo-popup").is_some());
+
+    rt.pointer_down(340.0, 300.0);
+    rt.pointer_up(340.0, 300.0);
+    rt.frame(2.0 / 60.0);
+    rt.frame(3.0 / 60.0);
+    assert_eq!(rt.state.closes, 2);
+    assert!(!rt.state.open);
 }
 
 #[test]
@@ -463,14 +470,14 @@ fn color_picker_drag_updates_hue_saturation_value_and_alpha() {
     assert!((rt.state.color.sat - 0.75).abs() < 0.03);
 
     let value = rect(&rt, "color-value-slider");
-    rt.pointer_down(value[0] + 50.0, value[1] + 9.0);
-    rt.pointer_up(value[0] + 50.0, value[1] + 9.0);
+    rt.pointer_down(value[0] + 78.0, value[1] + 9.0);
+    rt.pointer_up(value[0] + 78.0, value[1] + 9.0);
     rt.frame(1.0 / 60.0);
     assert!((rt.state.color.val - 0.5).abs() < 0.03);
 
     let alpha = rect(&rt, "color-alpha-slider");
-    rt.pointer_down(alpha[0] + 25.0, alpha[1] + 9.0);
-    rt.pointer_up(alpha[0] + 25.0, alpha[1] + 9.0);
+    rt.pointer_down(alpha[0] + 39.0, alpha[1] + 9.0);
+    rt.pointer_up(alpha[0] + 39.0, alpha[1] + 9.0);
     rt.frame(1.0 / 60.0);
     assert!((rt.state.color.alpha - 0.25).abs() < 0.03);
 }
@@ -536,6 +543,110 @@ fn disabled_and_forced_state_variants_construct_without_interaction() {
     assert_size(rect(&rt, "pressed-subtle"), 140.0, 32.0);
     click(&mut rt, "disabled-button");
     assert_eq!(rt.state.presses, 0);
+}
+
+#[test]
+fn rating_readonly_clear_and_half_value_behave() {
+    #[derive(Default)]
+    struct S {
+        events: Vec<Option<f32>>,
+    }
+    fn view(_s: &S, _: &mut Cx<S>) -> El {
+        let theme = WinUiTheme::dark();
+        col()
+            .padding(10.0)
+            .gap(8.0)
+            .child(
+                RatingControl::<S>::new("ro")
+                    .value(Some(2.5))
+                    .read_only(true)
+                    .on_change(|s: &mut S, v| s.events.push(v))
+                    .build(&theme),
+            )
+            .child(
+                RatingControl::<S>::new("clear")
+                    .value(Some(3.0))
+                    .clear_enabled(true)
+                    .on_change(|s: &mut S, v| s.events.push(v))
+                    .build(&theme),
+            )
+    }
+    let mut rt = Runtime::new(S::default(), view, (260.0, 130.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    click(&mut rt, "ro-star-3");
+    assert!(rt.state.events.is_empty());
+    click(&mut rt, "clear-star-2");
+    assert_eq!(rt.state.events, [None]);
+}
+
+#[test]
+fn slider_large_change_and_off_center_thumb_drag() {
+    #[derive(Default)]
+    struct S {
+        value: f32,
+    }
+    fn view(s: &S, _: &mut Cx<S>) -> El {
+        let theme = WinUiTheme::dark();
+        col().padding(10.0).child(
+            Slider::<S>::new("slider", s.value)
+                .width(200.0)
+                .step(1.0)
+                .large_change(25.0)
+                .on_change(|s: &mut S, v| s.value = v)
+                .build(&theme),
+        )
+    }
+    let mut rt = Runtime::new(S { value: 50.0 }, view, (240.0, 100.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let track0 = rect(&rt, "slider-visual");
+    let initial_center = track0[0] + 9.0 + 0.5 * (200.0 - 18.0);
+    rt.pointer_down(initial_center, track0[1] + 16.0);
+    rt.pointer_up(initial_center, track0[1] + 16.0);
+    rt.frame(1.0 / 60.0);
+    keypress(&mut rt, Key::PageUp);
+    assert!((rt.state.value - 75.0).abs() < 0.01, "{}", rt.state.value);
+    keypress(&mut rt, Key::Right);
+    assert!((rt.state.value - 76.0).abs() < 0.01, "{}", rt.state.value);
+
+    rt.frame(0.0);
+    let expected = rt.state.value;
+    let track = rect(&rt, "slider-visual");
+    let center = track[0] + 9.0 + expected / 100.0 * (200.0 - 18.0);
+    rt.pointer_down(center + 4.0, track[1] + 16.0);
+    rt.pointer_move(center + 4.0, track[1] + 16.0);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(center + 4.0, track[1] + 16.0);
+    rt.frame(1.0 / 60.0);
+    assert!(
+        (rt.state.value - expected).abs() < 0.01,
+        "{}",
+        rt.state.value
+    );
+}
+
+#[test]
+fn color_picker_hex_parsing_and_default_geometry() {
+    assert_eq!(
+        ColorPickerState::from_hex("#F00").unwrap().to_rgb8(),
+        [255, 0, 0]
+    );
+    {
+        let c = ColorPickerState::from_hex("33669980").unwrap();
+        assert_eq!(c.to_rgb8(), [51, 102, 153]);
+        assert!((c.alpha - 128.0 / 255.0).abs() < 0.005);
+    }
+    assert!(ColorPickerState::from_hex("#GG0000").is_none());
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        ColorPicker::<()>::new("color", ColorPickerState::default())
+            .alpha_slider(true)
+            .build(&WinUiTheme::dark())
+    }
+    let mut rt = Runtime::new((), view, (420.0, 420.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    assert_size(rect(&rt, "color-spectrum"), 256.0, 256.0);
+    assert_size(rect(&rt, "color-preview"), 44.0, 256.0);
+    assert_size(rect(&rt, "color-value-slider"), 312.0, 12.0);
+    assert_size(rect(&rt, "color-alpha-slider"), 312.0, 12.0);
 }
 
 use crate::{ControlState, IconSource};

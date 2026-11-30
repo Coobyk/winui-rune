@@ -1,6 +1,7 @@
+use std::cell::Cell;
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, col, el, row};
+use rune::{Color, Cursor, Drag, El, Phase, Shape, Tx, canvas_with, col, el, row};
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiTheme};
 
 use crate::ControlState;
@@ -112,11 +113,7 @@ impl<S: 'static> ToggleSwitch<S> {
             theme.colors.control_strong_fill_default
         };
 
-        let knob_size = if state == ControlState::Hover {
-            metrics.toggle_knob_pointer_over_size
-        } else {
-            metrics.toggle_knob_size
-        };
+        let knob_size = metrics.toggle_knob_size;
         let knob_center_x = if self.on {
             metrics.toggle_track_width - metrics.toggle_track_height * 0.5
         } else {
@@ -124,13 +121,38 @@ impl<S: 'static> ToggleSwitch<S> {
         };
         let knob_x = knob_center_x - knob_size * 0.5;
         let knob_y = (metrics.toggle_track_height - knob_size) * 0.5;
+        let hovered_knob = Rc::new(Cell::new(false));
+        let pressed_knob = Rc::new(Cell::new(false));
+        let hover_shape = Rc::clone(&hovered_knob);
+        let press_shape = Rc::clone(&pressed_knob);
+        let knob_visual = canvas_with(move |_size, _scale| {
+            let live_state = match state {
+                ControlState::Rest if press_shape.get() => ControlState::Pressed,
+                ControlState::Rest if hover_shape.get() => ControlState::Hover,
+                fixed => fixed,
+            };
+            let (w, h) = match live_state {
+                ControlState::Pressed => (17.0, 14.0),
+                ControlState::Hover => (14.0, 14.0),
+                _ => (12.0, 12.0),
+            };
+            Shape::new().rounded_rect(
+                [(17.0 - w) * 0.5, (14.0 - h) * 0.5, w, h],
+                h * 0.5,
+                knob_fill,
+            )
+        })
+        .key(key_suffix(&self.key, "knob-visual"))
+        .size(17.0, 14.0)
+        .absolute((12.0 - 17.0) * 0.5, (12.0 - 14.0) * 0.5)
+        .motion(WinUiMotion::toggle_switch())
+        .a11y_hidden();
         let knob = el()
             .key(key_suffix(&self.key, "knob"))
             .size(knob_size, knob_size)
             .absolute(knob_x, knob_y)
-            .radius(knob_size * 0.5)
-            .fill(knob_fill)
             .motion(WinUiMotion::toggle_switch())
+            .child(knob_visual)
             .a11y_hidden();
         let track = apply_control_state(
             el().key(key_suffix(&self.key, "track"))
@@ -183,6 +205,18 @@ impl<S: 'static> ToggleSwitch<S> {
         root = root.child(control_row);
         root = apply_focus_visual(root, theme, metrics.toggle_track_radius);
         if !disabled {
+            let hover_event = Rc::clone(&hovered_knob);
+            root = root
+                .hover_group()
+                .on_hover_change(move |_s: &mut S, hovering, tx: &mut Tx| {
+                    hover_event.set(hovering);
+                    tx.live_only();
+                });
+            let press_event = Rc::clone(&pressed_knob);
+            root = root.on_drag(move |_s: &mut S, d: &mut Drag, tx: &mut Tx| {
+                press_event.set(d.phase != Phase::Up);
+                tx.live_only();
+            });
             if let Some(change) = self.on_change {
                 let next = !self.on;
                 root = root.on_press(move |s: &mut S| change(s, next));

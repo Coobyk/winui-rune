@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Phase, Shape, Tx, canvas_with, col};
@@ -78,22 +79,50 @@ impl SliderMath {
     pub(crate) fn value_from_fraction(self, fraction: f32) -> f32 {
         self.snap(self.min + clamp01(fraction) * (self.max - self.min))
     }
-
-    fn keyboard_step(self) -> f32 {
-        self.step.max((self.max - self.min).abs() / 100.0)
-    }
 }
 
 fn fraction_from_drag(orientation: Orientation, d: &Drag, thumb: f32) -> f32 {
     match orientation {
         Orientation::Horizontal => {
             let travel = (d.w - thumb).max(1.0);
-            (d.x - thumb * 0.5) / travel
+            (d.x - d.data - thumb * 0.5) / travel
         }
         Orientation::Vertical => {
             let travel = (d.h - thumb).max(1.0);
-            1.0 - (d.y - thumb * 0.5) / travel
+            1.0 - (d.y - d.data - thumb * 0.5) / travel
         }
+    }
+}
+
+fn thumb_center(orientation: Orientation, d: &Drag, thumb: f32, fraction: f32) -> f32 {
+    match orientation {
+        Orientation::Horizontal => thumb * 0.5 + fraction * (d.w - thumb).max(0.0),
+        Orientation::Vertical => thumb * 0.5 + (1.0 - fraction) * (d.h - thumb).max(0.0),
+    }
+}
+
+fn drag_position(d: &Drag, orientation: Orientation) -> f32 {
+    match orientation {
+        Orientation::Horizontal => d.x,
+        Orientation::Vertical => d.y,
+    }
+}
+
+fn prepare_drag_grab(
+    orientation: Orientation,
+    d: &mut Drag,
+    thumb: f32,
+    math: SliderMath,
+    value: f32,
+) -> bool {
+    let position = drag_position(d, orientation);
+    let center = thumb_center(orientation, d, thumb, math.fraction(value));
+    if (position - center).abs() <= thumb * 0.5 {
+        d.data = position - center;
+        false
+    } else {
+        d.data = 0.0;
+        true
     }
 }
 
@@ -262,6 +291,8 @@ pub struct Slider<S> {
     max: f32,
     value: f32,
     step: f32,
+    small_change: Option<f32>,
+    large_change: f32,
     width: Option<f32>,
     height: Option<f32>,
     tick_placement: TickPlacement,
@@ -281,6 +312,8 @@ impl<S: 'static> Slider<S> {
             max: 100.0,
             value,
             step: 1.0,
+            small_change: None,
+            large_change: 10.0,
             width: None,
             height: None,
             tick_placement: TickPlacement::None,
@@ -331,6 +364,16 @@ impl<S: 'static> Slider<S> {
         self
     }
 
+    pub fn small_change(mut self, change: f32) -> Self {
+        self.small_change = Some(change);
+        self
+    }
+
+    pub fn large_change(mut self, change: f32) -> Self {
+        self.large_change = change;
+        self
+    }
+
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
@@ -369,6 +412,15 @@ impl<S: 'static> Slider<S> {
     pub fn build(self, theme: &WinUiTheme) -> El {
         let metrics = WinUiMetrics::default();
         let math = SliderMath::new(self.min, self.max, self.step);
+        let small_change = self
+            .small_change
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(math.step);
+        let large_change = if self.large_change.is_finite() && self.large_change > 0.0 {
+            self.large_change
+        } else {
+            10.0
+        };
         let value = math.snap(self.value);
         let state = effective_state(self.visual_state, self.disabled);
         let disabled = is_disabled(state);
@@ -376,7 +428,16 @@ impl<S: 'static> Slider<S> {
         let tick_placement = self.tick_placement;
         let tick_frequency = self.tick_frequency;
         let theme_copy = *theme;
+        let hovered = Rc::new(Cell::new(false));
+        let pressed = Rc::new(Cell::new(false));
+        let hovered_shape = Rc::clone(&hovered);
+        let pressed_shape = Rc::clone(&pressed);
         let visual = canvas_with(move |size, _scale| {
+            let live_state = match state {
+                ControlState::Rest if pressed_shape.get() => ControlState::Pressed,
+                ControlState::Rest if hovered_shape.get() => ControlState::Hover,
+                fixed => fixed,
+            };
             slider_shape(
                 size,
                 &theme_copy,
@@ -385,7 +446,7 @@ impl<S: 'static> Slider<S> {
                 value,
                 tick_placement,
                 tick_frequency,
-                state,
+                live_state,
             )
         })
         .key(super::shared::key_suffix(&self.key, "visual"))
@@ -404,12 +465,33 @@ impl<S: 'static> Slider<S> {
                 .w(self.width.unwrap_or(metrics.slider_vertical_width))
                 .h(self.height.unwrap_or(default_length)),
         };
-        visual = visual.hit().cursor(Cursor::Pointer);
+        visual = visual.hit().cursor(Cursor::Pointer).hover_group();
         if !disabled {
+            let hovered_event = Rc::clone(&hovered);
+            visual = visual.on_hover_change(move |_s: &mut S, hovering, tx: &mut Tx| {
+                hovered_event.set(hovering);
+                tx.live_only();
+            });
             if let Some(change) = self.on_change.clone() {
+                let pressed_event = Rc::clone(&pressed);
                 visual = visual.on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
                     if d.phase == Phase::Up && d.cancelled() {
+                        pressed_event.set(false);
                         return;
+                    }
+                    pressed_event.set(d.phase != Phase::Up);
+                    if d.phase == Phase::Down {
+                        let seek = prepare_drag_grab(
+                            orientation,
+                            d,
+                            metrics.slider_thumb_width,
+                            math,
+                            value,
+                        );
+                        if !seek {
+                            tx.live_only();
+                            return;
+                        }
                     }
                     let fraction = fraction_from_drag(orientation, d, metrics.slider_thumb_width);
                     tx.instant();
@@ -438,12 +520,11 @@ impl<S: 'static> Slider<S> {
         if !disabled {
             if let Some(change) = self.on_change.clone() {
                 root = root.on_key(move |s: &mut S, ev: &KeyEvent, _tx: &mut Tx| {
-                    let step = math.keyboard_step();
                     let next = match ev.key {
-                        Key::Left | Key::Down => Some(math.snap(value - step)),
-                        Key::Right | Key::Up => Some(math.snap(value + step)),
-                        Key::PageUp => Some(math.snap(value + step * 10.0)),
-                        Key::PageDown => Some(math.snap(value - step * 10.0)),
+                        Key::Left | Key::Down => Some(math.snap(value - small_change)),
+                        Key::Right | Key::Up => Some(math.snap(value + small_change)),
+                        Key::PageUp => Some(math.snap(value + large_change)),
+                        Key::PageDown => Some(math.snap(value - large_change)),
                         Key::Home => Some(math.min),
                         Key::End => Some(math.max),
                         _ => None,
@@ -458,7 +539,7 @@ impl<S: 'static> Slider<S> {
             }
             if let Some(change) = self.on_change.clone() {
                 root = root.on_step(move |s: &mut S, delta: i32, _tx: &mut Tx| {
-                    change(s, math.snap(value + math.keyboard_step() * delta as f32));
+                    change(s, math.snap(value + small_change * delta as f32));
                 });
             }
             if let Some(change) = self.on_change.clone() {
