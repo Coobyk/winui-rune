@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, col, row};
-use winui_tokens::{WinUiRadii, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiRadii, WinUiTheme};
 
 use crate::{ControlState, IconSource, apply_control_state, apply_focus_visual};
 
@@ -107,8 +107,9 @@ fn push_content(
     position: LabelPosition,
     foreground: Color,
     shortcut_color: Color,
+    theme: &WinUiTheme,
 ) {
-    let typeface = WinUiType::medeo();
+    let typeface = theme.typeface();
     match position {
         LabelPosition::Right => {
             if let Some(icon) = icon {
@@ -278,6 +279,7 @@ impl<S: 'static> AppBarButton<S> {
             self.label_position,
             foreground,
             theme.colors.text_secondary,
+            theme,
         );
         finish_button(
             button,
@@ -436,6 +438,7 @@ impl<S: 'static> AppBarToggleButton<S> {
             } else {
                 theme.colors.text_secondary
             },
+            theme,
         );
 
         let checked = self.checked;

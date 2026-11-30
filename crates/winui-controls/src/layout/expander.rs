@@ -5,10 +5,10 @@ use std::rc::Rc;
 
 use rune::{Cursor, El, Transition, col, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme};
 
 use crate::ControlState;
-use crate::primitives::{apply_focus_visual, winui_text};
+use crate::primitives::{apply_focus_visual, control_micro_motion, winui_text};
 
 type ToggleCallback<S> = Rc<dyn Fn(&mut S, bool) + 'static>;
 
@@ -196,7 +196,7 @@ impl<S: 'static> Expander<S> {
 
         let toggle = if disabled { None } else { self.on_toggle };
         let header_content = self.header_content.unwrap_or_else(|| {
-            winui_text(self.header.clone(), WinUiType::medeo().body, ink).truncate()
+            winui_text(self.header.clone(), theme.typeface().body, ink).truncate()
         });
         heading.push_child(el().grow(1.0).min_w(0.0).center_y().child(header_content));
 
@@ -215,11 +215,13 @@ impl<S: 'static> Expander<S> {
             .center()
             .radius(radii.control)
             .fill(chevron_fill)
+            .hover_alone()
             .a11y_hidden();
         if state == ControlState::Rest {
             chevron_well = chevron_well
                 .hover_fill(theme.colors.subtle_fill_secondary)
                 .press_fill(theme.colors.subtle_fill_tertiary);
+            chevron_well = control_micro_motion(chevron_well);
         }
         if let Some(toggle) = toggle.clone() {
             chevron_well = chevron_well

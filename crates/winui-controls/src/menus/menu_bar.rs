@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use rune::{Align, Cursor, El, Side, col, row};
-use winui_tokens::{WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiMetrics, WinUiTheme};
 
 use crate::{
     ControlState, IconSource, OverlayLayer, apply_control_state, apply_focus_visual, surface_flyout,
@@ -367,7 +367,7 @@ fn trigger_element<S: 'static>(
             trigger = trigger.on_press(move |s: &mut S| callback(s, index));
         }
     }
-    trigger.child(crate::winui_text(label, WinUiType::medeo().body, ink).a11y_hidden())
+    trigger.child(crate::winui_text(label, theme.typeface().body, ink).a11y_hidden())
 }
 
 /// Classic Windows 11 top MenuBar.

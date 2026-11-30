@@ -4,9 +4,11 @@ use std::rc::Rc;
 
 use rune::{Align, Color, Cursor, El, Side, col, el, row, text};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType, control_elevation_border};
+use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, control_elevation_border};
 
-use crate::primitives::{apply_control_state, apply_elevation_border, apply_focus_visual};
+use crate::primitives::{
+    apply_control_state, apply_focus_visual, apply_interactive_elevation_border,
+};
 use crate::{ControlState, OverlayLayer};
 
 use super::calendar_view::CalendarView;
@@ -180,7 +182,7 @@ impl<S: 'static> CalendarDatePicker<S> {
             .child(
                 el().grow(1.0).h_full().center_y().pl(12.0).child(
                     text(shown)
-                        .font(WinUiType::medeo().body)
+                        .font(theme.typeface().body)
                         .color(ink)
                         .a11y_hidden(),
                 ),
@@ -220,10 +222,11 @@ impl<S: 'static> CalendarDatePicker<S> {
             theme.colors.control_fill_tertiary,
             theme.colors.control_fill_disabled,
         );
-        trigger = apply_elevation_border(
+        trigger = apply_interactive_elevation_border(
             trigger,
             control_elevation_border(theme.mode, &theme.colors),
             1.0,
+            theme.colors.control_stroke_default,
         );
         trigger = apply_focus_visual(trigger, theme, radii.control);
         if !disabled {
@@ -275,7 +278,7 @@ impl<S: 'static> CalendarDatePicker<S> {
         if let Some(header) = self.header {
             root = root.child(
                 text(header)
-                    .font(WinUiType::medeo().body)
+                    .font(theme.typeface().body)
                     .color(if disabled {
                         theme.colors.text_disabled
                     } else {

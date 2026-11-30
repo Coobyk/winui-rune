@@ -1,6 +1,6 @@
 use rune::{El, TextStyle, el, text};
 use winui_icons::FluentIcon;
-use winui_tokens::{FontPreference, WinUiTheme};
+use winui_tokens::WinUiTheme;
 
 fn key_suffix(key: &str, suffix: &str) -> String {
     format!("{key}-{suffix}")
@@ -153,7 +153,7 @@ impl PersonPicture {
             circle.child(picture.w_full().h_full().center())
         } else if !initials.is_empty() {
             let initials_font = TextStyle::new(size * 0.36, 600.0)
-                .family(FontPreference::Medeo.sans_family())
+                .family(theme.fonts.sans_family())
                 .lh(size * 0.48);
             circle.child(
                 text(initials)
@@ -204,14 +204,14 @@ impl PersonPicture {
                         number.to_string()
                     };
                     let font = TextStyle::new((badge_size * 0.48).max(8.0), 600.0)
-                        .family(FontPreference::Medeo.sans_family())
+                        .family(theme.fonts.sans_family())
                         .lh(badge_size * 0.72);
                     badge_el.child(text(label).font(font).color(fg).truncate())
                 }
                 PersonBadge::Glyph(glyph) => badge_el.child(glyph.el(badge_size * 0.58, fg)),
                 PersonBadge::Text(label) => {
                     let font = TextStyle::new((badge_size * 0.46).max(8.0), 600.0)
-                        .family(FontPreference::Medeo.sans_family())
+                        .family(theme.fonts.sans_family())
                         .lh(badge_size * 0.72);
                     badge_el.child(text(label).font(font).color(fg).truncate())
                 }

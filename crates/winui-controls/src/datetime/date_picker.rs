@@ -4,10 +4,11 @@ use std::rc::Rc;
 
 use rune::{Align, Color, Cursor, El, Side, col, el, row, text};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType, control_elevation_border};
+use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, control_elevation_border};
 
 use crate::primitives::{
-    apply_control_state, apply_elevation_border, apply_focus_visual, surface_flyout,
+    apply_control_state, apply_focus_visual, apply_interactive_elevation_border,
+    control_micro_motion, surface_flyout,
 };
 use crate::{ControlState, OverlayLayer};
 
@@ -38,9 +39,9 @@ fn light_dismiss<S: 'static>(key: String, close: Option<Act<S>>) -> El {
     layer
 }
 
-fn row_text(content: String, color: Color) -> El {
+fn row_text(content: String, color: Color, theme: &WinUiTheme) -> El {
     text(content)
-        .font(WinUiType::medeo().body)
+        .font(theme.typeface().body)
         .color(color)
         .align(Align::Center)
         .a11y_hidden()
@@ -83,7 +84,8 @@ fn selector_row<S: 'static>(
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .child(row_text(label, ink));
+        .child(row_text(label, ink, theme));
+    row = control_micro_motion(row);
     row = apply_focus_visual(row, theme, 4.0);
     row.on_press(move |s: &mut S| press(s))
 }
@@ -176,6 +178,7 @@ fn action_button<S: 'static>(
     if theme.mode.is_high_contrast() {
         button = button.border(1.0, c.control_stroke_default);
     }
+    button = control_micro_motion(button);
     button = apply_focus_visual(button, theme, 4.0);
     button.on_press(move |s: &mut S| press(s))
 }
@@ -307,7 +310,7 @@ impl<S: 'static> DatePicker<S> {
         } else {
             placeholder.into()
         })
-        .font(WinUiType::medeo().body)
+        .font(theme.typeface().body)
         .color(color)
         .align(if left { Align::Start } else { Align::Center })
         .a11y_hidden();
@@ -524,10 +527,11 @@ impl<S: 'static> DatePicker<S> {
             theme.colors.control_fill_tertiary,
             theme.colors.control_fill_disabled,
         );
-        trigger = apply_elevation_border(
+        trigger = apply_interactive_elevation_border(
             trigger,
             control_elevation_border(theme.mode, &theme.colors),
             1.0,
+            theme.colors.control_stroke_default,
         );
         trigger = apply_focus_visual(trigger, theme, radii.control);
         if !disabled {
@@ -568,7 +572,7 @@ impl<S: 'static> DatePicker<S> {
         if let Some(header) = self.header {
             root = root.child(
                 text(header)
-                    .font(WinUiType::medeo().body)
+                    .font(theme.typeface().body)
                     .color(if disabled {
                         theme.colors.text_disabled
                     } else {

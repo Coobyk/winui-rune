@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Shape, canvas, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{EdgeInsets, WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{EdgeInsets, WinUiMetrics, WinUiTheme};
 
 use crate::{ControlState, IconSource, apply_control_state, apply_focus_visual};
 
@@ -123,7 +123,7 @@ pub(crate) fn menu_row<S: 'static>(
     compact: bool,
 ) -> El {
     let metrics = WinUiMetrics::default();
-    let typeface = WinUiType::medeo();
+    let typeface = theme.typeface();
     let ink = if disabled {
         theme.colors.text_disabled
     } else {

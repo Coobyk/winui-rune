@@ -13,14 +13,12 @@ use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Key, Mods, Transition, col, el};
 use winui_tokens::{
-    EdgeInsets, ElevationLevel, WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType,
+    EdgeInsets, ElevationLevel, WinUiMetrics, WinUiRadii, WinUiTheme,
     accent_control_elevation_border, control_elevation_border,
 };
 
-use crate::{
-    ControlState, apply_control_state, apply_elevation_border, apply_elevation_shadow,
-    apply_focus_visual,
-};
+use crate::primitives::apply_interactive_elevation_border;
+use crate::{ControlState, apply_control_state, apply_elevation_shadow, apply_focus_visual};
 
 pub mod content_dialog;
 pub mod flyout;
@@ -161,12 +159,21 @@ pub(crate) fn winui_button<S: 'static>(
         pressed,
         colors.control_fill_disabled,
     );
-    let button = apply_elevation_border(button, border, metrics.button_border_thickness);
+    let pressed_border = match visual {
+        ButtonVisual::Standard => colors.control_stroke_default,
+        ButtonVisual::Accent => Color::TRANSPARENT,
+    };
+    let button = apply_interactive_elevation_border(
+        button,
+        border,
+        metrics.button_border_thickness,
+        pressed_border,
+    );
     let button = apply_focus_visual(button, theme, 4.0);
 
     button
         .on_press(move |s: &mut S| on_press(s))
-        .child(crate::winui_text(label, WinUiType::medeo().body, ink).a11y_hidden())
+        .child(crate::winui_text(label, theme.typeface().body, ink).a11y_hidden())
 }
 
 /// Transparent non-modal light-dismiss layer used under flyouts, menus, tips, and popups.

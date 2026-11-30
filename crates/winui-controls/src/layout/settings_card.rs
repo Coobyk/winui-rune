@@ -4,10 +4,10 @@ use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Transition, col, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMotion, WinUiRadii, WinUiTheme, WinUiType, control_elevation_border};
+use winui_tokens::{WinUiMotion, WinUiRadii, WinUiTheme, control_elevation_border};
 
 use crate::primitives::{
-    apply_control_state, apply_elevation_border, apply_focus_visual, winui_text,
+    apply_control_state, apply_focus_visual, apply_interactive_elevation_border, winui_text,
 };
 use crate::{ControlState, IconSource};
 
@@ -58,14 +58,15 @@ fn settings_text_column(
     description: Option<&str>,
     ink: Color,
     secondary: Color,
+    theme: &WinUiTheme,
 ) -> El {
     let mut text_col = col()
         .grow(1.0)
         .min_w(0.0)
         .self_center()
-        .child(winui_text(header, WinUiType::medeo().body, ink).wrap());
+        .child(winui_text(header, theme.typeface().body, ink).wrap());
     if let Some(description) = description {
-        text_col.push_child(winui_text(description, WinUiType::medeo().caption, secondary).wrap());
+        text_col.push_child(winui_text(description, theme.typeface().caption, secondary).wrap());
     }
     text_col
 }
@@ -129,10 +130,11 @@ fn settings_header_surface<S: 'static>(
         theme.colors.control_fill_disabled,
     );
     surface = if clickable && !expanded_border {
-        apply_elevation_border(
+        apply_interactive_elevation_border(
             surface,
             control_elevation_border(theme.mode, &theme.colors),
             1.0,
+            theme.colors.control_stroke_default,
         )
     } else if expanded_border {
         surface.border_sides([1.0, 1.0, 0.0, 1.0], theme.colors.card_stroke_default)
@@ -168,6 +170,7 @@ fn settings_header_surface<S: 'static>(
         description.as_deref(),
         ink,
         secondary,
+        theme,
     ));
     if trailing.is_some() || action_icon_kind.resolve(clickable).is_some() {
         let mut end = row().ml(16.0).center_y().gap(12.0);

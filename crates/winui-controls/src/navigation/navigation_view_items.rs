@@ -2,7 +2,7 @@
 
 use rune::{Color, Cursor, El, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiMetrics, WinUiTheme};
 
 use crate::{IconSource, divider_h, selection_pill_vertical, winui_text};
 
@@ -35,7 +35,7 @@ pub(super) fn push_item_rows<S: 'static>(
                             .pb(4.0)
                             .child(winui_text(
                                 header.to_uppercase(),
-                                caption_strong(),
+                                caption_strong(theme),
                                 theme.colors.text_secondary,
                             )),
                     );
@@ -117,7 +117,7 @@ fn left_item_row<S: 'static>(
     on_toggle_group: &Option<IdCallback<S>>,
 ) -> El {
     let metrics = WinUiMetrics::default();
-    let typography = WinUiType::medeo();
+    let typography = theme.typeface();
     let ink = if enabled {
         theme.colors.text_primary
     } else {
@@ -180,6 +180,7 @@ fn left_item_row<S: 'static>(
         .radius(4.0)
         .pl(indent)
         .hover_group()
+        .press_color(theme.colors.text_secondary)
         .child(content);
 
     if selected {

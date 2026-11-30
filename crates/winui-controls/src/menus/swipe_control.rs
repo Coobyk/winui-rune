@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, Drag, El, Live, Phase, Spring, Tx, col, row};
-use winui_tokens::{WinUiTheme, WinUiType, accessible_black_or_white};
+use winui_tokens::{WinUiTheme, accessible_black_or_white};
 
 use crate::{IconSource, apply_focus_visual};
 
@@ -185,7 +185,7 @@ pub(super) fn swipe_item_element<S: 'static>(
     let foreground = item
         .foreground
         .unwrap_or_else(|| accessible_black_or_white(item.background));
-    let typeface = WinUiType::medeo();
+    let typeface = theme.typeface();
     let side_name = match side {
         SwipeSide::Left => "left",
         SwipeSide::Right => "right",

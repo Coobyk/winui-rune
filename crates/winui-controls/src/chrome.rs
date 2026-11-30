@@ -2,7 +2,7 @@
 
 use rune::{Color, Cursor, El, col, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{BackdropMaterial, ThemeMode, WinUiMetrics, WinUiTheme, WinUiType, rgb8};
+use winui_tokens::{BackdropMaterial, ThemeMode, WinUiMetrics, WinUiTheme, rgb8};
 
 use crate::{ControlState, IconSource, OverlayLayer, apply_control_state, winui_root};
 
@@ -127,7 +127,8 @@ fn caption_button<S: 'static>(
         .focusable(false)
         .size(width, height)
         .center()
-        .hover_group();
+        .hover_group()
+        .hover_alone();
     let button = apply_control_state(
         button,
         ControlState::Rest,
@@ -191,7 +192,8 @@ fn navigation_button<S: 'static>(
         .hit()
         .cursor(Cursor::Pointer)
         .size(width, height)
-        .center();
+        .center()
+        .hover_alone();
     let button = apply_control_state(
         button,
         state,
@@ -401,7 +403,7 @@ impl<S: 'static> TitleBar<S> {
         }
 
         if self.title.is_some() || self.subtitle.is_some() {
-            let caption = WinUiType::medeo().caption;
+            let caption = theme.typeface().caption;
             let title_color = if self.active {
                 theme.colors.text_primary
             } else {

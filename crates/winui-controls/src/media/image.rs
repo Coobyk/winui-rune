@@ -3,7 +3,7 @@
 
 use rune::{Align, El, Image as RuneImage, ImageFilter, Pixels, SurfaceFit, el, text};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiTheme, WinUiType};
+use winui_tokens::WinUiTheme;
 
 fn finite_positive(value: f32) -> Option<f32> {
     (value.is_finite() && value > 0.0).then_some(value)
@@ -294,7 +294,7 @@ impl Image {
             .a11y_hidden()
             .child(
                 text(caption.to_string())
-                    .font(WinUiType::medeo().caption)
+                    .font(theme.typeface().caption)
                     .color(theme.colors.text_primary),
             )
     }

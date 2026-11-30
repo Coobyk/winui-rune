@@ -2,7 +2,7 @@
 
 use rune::{Align, Cursor, El, LineCap, ScrollSpec, Shape, Side, Transition, canvas, col, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme};
 
 use crate::{
     ControlState, IconSource, OverlayLayer, apply_control_state, apply_elevation_shadow,
@@ -211,7 +211,7 @@ impl<S: 'static> TeachingTip<S> {
     pub fn build_card(self) -> El {
         let theme = self.theme;
         let metrics = WinUiMetrics::default();
-        let typeface = WinUiType::medeo();
+        let typeface = theme.typeface();
         let surface_color = theme.colors.solid_bg_tertiary;
 
         let mut card = col()

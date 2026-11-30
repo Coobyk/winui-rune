@@ -1,7 +1,7 @@
 //! WinUI 3 `ContentDialog` with the two-zone content/command-bar anatomy.
 
 use rune::{Color, El, ScrollSpec, Transition, col, el, row};
-use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme};
 
 use crate::{OverlayLayer, apply_elevation_shadow};
 
@@ -179,7 +179,7 @@ impl<S: 'static> ContentDialog<S> {
     pub fn build_card(self) -> El {
         let theme = self.theme;
         let metrics = WinUiMetrics::default();
-        let typeface = WinUiType::medeo();
+        let typeface = theme.typeface();
         let title_text = self.title.clone();
 
         let button_count = usize::from(self.primary.is_some())

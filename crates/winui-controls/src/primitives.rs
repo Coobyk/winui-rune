@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use rune::{Color, El, TextStyle, Transition, el, text};
+use rune::{Color, El, Spring, TextStyle, Transition, el, text};
 use winui_tokens::{
     ElevationBorder, ElevationLevel, WinUiElevation, WinUiMetrics, WinUiMotion, WinUiRadii,
     WinUiTheme,
@@ -27,6 +27,12 @@ pub fn control_state_fill(
     }
 }
 
+/// WinUI's 83 ms critically damped hover/press micro-interaction curves.
+pub(crate) fn control_micro_motion(el: El) -> El {
+    let fast = Spring::new(WinUiMotion::ULTRA_FAST_SECS, 0.0);
+    el.hover_motion(fast, fast).press_motion(fast, fast)
+}
+
 /// Applies WinUI's shared interaction-state model to an element.
 ///
 /// `Rest` wires Rune's native `.hover_fill` and `.press_fill`; the forced states paint a
@@ -40,7 +46,9 @@ pub fn apply_control_state(
     disabled: Color,
 ) -> El {
     match state {
-        ControlState::Rest => el.fill(rest).hover_fill(hover).press_fill(pressed),
+        ControlState::Rest => {
+            control_micro_motion(el.fill(rest).hover_fill(hover).press_fill(pressed))
+        }
         ControlState::Hover => el.fill(hover),
         ControlState::Pressed => el.fill(pressed),
         ControlState::Disabled => el.fill(disabled).disabled(true).focusable(false),
@@ -92,6 +100,20 @@ pub fn apply_elevation_border(el: El, border: ElevationBorder, width: f32) -> El
     } else {
         el.border_gradient(width, border.top, border.bottom)
     }
+}
+
+/// Applies an elevation contour and flattens it to `pressed_border` while pressed.
+///
+/// WinUI drops the raised gradient contour during press: neutral controls use a flat
+/// control stroke, while accent controls use a transparent border. The replacement follows
+/// the same 83 ms press curve as the pressed fill when [`apply_control_state`] wired it.
+pub fn apply_interactive_elevation_border(
+    el: El,
+    border: ElevationBorder,
+    width: f32,
+    pressed_border: Color,
+) -> El {
+    apply_elevation_border(el, border, width).press_border(pressed_border)
 }
 
 /// Applies the two-part Fluent elevation shadow for `level`.

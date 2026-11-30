@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use rune::{Color, El, Tx, text};
-use winui_tokens::WinUiType;
+use winui_tokens::WinUiTheme;
 
 mod data_grid;
 mod flip_view;
@@ -78,10 +78,10 @@ pub(crate) fn focus_reveal_and_select<S>(
     callback(s, id);
 }
 
-pub(crate) fn body_text(content: impl Into<String>, color: Color) -> El {
-    text(content).font(WinUiType::medeo().body).color(color)
+pub(crate) fn body_text(content: impl Into<String>, color: Color, theme: &WinUiTheme) -> El {
+    text(content).font(theme.typeface().body).color(color)
 }
 
-pub(crate) fn caption_text(content: impl Into<String>, color: Color) -> El {
-    text(content).font(WinUiType::medeo().caption).color(color)
+pub(crate) fn caption_text(content: impl Into<String>, color: Color, theme: &WinUiTheme) -> El {
+    text(content).font(theme.typeface().caption).color(color)
 }

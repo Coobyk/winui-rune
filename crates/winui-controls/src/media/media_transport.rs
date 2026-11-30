@@ -8,11 +8,11 @@ use rune::{
     text,
 };
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiRadii, WinUiTheme, WinUiType, accent_control_elevation_border};
+use winui_tokens::{WinUiRadii, WinUiTheme, accent_control_elevation_border};
 
 use crate::ControlState;
 use crate::primitives::{
-    apply_control_state, apply_elevation_border, apply_focus_visual, surface_flyout,
+    apply_control_state, apply_focus_visual, apply_interactive_elevation_border, surface_flyout,
 };
 
 type Press<S> = Rc<dyn Fn(&mut S) + 'static>;
@@ -234,10 +234,11 @@ fn transport_button<S: 'static>(
         .cursor(Cursor::Pointer);
     button = apply_control_state(button, state, rest, hover, pressed, disabled_fill);
     if prominent {
-        button = apply_elevation_border(
+        button = apply_interactive_elevation_border(
             button,
             accent_control_elevation_border(theme.mode, &theme.colors),
             1.0,
+            Color::TRANSPARENT,
         );
     } else if theme.mode.is_high_contrast() {
         let stroke = if enabled {
@@ -617,7 +618,7 @@ impl<S: 'static> MediaTransportControls<S> {
             elapsed
         };
         let enabled = !self.disabled;
-        let typeface = WinUiType::medeo();
+        let typeface = theme.typeface();
         let timestamp_color = if enabled {
             theme.colors.text_secondary
         } else {

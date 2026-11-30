@@ -1,7 +1,7 @@
 //! WinUI 3 Tooltip surface and anchored mounting.
 
 use rune::{Align, El, Side, Transition, el};
-use winui_tokens::{BackdropMaterial, ElevationLevel, WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{BackdropMaterial, ElevationLevel, WinUiMetrics, WinUiTheme};
 
 use crate::{OverlayLayer, apply_elevation_shadow};
 
@@ -103,7 +103,7 @@ impl Tooltip {
         } else {
             crate::winui_text(
                 self.text.unwrap_or_default(),
-                WinUiType::medeo().caption,
+                self.theme.typeface().caption,
                 self.theme.colors.text_primary,
             )
             .wrap()

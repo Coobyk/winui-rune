@@ -3,7 +3,7 @@
 
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer};
 use winui_icons::FluentIcon;
-use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiMotion, WinUiTheme};
 
 use crate::{apply_elevation_shadow, divider_h, divider_v, selection_pill_horizontal, winui_text};
 
@@ -188,7 +188,9 @@ impl<S: 'static> NavigationView<S> {
                 .key(self.key.clone())
                 .w_full()
                 .h_full()
-                .fill(self.theme.colors.solid_bg_base);
+                .fill(self.theme.colors.solid_bg_base)
+                .motion(WinUiMotion::fast_invoke())
+                .animate_layout();
 
             if overlay_open {
                 let inline_width = Self::pane_width(self.mode, self.pane_open);
@@ -250,7 +252,9 @@ impl<S: 'static> NavigationView<S> {
             .w(width)
             .h_full()
             .min_h(0.0)
-            .fill(self.theme.colors.solid_bg_base);
+            .fill(self.theme.colors.solid_bg_base)
+            .motion(WinUiMotion::fast_invoke())
+            .animate_layout();
         if overlay {
             pane = pane.border_sides(
                 [0.0, 1.0, 0.0, 0.0],
@@ -365,7 +369,7 @@ impl<S: 'static> NavigationView<S> {
         if let Some(title) = &self.pane_title {
             leading.push_child(el().h(36.0).px(8.0).center().child(winui_text(
                 title.clone(),
-                WinUiType::medeo().body_strong,
+                self.theme.typeface().body_strong,
                 self.theme.colors.text_primary,
             )));
         }
@@ -401,12 +405,13 @@ impl<S: 'static> NavigationView<S> {
                 if let Some(icon) = icon {
                     content.push_child(icon.el(16.0, ink));
                 }
-                content
-                    .push_child(winui_text(label.clone(), WinUiType::medeo().body, ink).truncate());
+                content.push_child(
+                    winui_text(label.clone(), self.theme.typeface().body, ink).truncate(),
+                );
                 if let Some(badge) = badge {
                     content.push_child(winui_text(
                         badge.clone(),
-                        WinUiType::medeo().caption,
+                        self.theme.typeface().caption,
                         self.theme.colors.text_secondary,
                     ));
                 }
@@ -436,6 +441,7 @@ impl<S: 'static> NavigationView<S> {
                     .pt(3.0)
                     .items_center()
                     .radius(4.0)
+                    .press_color(self.theme.colors.text_secondary)
                     .child(content)
                     .child(spacer())
                     .child(pill);
@@ -515,7 +521,7 @@ impl<S: 'static> NavigationView<S> {
             if let Some(title) = &self.pane_title {
                 header.push_child(el().h(36.0).px(8.0).center().child(winui_text(
                     title.clone(),
-                    WinUiType::medeo().body_strong,
+                    self.theme.typeface().body_strong,
                     self.theme.colors.text_primary,
                 )));
             }
@@ -595,7 +601,7 @@ impl<S: 'static> NavigationView<S> {
     }
 
     fn content_host(&self) -> El {
-        let typography = WinUiType::medeo();
+        let typography = self.theme.typeface();
         let left_mode = matches!(
             self.mode,
             PaneDisplayMode::Left | PaneDisplayMode::LeftCompact

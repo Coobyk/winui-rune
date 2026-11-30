@@ -2,7 +2,7 @@
 //! and the selected item's content body.
 
 use rune::{Color, Cursor, El, col, el, row};
-use winui_tokens::{WinUiTheme, WinUiType};
+use winui_tokens::WinUiTheme;
 
 use crate::{selection_pill_horizontal, winui_text};
 
@@ -83,7 +83,7 @@ impl<S: 'static> Pivot<S> {
     }
 
     pub fn build(self) -> El {
-        let typography = WinUiType::medeo();
+        let typography = self.theme.typeface();
         let selected_id = self.selected_or_first().map(str::to_string);
         let pill_id = format!("{}-selection-pill-flight", self.key);
 
@@ -140,7 +140,7 @@ impl<S: 'static> Pivot<S> {
     }
 
     fn header_element(&self, item: &PivotItem, selected: bool, pill_id: &str) -> El {
-        let typography = WinUiType::medeo();
+        let typography = self.theme.typeface();
         let ink = if selected {
             self.theme.colors.text_primary
         } else {

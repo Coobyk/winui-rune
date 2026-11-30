@@ -4,6 +4,7 @@ use rune::{Color, Cursor, El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, el, row}
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiRadii, WinUiTheme};
 
+use crate::primitives::control_micro_motion;
 use crate::{IconSource, apply_focus_visual, selection_pill_vertical_with_radius};
 
 use super::list_view::SelectionMode;
@@ -132,6 +133,7 @@ fn disclosure_button<S: 'static>(
         .fill(Color::TRANSPARENT)
         .hover_fill(theme.colors.subtle_fill_secondary)
         .press_fill(theme.colors.subtle_fill_tertiary)
+        .hover_alone()
         .hit()
         .focusable(false)
         .cursor(Cursor::Pointer)
@@ -145,7 +147,7 @@ fn disclosure_button<S: 'static>(
     } else {
         button = button.disabled(true);
     }
-    button
+    control_micro_motion(button)
 }
 
 /// A recursive Windows 11 WinUI 3 `TreeView` with disclosure chevrons, optional icons,
@@ -291,7 +293,7 @@ impl<S: 'static> TreeView<S> {
                     .a11y_hidden(),
             );
         }
-        content = content.child(body_text(node.label.clone(), text_color).a11y_hidden());
+        content = content.child(body_text(node.label.clone(), text_color, theme).a11y_hidden());
 
         let mut item = el()
             .key(row_key.clone())
@@ -334,6 +336,7 @@ impl<S: 'static> TreeView<S> {
             item.hover_fill(theme.colors.subtle_fill_secondary)
                 .press_fill(theme.colors.subtle_fill_tertiary)
         };
+        item = control_micro_motion(item);
         item = apply_focus_visual(item, theme, radii.control);
         if !enabled {
             item = item.disabled(true).focusable(false);

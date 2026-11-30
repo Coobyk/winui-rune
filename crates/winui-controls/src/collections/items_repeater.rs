@@ -3,6 +3,7 @@ use std::rc::Rc;
 use rune::{Color, Cursor, El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, el, row};
 use winui_tokens::{WinUiRadii, WinUiTheme};
 
+use crate::primitives::control_micro_motion;
 use crate::{apply_focus_visual, selection_pill_vertical_with_radius};
 
 use super::list_view::SelectionMode;
@@ -228,7 +229,8 @@ impl<S: 'static> ItemsView<S> {
 
     pub fn header_text(mut self, header: impl Into<String>, theme: &WinUiTheme) -> Self {
         self.header = Some(
-            body_text(header, theme.colors.text_primary).key(key_suffix(&self.key, "header-text")),
+            body_text(header, theme.colors.text_primary, theme)
+                .key(key_suffix(&self.key, "header-text")),
         );
         self
     }
@@ -240,7 +242,7 @@ impl<S: 'static> ItemsView<S> {
 
     pub fn empty_text(mut self, empty: impl Into<String>, theme: &WinUiTheme) -> Self {
         self.empty_state = Some(
-            caption_text(empty, theme.colors.text_secondary)
+            caption_text(empty, theme.colors.text_secondary, theme)
                 .key(key_suffix(&self.key, "empty-text")),
         );
         self
@@ -339,6 +341,8 @@ impl<S: 'static> ItemsView<S> {
                     .hover_fill(theme.colors.subtle_fill_secondary)
                     .press_fill(theme.colors.subtle_fill_tertiary)
             };
+
+            wrapper = control_micro_motion(wrapper);
             wrapper = apply_focus_visual(wrapper, theme, radii.list_item);
             if !enabled {
                 wrapper = wrapper.disabled(true).focusable(false);

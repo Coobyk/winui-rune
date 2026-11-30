@@ -2,7 +2,7 @@
 
 use rune::{Cursor, El, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiTheme, WinUiType};
+use winui_tokens::WinUiTheme;
 
 use crate::winui_text;
 
@@ -45,7 +45,7 @@ impl<S: 'static> BreadcrumbBar<S> {
     }
 
     pub fn build(self) -> El {
-        let typography = WinUiType::medeo();
+        let typography = self.theme.typeface();
         let mut bar = row()
             .key(self.key.clone())
             .h(26.0)

@@ -2,8 +2,9 @@ use std::rc::Rc;
 
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiTheme, WinUiType};
+use winui_tokens::WinUiTheme;
 
+use crate::primitives::control_micro_motion;
 use crate::{apply_focus_visual, selection_pill_vertical_with_radius, winui_text};
 
 use super::list_view::SelectionMode;
@@ -250,7 +251,7 @@ impl<S: 'static> DataGrid<S> {
             .child(
                 winui_text(
                     column.header.clone(),
-                    WinUiType::medeo().body_strong,
+                    theme.typeface().body_strong,
                     theme.colors.text_secondary,
                 )
                 .a11y_hidden(),
@@ -289,6 +290,8 @@ impl<S: 'static> DataGrid<S> {
                 .cursor(Cursor::Pointer)
                 .hover_fill(theme.colors.subtle_fill_secondary)
                 .press_fill(theme.colors.subtle_fill_tertiary);
+
+            cell = control_micro_motion(cell);
             cell = apply_focus_visual(cell, theme, 0.0);
             if let Some(on_sort) = self.on_sort.clone() {
                 let column_id = column.id.clone();
@@ -377,6 +380,8 @@ impl<S: 'static> DataGrid<S> {
                     .hover_fill(theme.colors.subtle_fill_secondary)
                     .press_fill(theme.colors.subtle_fill_tertiary)
             };
+
+            row_el = control_micro_motion(row_el);
             row_el = apply_focus_visual(row_el, theme, 0.0);
             if !enabled {
                 row_el = row_el.disabled(true).focusable(false);
@@ -434,5 +439,5 @@ impl<S: 'static> DataGrid<S> {
 
 /// Convenience constructor for a body-styled text cell in the caller's active theme.
 pub fn data_grid_text_cell(content: impl Into<String>, theme: &WinUiTheme) -> El {
-    body_text(content, theme.colors.text_primary)
+    body_text(content, theme.colors.text_primary, theme)
 }

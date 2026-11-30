@@ -2,14 +2,13 @@
 
 use std::rc::Rc;
 
-use rune::tok::Family;
 use rune::{
     Align, Color, Cursor, El, LineCap, Shape, TextStyle, canvas, col, el, row, spacer, text,
 };
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiRadii, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiRadii, WinUiTheme};
 
-use crate::primitives::{apply_focus_visual, surface_flyout};
+use crate::primitives::{apply_focus_visual, control_micro_motion, surface_flyout};
 use crate::{ControlState, control_state_fill};
 
 use super::date::WinUiDate;
@@ -22,16 +21,23 @@ fn key_suffix(key: &str, suffix: &str) -> String {
     format!("{key}-{suffix}")
 }
 
-fn caption_strong() -> TextStyle {
-    TextStyle::new(12.0, 600.0).family(Family::Sans).lh(16.0)
+fn caption_strong(theme: &WinUiTheme) -> TextStyle {
+    let mut style = theme.typeface().caption;
+    style.weight = 600.0;
+    style
 }
 
-fn month_label_style() -> TextStyle {
-    TextStyle::new(8.0, 400.0).family(Family::Sans).lh(10.0)
+fn month_label_style(theme: &WinUiTheme) -> TextStyle {
+    let mut style = theme.typeface().caption;
+    style.size = 8.0;
+    style.line_height = 10.0;
+    style
 }
 
-fn day_style() -> TextStyle {
-    TextStyle::new(14.0, 400.0).family(Family::Sans).lh(18.0)
+fn day_style(theme: &WinUiTheme) -> TextStyle {
+    let mut style = theme.typeface().body;
+    style.line_height = 18.0;
+    style
 }
 
 fn inline_surface_colors(theme: &WinUiTheme) -> (Color, Color) {
@@ -189,7 +195,7 @@ impl<S: 'static> CalendarView<S> {
             .press_fill(colors.subtle_fill_tertiary)
             .child(
                 text(title)
-                    .font(WinUiType::medeo().body_strong)
+                    .font(theme.typeface().body_strong)
                     .color(if self.is_disabled() {
                         colors.text_disabled
                     } else {
@@ -210,6 +216,7 @@ impl<S: 'static> CalendarView<S> {
         } else {
             header_button = header_button.disabled(true);
         }
+        header_button = control_micro_motion(header_button);
 
         let nav_color = if self.is_disabled() {
             colors.text_disabled
@@ -282,7 +289,7 @@ impl<S: 'static> CalendarView<S> {
                 button = button.on_press(move |s: &mut S| navigate(s, target.0, target.1));
             }
         }
-        button
+        control_micro_motion(button)
     }
 
     fn weekday_strip(&self, theme: &WinUiTheme) -> El {
@@ -300,7 +307,7 @@ impl<S: 'static> CalendarView<S> {
                     .center()
                     .child(
                         text(day)
-                            .font(caption_strong())
+                            .font(caption_strong(theme))
                             .color(color)
                             .align(Align::Center)
                             .a11y_hidden(),
@@ -368,7 +375,7 @@ impl<S: 'static> CalendarView<S> {
         let label = if self.show_month_labels && date.day == 1 {
             Some(
                 text(date.month_short_name())
-                    .font(month_label_style())
+                    .font(month_label_style(theme))
                     .color(text_color)
                     .align(Align::Center)
                     .a11y_hidden(),
@@ -377,7 +384,7 @@ impl<S: 'static> CalendarView<S> {
             None
         };
         let number = text(date.day.to_string())
-            .font(day_style())
+            .font(day_style(theme))
             .color(text_color)
             .align(Align::Center)
             .a11y_hidden();
@@ -434,6 +441,7 @@ impl<S: 'static> CalendarView<S> {
                 .cursor(Cursor::Pointer)
                 .hover_fill(hover)
                 .press_fill(pressed);
+            cell = control_micro_motion(cell);
             cell = apply_focus_visual(cell, theme, 20.0);
             if let Some(select) = self.on_select_date.clone() {
                 cell = cell.on_press(move |s: &mut S| select(s, date));

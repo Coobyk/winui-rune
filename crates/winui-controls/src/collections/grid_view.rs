@@ -5,6 +5,7 @@ use winui_icons::FluentIcon;
 use winui_tokens::{WinUiRadii, WinUiTheme};
 
 use crate::apply_focus_visual;
+use crate::primitives::control_micro_motion;
 
 use super::list_view::SelectionMode;
 use super::{
@@ -225,6 +226,8 @@ impl<S: 'static> GridView<S> {
             if selected {
                 tile = tile.child(check_badge(key_suffix(&tile_key, "check"), theme));
             }
+
+            tile = control_micro_motion(tile);
             tile = apply_focus_visual(tile, theme, radii.list_item);
             if !enabled {
                 tile = tile.disabled(true).focusable(false);

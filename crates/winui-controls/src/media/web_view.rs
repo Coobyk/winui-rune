@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use rune::{Align, Cursor, El, col, el, row, text};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiRadii, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiRadii, WinUiTheme};
 
 use crate::ControlState;
 use crate::primitives::{apply_control_state, apply_focus_visual, divider_h};
@@ -82,7 +82,7 @@ fn nav_button<S: 'static>(
 }
 
 fn placeholder_card(key: String, theme: &WinUiTheme) -> El {
-    let typeface = WinUiType::medeo();
+    let typeface = theme.typeface();
     el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .center()
         .child(
@@ -217,7 +217,7 @@ impl<S: 'static> WebViewHost<S> {
     }
 
     pub fn build(self, theme: &WinUiTheme) -> El {
-        let typeface = WinUiType::medeo();
+        let typeface = theme.typeface();
         let url = if self.url.trim().is_empty() {
             "about:blank".to_string()
         } else {

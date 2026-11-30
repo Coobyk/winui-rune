@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, TextStyle, el};
-use winui_tokens::{WinUiTheme, WinUiType};
+use winui_tokens::WinUiTheme;
 
 use crate::{ControlState, apply_control_state, apply_focus_visual};
 
@@ -32,8 +32,8 @@ pub(crate) type IdCallback<S> = Rc<dyn Fn(&mut S, String)>;
 pub(crate) type IndexCallback<S> = Rc<dyn Fn(&mut S, usize)>;
 pub(crate) type PressCallback<S> = Rc<dyn Fn(&mut S)>;
 
-pub(crate) fn caption_strong() -> TextStyle {
-    let mut style = WinUiType::medeo().caption;
+pub(crate) fn caption_strong(theme: &WinUiTheme) -> TextStyle {
+    let mut style = theme.typeface().caption;
     style.weight = 600.0;
     style
 }

@@ -2,7 +2,7 @@
 
 use rune::{Align, Cursor, El, ScrollSpec, Shape, Side, canvas, col, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiMetrics, WinUiTheme};
 
 use crate::{ControlState, IconSource, OverlayLayer, apply_control_state, apply_focus_visual};
 
@@ -190,7 +190,7 @@ fn menu_item_element<S: 'static>(
     compact: bool,
 ) -> El {
     let metrics = WinUiMetrics::default();
-    let typeface = WinUiType::medeo();
+    let typeface = theme.typeface();
     let ink = if disabled {
         theme.colors.text_disabled
     } else {

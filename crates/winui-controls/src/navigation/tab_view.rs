@@ -2,7 +2,7 @@
 
 use rune::{Color, Cursor, El, col, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiMetrics, WinUiTheme};
 
 use crate::{IconSource, divider_v, winui_text};
 
@@ -250,7 +250,7 @@ impl<S: 'static> TabView<S> {
     fn tab_element(&self, tab: &TabItem, selected: bool) -> El {
         let metrics = WinUiMetrics::default();
         let theme = self.theme;
-        let typography = WinUiType::medeo();
+        let typography = theme.typeface();
         let fill = theme.colors.layer_on_mica_base_alt_tertiary;
         let ink = theme.colors.text_primary;
         let secondary = theme.colors.text_secondary;
@@ -288,6 +288,7 @@ impl<S: 'static> TabView<S> {
                 &theme,
                 true,
             )
+            .hover_alone()
             .child(FluentIcon::Dismiss.el(12.0, secondary));
             let close = if let Some(callback) = &self.on_close {
                 let callback = callback.clone();

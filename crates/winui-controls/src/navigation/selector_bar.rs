@@ -1,7 +1,7 @@
 //! WinUI 3 `SelectorBar` with the animated 16 x 3 accent selection pill.
 
 use rune::{Cursor, El, col, el, row};
-use winui_tokens::{WinUiMetrics, WinUiTheme, WinUiType};
+use winui_tokens::{WinUiMetrics, WinUiTheme};
 
 use crate::{IconSource, selection_pill_horizontal, winui_text};
 
@@ -110,7 +110,7 @@ impl<S: 'static> SelectorBar<S> {
 
     fn item_element(&self, item: &SelectorBarItem, selected: bool, pill_id: &str) -> El {
         let metrics = WinUiMetrics::default();
-        let typography = WinUiType::medeo();
+        let typography = self.theme.typeface();
         let ink = if !item.enabled {
             self.theme.colors.text_disabled
         } else if selected {

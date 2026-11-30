@@ -3,6 +3,7 @@ use winui_icons::FluentIcon;
 use winui_tokens::{WinUiRadii, WinUiTheme};
 
 use crate::apply_focus_visual;
+use crate::primitives::control_micro_motion;
 
 use super::{IndexCallback, PressCallback, key_suffix};
 
@@ -69,6 +70,8 @@ fn nav_button<S: 'static>(
             .hover_fill(theme.colors.control_on_image_fill_secondary)
             .press_fill(theme.colors.control_on_image_fill_tertiary);
     }
+
+    button = control_micro_motion(button);
     button = apply_focus_visual(button, theme, 4.0);
     if !enabled {
         return button.disabled(true);

@@ -4,6 +4,7 @@ use rune::{Color, Cursor, El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, el, row,
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiRadii, WinUiTheme};
 
+use crate::primitives::control_micro_motion;
 use crate::{IconSource, apply_focus_visual, selection_pill_vertical_with_radius};
 
 use super::{
@@ -196,11 +197,12 @@ fn item_content(
         content = content.child(custom);
     } else {
         let mut lines = col().key(key_suffix(key, "text")).shrink();
-        lines =
-            lines.child(body_text(item.label.clone(), text_color(theme, enabled)).a11y_hidden());
+        lines = lines
+            .child(body_text(item.label.clone(), text_color(theme, enabled), theme).a11y_hidden());
         if let Some(subtitle) = item.subtitle {
-            lines = lines
-                .child(caption_text(subtitle, secondary_text_color(theme, enabled)).a11y_hidden());
+            lines = lines.child(
+                caption_text(subtitle, secondary_text_color(theme, enabled), theme).a11y_hidden(),
+            );
         }
         content = content.child(lines);
     }
@@ -429,6 +431,8 @@ impl<S: 'static> ListView<S> {
                     .hover_fill(theme.colors.subtle_fill_secondary)
                     .press_fill(theme.colors.subtle_fill_tertiary)
             };
+
+            item_el = control_micro_motion(item_el);
             item_el = apply_focus_visual(item_el, theme, radii.list_item);
             if !enabled {
                 item_el = item_el.disabled(true).focusable(false);

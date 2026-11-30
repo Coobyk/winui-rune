@@ -1,6 +1,6 @@
 use rune::{El, TextStyle, el, text};
 use winui_icons::FluentIcon;
-use winui_tokens::{FontPreference, ThemeMode, WinUiTheme};
+use winui_tokens::{ThemeMode, WinUiTheme};
 
 fn key_suffix(key: &str, suffix: &str) -> String {
     format!("{key}-{suffix}")
@@ -157,7 +157,7 @@ impl InfoBadge {
                 let label = self.value_text();
                 let value_key = key_suffix(&self.key, "value-text");
                 let badge_font = TextStyle::new(11.0, 600.0)
-                    .family(FontPreference::Medeo.sans_family())
+                    .family(theme.fonts.sans_family())
                     .lh(12.0);
                 el().key(self.key)
                     .role("status")

@@ -2,10 +2,10 @@ use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Transition, el, row, text};
 use winui_icons::{FluentIcon, badge_icon};
-use winui_tokens::{ThemeMode, WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType};
+use winui_tokens::{ThemeMode, WinUiMetrics, WinUiRadii, WinUiTheme};
 
 use crate::Severity;
-use crate::primitives::apply_focus_visual;
+use crate::primitives::{apply_focus_visual, control_micro_motion};
 
 fn key_suffix(key: &str, suffix: &str) -> String {
     format!("{key}-{suffix}")
@@ -145,7 +145,7 @@ impl<S: 'static> InfoBar<S> {
     pub fn build(self, theme: &WinUiTheme) -> El {
         let metrics = WinUiMetrics::default();
         let radii = WinUiRadii::default();
-        let typography = WinUiType::medeo();
+        let typography = theme.typeface();
         let surface = severity_surface(theme, self.severity);
         let (badge_outer, badge_inner) = severity_badge_colors(theme, self.severity);
         let role = if matches!(self.severity, Severity::Warning | Severity::Error) {
@@ -270,6 +270,7 @@ impl<S: 'static> InfoBar<S> {
                         )
                         .key(key_suffix(&self.key, "close-icon")),
                 );
+            close = control_micro_motion(close);
             close = apply_focus_visual(close, theme, radii.control);
             if let Some(on_close) = self.on_close {
                 close = close.on_press(move |s: &mut S| on_close(s));
