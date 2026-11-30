@@ -39,7 +39,10 @@ fn swatch(theme: &WinUiTheme, accent: AccentPalette, active: bool) -> El {
             },
         )
         .cursor(winui_rune::rune::Cursor::Pointer)
-        .on_press(move |s: &mut State| s.accent = accent)
+        .on_press(move |s: &mut State| {
+            s.accent = accent;
+            s.settings.custom_accent = bi::ColorPickerState::from_color(accent.base);
+        })
 }
 fn code(theme: &WinUiTheme, key: &'static str, content: &'static str) -> El {
     col()
@@ -50,10 +53,16 @@ fn code(theme: &WinUiTheme, key: &'static str, content: &'static str) -> El {
         .radius(7.0)
         .fill(theme.colors.control_fill_default)
         .border(1.0, theme.colors.control_stroke_default)
-        .child(caption(theme, "Medeo Mono"))
+        .child(caption(
+            theme,
+            match theme.fonts {
+                FontPreference::Medeo => "Medeo Mono",
+                FontPreference::SegoeUi => "System mono",
+            },
+        ))
         .child(
             text(content)
-                .font(WinUiType::medeo().mono)
+                .font(theme.typeface().mono)
                 .color(theme.colors.text_primary)
                 .wrap(),
         )
@@ -138,8 +147,10 @@ pub fn page(state: &State, theme: &WinUiTheme) -> El {
                 .spectrum_size(150.0)
                 .alpha_slider(false)
                 .on_change(|s: &mut State, color| {
-                    s.settings.custom_accent = color;
-                    s.accent = AccentPalette::from_base(color.to_color().alpha(1.0));
+                    if s.settings.custom_accent != color {
+                        s.settings.custom_accent = color;
+                        s.accent = AccentPalette::from_base(color.to_color().alpha(1.0));
+                    }
                 })
                 .build(theme),
             ),

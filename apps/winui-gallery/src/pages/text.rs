@@ -6,6 +6,23 @@ use crate::state::{Page, State};
 
 use super::{caption, section_card, strong};
 
+const CONTROL_SUGGESTIONS: &[&str] = &[
+    "Button",
+    "BreadcrumbBar",
+    "CalendarView",
+    "ToggleButton",
+    "TextBox",
+];
+
+fn control_suggestions(query: &str) -> Vec<&'static str> {
+    let query = query.to_ascii_lowercase();
+    CONTROL_SUGGESTIONS
+        .iter()
+        .copied()
+        .filter(|item| item.to_ascii_lowercase().contains(&query))
+        .collect()
+}
+
 pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> El {
     let t = &state.text_input;
     let sample = "The quick brown fox jumps over the lazy dog";
@@ -46,6 +63,7 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
         .gap(14.0)
         .child(
             tx::TextBox::<State>::new("text-placeholder", &t.single_line)
+                .fonts(state.font_preference)
                 .header("Placeholder")
                 .placeholder("Enter text here")
                 .clear_button(true)
@@ -55,6 +73,7 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
         )
         .child(
             tx::TextBox::<State>::new("text-filled", &t.filled)
+                .fonts(state.font_preference)
                 .header("Filled")
                 .clear_button(true)
                 .width(330.0)
@@ -63,6 +82,7 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
         )
         .child(
             tx::TextBox::<State>::new("text-disabled", &t.filled)
+                .fonts(state.font_preference)
                 .header("Disabled")
                 .disabled(true)
                 .width(330.0)
@@ -70,6 +90,7 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
         )
         .child(
             tx::TextBox::<State>::new("text-multiline", &t.multiline)
+                .fonts(state.font_preference)
                 .header("Multiline")
                 .multiline(true)
                 .width(330.0)
@@ -77,23 +98,12 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
                 .build(theme),
         );
 
-    let suggestions = [
-        "Button",
-        "BreadcrumbBar",
-        "CalendarView",
-        "ToggleButton",
-        "TextBox",
-    ]
-    .into_iter()
-    .filter(|item| {
-        item.to_ascii_lowercase()
-            .contains(&t.suggest.text.to_ascii_lowercase())
-    })
-    .collect::<Vec<_>>();
+    let suggestions = control_suggestions(&t.suggest.text);
     let specialized = col()
         .gap(14.0)
         .child(
             tx::PasswordBox::<State>::new("text-password", &t.password)
+                .fonts(state.font_preference)
                 .header("PasswordBox with peek reveal")
                 .revealed(t.password_revealed)
                 .width(330.0)
@@ -105,6 +115,7 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
         )
         .child(
             tx::NumberBox::<State>::new("text-number", &t.number)
+                .fonts(state.font_preference)
                 .header("NumberBox inline spinner")
                 .width(330.0)
                 .state_access(|s: &mut State| &mut s.text_input.number)
@@ -112,6 +123,7 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
         )
         .child(
             tx::NumberBox::<State>::new("text-number-compact", &t.compact_number)
+                .fonts(state.font_preference)
                 .header("NumberBox compact spinner")
                 .spin_button_placement(tx::SpinButtonPlacementMode::Compact)
                 .spin_popup_open(t.compact_popup_open)
@@ -124,6 +136,7 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
         )
         .child(
             tx::AutoSuggestBox::<State>::new("text-autosuggest", &t.suggest)
+                .fonts(state.font_preference)
                 .header("AutoSuggestBox")
                 .placeholder("Type a control name")
                 .suggestions(suggestions)
@@ -131,12 +144,34 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
                 .highlighted_index(t.suggest_highlight)
                 .width(330.0)
                 .on_edit(|s: &mut State| &mut s.text_input.suggest)
-                .on_input_change(|s: &mut State, _| s.text_input.suggest_open = true)
-                .on_focus_within_change(|s: &mut State, within, _| {
-                    s.text_input.suggest_open = within
+                .on_input_change(|s: &mut State, _| {
+                    s.text_input.suggest_open = true;
+                    s.text_input.suggest_highlight =
+                        (!control_suggestions(&s.text_input.suggest.text).is_empty()).then_some(0);
                 })
-                .on_suggestion_chosen(|s: &mut State, _, _| s.text_input.suggest_open = false)
-                .on_popup_dismiss(|s: &mut State, _| s.text_input.suggest_open = false)
+                .on_focus_within_change(|s: &mut State, within, _| {
+                    s.text_input.suggest_open = within;
+                    if within {
+                        if s.text_input.suggest_highlight.is_none() {
+                            s.text_input.suggest_highlight =
+                                (!control_suggestions(&s.text_input.suggest.text).is_empty())
+                                    .then_some(0);
+                        }
+                    } else {
+                        s.text_input.suggest_highlight = None;
+                    }
+                })
+                .on_suggestion_chosen(|s: &mut State, _, _| {
+                    s.text_input.suggest_open = false;
+                    s.text_input.suggest_highlight = None;
+                })
+                .on_highlight_change(|s: &mut State, index, _| {
+                    s.text_input.suggest_highlight = index
+                })
+                .on_popup_dismiss(|s: &mut State, _| {
+                    s.text_input.suggest_open = false;
+                    s.text_input.suggest_highlight = None;
+                })
                 .build_with_overlay(theme, overlays),
         );
 
@@ -145,6 +180,7 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
         .child(strong(theme, "RichTextBlock"))
         .child(
             tx::RichTextBlock::new()
+                .fonts(state.font_preference)
                 .plain("WinUI text can be ")
                 .run(tx::RichRun::strong("strong"))
                 .run(tx::RichRun::plain(", "))
@@ -160,6 +196,7 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
         )
         .child(
             tx::RichEditBox::<State>::new("text-rich-edit", &t.rich_edit)
+                .fonts(state.font_preference)
                 .header("RichEditBox")
                 .formatting_bar(true)
                 .width(560.0)

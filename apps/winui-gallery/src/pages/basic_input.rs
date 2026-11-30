@@ -211,7 +211,11 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
                 .header("ColorPicker")
                 .spectrum_size(220.0)
                 .alpha_slider(true)
-                .on_change(|s: &mut State, color| s.basic_input.color = color)
+                .on_change(|s: &mut State, color| {
+                    if s.basic_input.color != color {
+                        s.basic_input.color = color;
+                    }
+                })
                 .build(theme),
         )
         .child(caption(

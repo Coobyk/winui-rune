@@ -1,6 +1,6 @@
 use winui_rune::controls::{basic_input, navigation as nav, text as tx};
 use winui_rune::prelude::*;
-use winui_rune::rune::{Cx, El, row};
+use winui_rune::rune::{Cx, El, Titlebar, row};
 
 use crate::pages;
 use crate::state::{Page, State, theme_name};
@@ -25,31 +25,64 @@ fn page_suggestions(query: &str) -> Vec<String> {
         .collect()
 }
 
+fn first_suggestion_highlight(state: &State) -> Option<usize> {
+    (!page_suggestions(&state.shell.search_edit.text).is_empty()).then_some(0)
+}
+
+fn close_title_search(state: &mut State) {
+    state.shell.search_open = false;
+    state.shell.search_highlight = None;
+}
+
+fn open_title_search_match(state: &mut State) {
+    let query = state.shell.search_edit.text.clone();
+    if let Some(page) = Page::from_title(&query).or_else(|| Page::from_search(&query)) {
+        state.page = page;
+        state.shell.search_edit.clear();
+        close_title_search(state);
+    } else {
+        state.shell.search_open = !page_suggestions(&query).is_empty();
+        state.shell.search_highlight = first_suggestion_highlight(state);
+    }
+}
+
 fn title_search(theme: &WinUiTheme, state: &State, overlays: &mut OverlayLayer) -> El {
     tx::AutoSuggestBox::<State>::new("gallery-titlebar-search", &state.shell.search_edit)
         .label("Search controls")
         .placeholder("Search controls")
+        .fonts(state.font_preference)
         .suggestions(page_suggestions(&state.shell.search_edit.text))
         .open(state.shell.search_open)
         .highlighted_index(state.shell.search_highlight)
         .width(360.0)
         .on_edit(|s: &mut State| &mut s.shell.search_edit)
-        .on_input_change(|s: &mut State, _| s.shell.search_open = true)
-        .on_focus_within_change(|s: &mut State, within, _| s.shell.search_open = within)
-        .on_suggestion_chosen(|s: &mut State, _value, _| {
-            let query = s.shell.search_edit.text.clone();
-            if let Some(page) = Page::from_search(&query) {
-                s.page = page;
-                s.shell.search_edit.clear();
-            }
-            s.shell.search_open = false;
+        .on_input_change(|s: &mut State, _| {
+            s.shell.search_open = true;
+            s.shell.search_highlight = first_suggestion_highlight(s);
         })
-        .on_popup_dismiss(|s: &mut State, _| s.shell.search_open = false)
+        .on_focus_within_change(|s: &mut State, within, _| {
+            if within {
+                s.shell.search_open = true;
+                if s.shell.search_highlight.is_none() {
+                    s.shell.search_highlight = first_suggestion_highlight(s);
+                }
+            } else {
+                close_title_search(s);
+            }
+        })
+        .on_query_submitted(|s: &mut State, _| open_title_search_match(s))
+        .on_suggestion_chosen(|s: &mut State, _index, _| open_title_search_match(s))
+        .on_highlight_change(|s: &mut State, index, _| s.shell.search_highlight = index)
+        .on_popup_dismiss(|s: &mut State, _| close_title_search(s))
         .build_with_overlay(theme, overlays)
 }
 
-pub fn gallery_view(state: &State, _cx: &mut Cx<State>) -> El {
+pub fn gallery_view(state: &State, cx: &mut Cx<State>) -> El {
     let theme = state.theme();
+    let host_native_chrome = state.chrome_style == ChromeStyle::HostNative;
+    cx.foreground(theme.colors.text_primary);
+    cx.caption_color(theme.colors.text_primary);
+    cx.set_titlebar(Titlebar::new(48.0).controls(host_native_chrome));
     let mut overlays = OverlayLayer::new();
     let content = pages::render_page(state.page, state, &theme, &mut overlays);
     let items = Page::NAVIGATION
@@ -91,6 +124,13 @@ pub fn gallery_view(state: &State, _cx: &mut Cx<State>) -> El {
     .on_press(|s: &mut State| s.cycle_theme())
     .build(&theme);
 
+    let trailing_content = row().center_y().gap(6.0).child(quick_theme);
+    let trailing_content = if host_native_chrome {
+        trailing_content.pr(cx.chrome_insets().trailing)
+    } else {
+        trailing_content
+    };
+
     let titlebar = TitleBar::<State>::new(theme)
         .key("gallery-titlebar")
         .chrome_style(state.chrome_style)
@@ -99,12 +139,9 @@ pub fn gallery_view(state: &State, _cx: &mut Cx<State>) -> El {
         .icon(icon(FluentIcon::AllApps))
         .title("WinUI 3 Gallery (Rune)")
         .center_content(title_search(&theme, state, &mut overlays))
-        .trailing_content(row().center_y().gap(6.0).child(quick_theme))
+        .trailing_content(trailing_content)
         .on_minimize(|s: &mut State| s.shell.minimize_requested = true)
-        .on_maximize(|s: &mut State| {
-            s.shell.maximize_requested = true;
-            s.shell.maximized = !s.shell.maximized;
-        })
+        .on_maximize(|s: &mut State| s.shell.maximize_requested = true)
         .on_close(|s: &mut State| s.shell.close_requested = true);
 
     WindowShell::<State>::new(theme, titlebar)
@@ -116,6 +153,11 @@ pub fn gallery_view(state: &State, _cx: &mut Cx<State>) -> El {
 
 pub fn poll(state: &mut State, _time: f64, tx: &mut winui_rune::rune::Tx) -> bool {
     let mut changed = false;
+    let confirmed_maximized = tx.window_maximized();
+    if state.shell.maximized != confirmed_maximized {
+        state.shell.maximized = confirmed_maximized;
+        changed = true;
+    }
     if state.shell.minimize_requested {
         state.shell.minimize_requested = false;
         tx.minimize();

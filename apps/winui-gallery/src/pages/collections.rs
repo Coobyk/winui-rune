@@ -261,7 +261,7 @@ fn centered_slide(theme: &WinUiTheme, label: &'static str, alpha: f32) -> El {
         .fill(theme.colors.accent_fill_default.alpha(alpha))
         .child(
             text(label)
-                .font(WinUiType::medeo().title)
+                .font(theme.typeface().title)
                 .color(theme.colors.text_primary),
         )
 }

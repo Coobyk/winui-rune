@@ -21,7 +21,7 @@ fn swatch(theme: &WinUiTheme, name: &'static str, color: Color) -> El {
         .child(caption(theme, name))
         .child(
             text(color.hex())
-                .font(WinUiType::medeo().mono_caption)
+                .font(theme.typeface().mono_caption)
                 .color(theme.colors.text_secondary),
         )
 }
@@ -75,7 +75,7 @@ pub fn page(state: &State, theme: &WinUiTheme) -> El {
                 ))
                 .child(
                     text(icon.name())
-                        .font(WinUiType::medeo().mono_caption)
+                        .font(theme.typeface().mono_caption)
                         .color(theme.colors.text_secondary)
                         .wrap(),
                 ),
@@ -86,6 +86,7 @@ pub fn page(state: &State, theme: &WinUiTheme) -> El {
         .gap(12.0)
         .child(
             tx::TextBox::<State>::new("icons-filter", &state.design_icons.search)
+                .fonts(state.font_preference)
                 .label("Search Fluent icons")
                 .placeholder("Search all Fluent icons")
                 .clear_button(true)

@@ -42,13 +42,13 @@ pub fn render_page(
 
 pub fn caption(theme: &WinUiTheme, content: impl Into<String>) -> El {
     rune_text(content)
-        .font(WinUiType::medeo().caption)
+        .font(theme.typeface().caption)
         .color(theme.colors.text_secondary)
 }
 
 pub fn strong(theme: &WinUiTheme, content: impl Into<String>) -> El {
     rune_text(content)
-        .font(WinUiType::medeo().body_strong)
+        .font(theme.typeface().body_strong)
         .color(theme.colors.text_primary)
 }
 
@@ -82,7 +82,7 @@ pub fn pill(theme: &WinUiTheme, label: impl Into<String>, color: Color) -> El {
         .fill(color)
         .child(
             rune_text(label)
-                .font(WinUiType::medeo().caption)
+                .font(theme.typeface().caption)
                 .color(theme.colors.text_primary),
         )
 }
@@ -119,7 +119,13 @@ pub fn page_shell(state: &State, page: Page, sections: Vec<El>) -> El {
         .build(&theme)
 }
 
-pub fn centered_square(color: Color, width: f32, height: f32, label: &'static str) -> El {
+pub fn centered_square(
+    theme: &WinUiTheme,
+    color: Color,
+    width: f32,
+    height: f32,
+    label: &'static str,
+) -> El {
     el().w(width)
         .h(height)
         .center()
@@ -127,7 +133,7 @@ pub fn centered_square(color: Color, width: f32, height: f32, label: &'static st
         .fill(color)
         .child(
             rune_text(label)
-                .font(WinUiType::medeo().caption)
+                .font(theme.typeface().caption)
                 .color(Color::WHITE)
                 .align(Align::Center),
         )

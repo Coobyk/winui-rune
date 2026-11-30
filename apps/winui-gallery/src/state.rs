@@ -142,6 +142,14 @@ impl Page {
                     || page.id().replace('-', " ").contains(&query)
             })
     }
+
+    pub fn from_title(title: &str) -> Option<Self> {
+        Self::NAVIGATION
+            .iter()
+            .copied()
+            .chain(std::iter::once(Page::Settings))
+            .find(|page| page.title() == title)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -274,6 +282,16 @@ impl NavigationPageState {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogSurface {
+    ContentDialog,
+    Flyout,
+    MenuFlyout,
+    TeachingTip,
+    Tooltip,
+    Popup,
+}
+
 #[derive(Default)]
 pub struct DialogsPageState {
     pub dialog_open: bool,
@@ -283,6 +301,37 @@ pub struct DialogsPageState {
     pub tooltip_open: bool,
     pub popup_open: bool,
     pub last_action: String,
+}
+
+impl DialogsPageState {
+    pub fn open_only(&mut self, surface: DialogSurface) {
+        self.dialog_open = surface == DialogSurface::ContentDialog;
+        self.flyout_open = surface == DialogSurface::Flyout;
+        self.menu_open = surface == DialogSurface::MenuFlyout;
+        self.tip_open = surface == DialogSurface::TeachingTip;
+        self.tooltip_open = surface == DialogSurface::Tooltip;
+        self.popup_open = surface == DialogSurface::Popup;
+    }
+
+    pub fn any_open(&self) -> bool {
+        self.dialog_open
+            || self.flyout_open
+            || self.menu_open
+            || self.tip_open
+            || self.tooltip_open
+            || self.popup_open
+    }
+
+    pub fn dismiss_all(&mut self) -> bool {
+        let was_open = self.any_open();
+        self.dialog_open = false;
+        self.flyout_open = false;
+        self.menu_open = false;
+        self.tip_open = false;
+        self.tooltip_open = false;
+        self.popup_open = false;
+        was_open
+    }
 }
 
 pub struct StatusPageState {
@@ -516,7 +565,7 @@ impl State {
     }
 
     pub fn theme(&self) -> WinUiTheme {
-        WinUiTheme::new(self.effective_theme_mode(), self.accent)
+        WinUiTheme::new(self.effective_theme_mode(), self.accent).with_fonts(self.font_preference)
     }
 
     pub fn typeface(&self) -> WinUiType {

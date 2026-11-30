@@ -2,7 +2,7 @@ use winui_rune::controls::{basic_input, dialogs as dg};
 use winui_rune::prelude::*;
 use winui_rune::rune::{Align, El, Side, col, el, row};
 
-use crate::state::{Page, State};
+use crate::state::{DialogSurface, Page, State};
 
 use super::{caption, section_card, wrap_row};
 
@@ -116,24 +116,37 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
         .child(wrap_row(vec![
             basic_input::Button::<State>::new("dialog-open-content", "Open ContentDialog")
                 .variant(basic_input::ButtonVariant::Accent)
-                .on_press(|s: &mut State| s.dialogs.dialog_open = true)
+                .on_press(|s: &mut State| s.dialogs.open_only(DialogSurface::ContentDialog))
                 .build(theme),
             basic_input::Button::<State>::new("dialog-flyout-anchor", "Open Flyout")
-                .on_press(|s: &mut State| s.dialogs.flyout_open = true)
+                .on_press(|s: &mut State| s.dialogs.open_only(DialogSurface::Flyout))
                 .build(theme),
             basic_input::Button::<State>::new("dialog-menu-anchor", "Open MenuFlyout")
-                .on_press(|s: &mut State| s.dialogs.menu_open = true)
+                .on_press(|s: &mut State| s.dialogs.open_only(DialogSurface::MenuFlyout))
                 .build(theme),
         ]))
         .child(wrap_row(vec![
             basic_input::Button::<State>::new("dialog-tip-anchor", "Open TeachingTip")
-                .on_press(|s: &mut State| s.dialogs.tip_open = true)
+                .on_press(|s: &mut State| s.dialogs.open_only(DialogSurface::TeachingTip))
                 .build(theme),
-            basic_input::Button::<State>::new("dialog-tooltip-anchor", "Show Tooltip")
-                .on_press(|s: &mut State| s.dialogs.tooltip_open = true)
-                .build(theme),
+            basic_input::Button::<State>::new(
+                "dialog-tooltip-anchor",
+                if d.tooltip_open {
+                    "Hide Tooltip"
+                } else {
+                    "Show Tooltip"
+                },
+            )
+            .on_press(|s: &mut State| {
+                if s.dialogs.tooltip_open {
+                    s.dialogs.tooltip_open = false;
+                } else {
+                    s.dialogs.open_only(DialogSurface::Tooltip);
+                }
+            })
+            .build(theme),
             basic_input::Button::<State>::new("dialog-popup-anchor", "Open Popup")
-                .on_press(|s: &mut State| s.dialogs.popup_open = true)
+                .on_press(|s: &mut State| s.dialogs.open_only(DialogSurface::Popup))
                 .build(theme),
         ]))
         .child(caption(theme, format!("Last action: {}", d.last_action)));

@@ -172,18 +172,21 @@ pub fn page(state: &State, theme: &WinUiTheme) -> El {
                 .key("layout-uniform")
                 .gap(8.0)
                 .child(centered_square(
+                    theme,
                     theme.colors.accent_fill_default,
                     90.0,
                     50.0,
                     "1",
                 ))
                 .child(centered_square(
+                    theme,
                     theme.colors.accent_fill_secondary,
                     90.0,
                     50.0,
                     "2",
                 ))
                 .child(centered_square(
+                    theme,
                     theme.colors.accent_fill_tertiary,
                     90.0,
                     50.0,
@@ -196,11 +199,11 @@ pub fn page(state: &State, theme: &WinUiTheme) -> El {
                 .key("layout-relative")
                 .child(
                     ly::RelativePanelSlot::TopLeft,
-                    centered_square(theme.colors.accent_fill_default, 80.0, 40.0, "A"),
+                    centered_square(theme, theme.colors.accent_fill_default, 80.0, 40.0, "A"),
                 )
                 .child(
                     ly::RelativePanelSlot::BottomRight,
-                    centered_square(theme.colors.accent_fill_secondary, 80.0, 40.0, "B"),
+                    centered_square(theme, theme.colors.accent_fill_secondary, 80.0, 40.0, "B"),
                 )
                 .build(),
         )
@@ -210,6 +213,7 @@ pub fn page(state: &State, theme: &WinUiTheme) -> El {
                 .width(180.0)
                 .height(90.0)
                 .child(centered_square(
+                    theme,
                     theme.colors.accent_fill_default,
                     180.0,
                     90.0,

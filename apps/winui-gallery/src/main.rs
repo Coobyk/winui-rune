@@ -8,7 +8,7 @@ mod state;
 use state::{NorthStarScene, Page, State};
 use winui_rune::fonts;
 use winui_rune::prelude::*;
-use winui_rune::rune::{AppSpec, Cx, El};
+use winui_rune::rune::{App, AppSpec, Cx, El, Key, KeyEvent, Mods, Titlebar, Tx};
 
 fn view(state: &State, cx: &mut Cx<State>) -> El {
     state::set_system_dark(cx.system_dark());
@@ -17,6 +17,21 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
     } else {
         shell::gallery_view(state, cx)
     }
+}
+
+fn on_key(state: &mut State, event: &KeyEvent, _tx: &mut Tx) -> bool {
+    if event.key != Key::Escape || event.mods != Mods::default() {
+        return false;
+    }
+    if state.page == Page::Dialogs && state.dialogs.dismiss_all() {
+        return true;
+    }
+    if state.shell.search_open {
+        state.shell.search_open = false;
+        state.shell.search_highlight = None;
+        return true;
+    }
+    false
 }
 
 fn gallery_scene(state: &mut State) {
@@ -85,6 +100,7 @@ fn main() {
             ("icons-catalog", icons_catalog),
         ],
         poll: Some(shell::poll),
+        on_key: Some(on_key),
         ..AppSpec::new(
             "WinUI 3 Gallery (Rune)",
             (1585.0, 860.0),
@@ -92,5 +108,7 @@ fn main() {
             view,
         )
     };
-    winui_rune::rune::run(spec);
+    App::new(spec)
+        .titlebar(Titlebar::new(48.0).controls(false))
+        .run();
 }

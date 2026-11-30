@@ -36,7 +36,7 @@ fn category_card(theme: &WinUiTheme, page: Page) -> El {
         )
         .child(
             text(page.subtitle())
-                .font(WinUiType::medeo().caption)
+                .font(theme.typeface().caption)
                 .color(theme.colors.text_secondary)
                 .wrap(),
         )
@@ -74,7 +74,7 @@ pub fn page(state: &State, theme: &WinUiTheme) -> El {
                 ),
         )
         .child(
-            text("Every control is a live Rune element: vector icons, Fluent motion, dynamic accent colors, high-contrast themes, Mica-inspired materials, and bundled Medeo variable fonts.")
+            text("Every control is a live Rune element: vector icons, Fluent motion, dynamic accent colors, high-contrast themes, Mica-inspired materials, and selectable Medeo or Segoe UI variable typography.")
                 .font(typeface.body_large)
                 .color(theme.colors.text_secondary)
                 .max_w(760.0)

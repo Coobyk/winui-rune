@@ -797,6 +797,7 @@ pub struct WinUiTheme {
     pub mode: ThemeMode,
     pub accent: AccentPalette,
     pub colors: WinUiColors,
+    pub fonts: crate::FontPreference,
 }
 
 impl WinUiTheme {
@@ -810,6 +811,7 @@ impl WinUiTheme {
             mode,
             accent,
             colors,
+            fonts: crate::FontPreference::Medeo,
         }
     }
 
@@ -826,7 +828,19 @@ impl WinUiTheme {
     }
 
     pub fn with_accent(self, accent: AccentPalette) -> Self {
-        Self::new(self.mode, accent)
+        Self {
+            fonts: self.fonts,
+            ..Self::new(self.mode, accent)
+        }
+    }
+
+    pub fn with_fonts(mut self, fonts: crate::FontPreference) -> Self {
+        self.fonts = fonts;
+        self
+    }
+
+    pub fn typeface(&self) -> crate::WinUiType {
+        crate::WinUiType::new(self.fonts)
     }
 }
 

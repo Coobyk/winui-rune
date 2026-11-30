@@ -362,6 +362,7 @@ fn text_inputs(state: &State) -> El {
         .child(section_header(state, &theme, "TextBox"))
         .child(
             tx::TextBox::<State>::new("ns-tb-placeholder", &state.text_input.single_line)
+                .fonts(state.font_preference)
                 .header("Placeholder")
                 .placeholder("Enter text here")
                 .width(330.0)
@@ -369,12 +370,14 @@ fn text_inputs(state: &State) -> El {
         )
         .child(
             tx::TextBox::<State>::new("ns-tb-filled", &state.text_input.filled)
+                .fonts(state.font_preference)
                 .header("Filled")
                 .width(330.0)
                 .build(&theme),
         )
         .child(
             tx::TextBox::<State>::new("ns-tb-disabled", &disabled_text)
+                .fonts(state.font_preference)
                 .header("Disabled")
                 .disabled(true)
                 .width(330.0)
@@ -382,6 +385,7 @@ fn text_inputs(state: &State) -> El {
         )
         .child(
             tx::TextBox::<State>::new("ns-tb-multiline", &state.text_input.multiline)
+                .fonts(state.font_preference)
                 .header("Multiline")
                 .multiline(true)
                 .width(330.0)
@@ -396,18 +400,21 @@ fn text_inputs(state: &State) -> El {
         .child(section_header(state, &theme, "Specialized input"))
         .child(
             tx::PasswordBox::<State>::new("ns-password", &state.text_input.password)
+                .fonts(state.font_preference)
                 .header("PasswordBox")
                 .width(330.0)
                 .build(&theme),
         )
         .child(
             tx::NumberBox::<State>::new("ns-number", &state.text_input.number)
+                .fonts(state.font_preference)
                 .header("NumberBox with inline spin buttons")
                 .width(330.0)
                 .build(&theme),
         )
         .child(
             tx::AutoSuggestBox::<State>::new("ns-suggest", &state.text_input.suggest)
+                .fonts(state.font_preference)
                 .header("AutoSuggestBox")
                 .width(330.0)
                 .build(&theme),
@@ -430,6 +437,7 @@ fn text_inputs(state: &State) -> El {
             .gap(8.0)
             .child(
                 tx::TextBox::<State>::new("ns-focus-target", &state.text_input.single_line)
+                .fonts(state.font_preference)
                     .header("Focus visual target")
                     .placeholder("Click or tab into this field")
                     .width(330.0)
@@ -437,6 +445,7 @@ fn text_inputs(state: &State) -> El {
             )
             .child(
                 tx::TextBox::<State>::new("ns-description-input", &state.text_input.single_line)
+                .fonts(state.font_preference)
                     .header("With description")
                     .placeholder("Additional input")
                     .width(330.0)
@@ -479,6 +488,7 @@ fn navigation_status(state: &State) -> El {
     let theme = state.theme();
     let search_edit = TextEdit::new("");
     let search = tx::AutoSuggestBox::<State>::new("ns-nav-search", &search_edit)
+        .fonts(state.font_preference)
         .label("Search")
         .placeholder("Search")
         .build(&theme);
