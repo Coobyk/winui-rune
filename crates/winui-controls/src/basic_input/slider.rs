@@ -1,7 +1,6 @@
-use std::cell::Cell;
 use std::rc::Rc;
 
-use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Phase, Shape, Tx, canvas_with, col};
+use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Shape, Tx, canvas_with, col, el};
 use winui_tokens::{ThemeMode, WinUiMetrics, WinUiRadii, WinUiTheme, circle_elevation_border};
 
 use crate::primitives::apply_focus_visual;
@@ -212,7 +211,7 @@ pub(crate) fn slider_shape(
     let mut shape = Shape::new();
 
     let (width, height) = (size[0].max(0.0), size[1].max(0.0));
-    let (center, travel, track_rect, active_rect) = match orientation {
+    let (_center, travel, track_rect, active_rect) = match orientation {
         Orientation::Horizontal => {
             let track_y = (height - track) * 0.5;
             let travel = (width - thumb).max(0.0);
@@ -266,36 +265,102 @@ pub(crate) fn slider_shape(
         }
     }
 
-    let border = circle_elevation_border(theme.mode, &theme.colors).top;
+    let _border = circle_elevation_border(theme.mode, &theme.colors).top;
     let thumb_scale = match state {
         ControlState::Rest | ControlState::Disabled => 1.0,
         ControlState::Hover => metrics.slider_thumb_hover_scale,
         ControlState::Pressed => metrics.slider_thumb_pressed_scale,
     };
-    let inner = metrics.slider_inner_thumb_width * thumb_scale;
-    let solid = if disabled {
+    let _inner = metrics.slider_inner_thumb_width * thumb_scale;
+    let _solid = if disabled {
         theme.colors.control_fill_disabled
     } else {
         theme.colors.control_solid_fill_default
     };
-    let (cx, cy) = match orientation {
-        Orientation::Horizontal => (center, height * 0.5),
-        Orientation::Vertical => (width * 0.5, center),
-    };
-    shape = shape
-        .rounded_rect(
-            [cx - thumb * 0.5, cy - thumb * 0.5, thumb, thumb],
-            thumb * 0.5,
-            border,
-        )
-        .rounded_rect([cx - 8.0, cy - 8.0, 16.0, 16.0], 8.0, solid)
-        .rounded_rect(
-            [cx - inner * 0.5, cy - inner * 0.5, inner, inner],
-            inner * 0.5,
-            active_color,
-        );
-
     shape
+}
+
+fn slider_thumb(
+    key: String,
+    theme: &WinUiTheme,
+    orientation: Orientation,
+    center: f32,
+    track_cross: f32,
+    value: f32,
+    enabled: bool,
+) -> El {
+    use winui_tokens::WinUiMotion;
+    let fast = WinUiMotion::fast_invoke();
+    let active_color = if enabled {
+        theme.colors.accent_fill_default
+    } else {
+        theme.colors.accent_fill_disabled
+    };
+    let solid = if theme.mode.is_dark() {
+        theme.colors.control_fill_input_active
+    } else {
+        theme.colors.control_fill_default
+    };
+    let border = circle_elevation_border(theme.mode, &theme.colors);
+    let (x, y) = match orientation {
+        Orientation::Horizontal => (center - 9.0, track_cross * 0.5 - 9.0),
+        Orientation::Vertical => (track_cross * 0.5 - 9.0, center - 9.0),
+    };
+    let inner = el()
+        .key(format!("{key}-inner-rest"))
+        .size(12.0, 12.0)
+        .absolute(3.0, 3.0)
+        .radius(6.0)
+        .fill(active_color)
+        .group_opacity(1.0, 0.0)
+        .group_motion(fast, fast)
+        .a11y_hidden();
+    let inner_hover = el()
+        .key(format!("{key}-inner-hover"))
+        .size(14.0, 14.0)
+        .absolute(2.0, 2.0)
+        .radius(7.0)
+        .fill(active_color)
+        .group_opacity(0.0, 1.0)
+        .group_motion(fast, fast)
+        .press_scale(10.0 / 14.0)
+        .press_motion(fast, fast)
+        .a11y_hidden();
+    let formatted = if (value.fract()).abs() < 0.001 {
+        format!("{value:.0}")
+    } else {
+        format!("{value:.1}")
+    };
+    let tooltip = el()
+        .key(format!("{key}-tooltip"))
+        .absolute(-13.0, -30.0)
+        .min_w(32.0)
+        .h(24.0)
+        .center()
+        .radius(4.0)
+        .fill(theme.colors.acrylic_default_fallback)
+        .border(1.0, theme.colors.surface_stroke_flyout)
+        .group_opacity(0.0, 1.0)
+        .group_motion(fast, fast)
+        .a11y_hidden()
+        .child(
+            super::shared::caption_text(theme, formatted, theme.colors.text_primary).a11y_hidden(),
+        );
+    el().key(key)
+        .size(18.0, 18.0)
+        .absolute(x, y)
+        .radius(9.0)
+        .fill(solid)
+        .border(1.0, border.bottom)
+        .shadow(
+            0.0,
+            1.0,
+            Color::BLACK.alpha(if theme.mode.is_dark() { 0.35 } else { 0.16 }),
+        )
+        .a11y_hidden()
+        .child(inner)
+        .child(inner_hover)
+        .child(tooltip)
 }
 
 /// WinUI `Slider` with exact track, tick, elevation-thumb geometry, pointer dragging, keyboard
@@ -445,16 +510,7 @@ impl<S: 'static> Slider<S> {
         let tick_placement = self.tick_placement;
         let tick_frequency = self.tick_frequency;
         let theme_copy = *theme;
-        let hovered = Rc::new(Cell::new(false));
-        let pressed = Rc::new(Cell::new(false));
-        let hovered_shape = Rc::clone(&hovered);
-        let pressed_shape = Rc::clone(&pressed);
         let visual = canvas_with(move |size, _scale| {
-            let live_state = match state {
-                ControlState::Rest if pressed_shape.get() => ControlState::Pressed,
-                ControlState::Rest if hovered_shape.get() => ControlState::Hover,
-                fixed => fixed,
-            };
             slider_shape(
                 size,
                 &theme_copy,
@@ -463,7 +519,7 @@ impl<S: 'static> Slider<S> {
                 value,
                 tick_placement,
                 tick_frequency,
-                live_state,
+                state,
             )
         })
         .key(super::shared::key_suffix(&self.key, "visual"))
@@ -473,31 +529,48 @@ impl<S: 'static> Slider<S> {
             Orientation::Horizontal => 200.0,
             Orientation::Vertical => 160.0,
         };
-        let mut visual = visual;
-        visual = match orientation {
-            Orientation::Horizontal => visual
-                .w(self.width.unwrap_or(default_length))
-                .h(self.height.unwrap_or(metrics.slider_horizontal_height)),
-            Orientation::Vertical => visual
-                .w(self.width.unwrap_or(metrics.slider_vertical_width))
-                .h(self.height.unwrap_or(default_length)),
+        let (visual_w, visual_h) = match orientation {
+            Orientation::Horizontal => (
+                self.width.unwrap_or(default_length),
+                self.height.unwrap_or(metrics.slider_horizontal_height),
+            ),
+            Orientation::Vertical => (
+                self.width.unwrap_or(metrics.slider_vertical_width),
+                self.height.unwrap_or(default_length),
+            ),
         };
-        visual = visual.hit().cursor(Cursor::Pointer).hover_group();
+        let fraction = math.fraction(value);
+        let length = match orientation {
+            Orientation::Horizontal => visual_w,
+            Orientation::Vertical => visual_h,
+        };
+        let thumb_center = metrics.slider_thumb_width * 0.5
+            + fraction * (length - metrics.slider_thumb_width).max(0.0);
+        let mut visual = visual
+            .w(visual_w)
+            .h(visual_h)
+            .hit()
+            .cursor(Cursor::Pointer)
+            .hover_group()
+            .child(slider_thumb(
+                super::shared::key_suffix(&self.key, "thumb"),
+                theme,
+                orientation,
+                thumb_center,
+                match orientation {
+                    Orientation::Horizontal => visual_h,
+                    Orientation::Vertical => visual_w,
+                },
+                value,
+                !disabled,
+            ));
         if !disabled {
-            let hovered_event = Rc::clone(&hovered);
-            visual = visual.on_hover_change(move |_s: &mut S, hovering, tx: &mut Tx| {
-                hovered_event.set(hovering);
-                tx.live_only();
-            });
             if let Some(change) = self.on_change.clone() {
-                let pressed_event = Rc::clone(&pressed);
                 visual = visual.on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
-                    if d.phase == Phase::Up && d.cancelled() {
-                        pressed_event.set(false);
+                    if d.cancelled() {
                         return;
                     }
-                    pressed_event.set(d.phase != Phase::Up);
-                    if d.phase == Phase::Down {
+                    if d.phase == rune::Phase::Down {
                         let seek = prepare_drag_grab(
                             orientation,
                             d,
@@ -529,7 +602,8 @@ impl<S: 'static> Slider<S> {
             .focusable(!disabled)
             .cursor(Cursor::Pointer);
         if let Some(header) = self.header {
-            root = root.child(body_text(header, normal_text_color(theme, state)).a11y_hidden());
+            root =
+                root.child(body_text(theme, header, normal_text_color(theme, state)).a11y_hidden());
         }
         root = root.child(visual);
         root = apply_focus_visual(root, theme, WinUiRadii::default().slider_thumb);

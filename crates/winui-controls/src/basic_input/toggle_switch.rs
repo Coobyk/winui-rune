@@ -1,7 +1,6 @@
-use std::cell::Cell;
 use std::rc::Rc;
 
-use rune::{Color, Cursor, Drag, El, Phase, Shape, Tx, canvas_with, col, el, row};
+use rune::{Color, Cursor, El, col, el, row};
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiTheme};
 
 use crate::ControlState;
@@ -78,6 +77,7 @@ impl<S: 'static> ToggleSwitch<S> {
         let metrics = WinUiMetrics::default();
         let state = effective_state(self.visual_state, self.disabled);
         let disabled = is_disabled(state);
+        let fast = WinUiMotion::fast_invoke();
 
         let (rest, hover, pressed, disabled_fill) = if self.on {
             (
@@ -121,40 +121,51 @@ impl<S: 'static> ToggleSwitch<S> {
         };
         let knob_x = knob_center_x - knob_size * 0.5;
         let knob_y = (metrics.toggle_track_height - knob_size) * 0.5;
-        let hovered_knob = Rc::new(Cell::new(false));
-        let pressed_knob = Rc::new(Cell::new(false));
-        let hover_shape = Rc::clone(&hovered_knob);
-        let press_shape = Rc::clone(&pressed_knob);
-        let knob_visual = canvas_with(move |_size, _scale| {
-            let live_state = match state {
-                ControlState::Rest if press_shape.get() => ControlState::Pressed,
-                ControlState::Rest if hover_shape.get() => ControlState::Hover,
-                fixed => fixed,
-            };
-            let (w, h) = match live_state {
+        let knob = if state == ControlState::Rest {
+            let rest_circle = el()
+                .key(key_suffix(&self.key, "knob-rest"))
+                .size(12.0, 12.0)
+                .radius(6.0)
+                .fill(knob_fill)
+                .group_opacity(1.0, 0.0)
+                .group_motion(fast, fast)
+                .a11y_hidden();
+            let hover_circle = el()
+                .key(key_suffix(&self.key, "knob-hover"))
+                .size(14.0, 14.0)
+                .absolute(-1.0, -1.0)
+                .radius(7.0)
+                .fill(knob_fill)
+                .group_opacity(0.0, 1.0)
+                .group_motion(fast, fast)
+                .press_scale(1.12)
+                .press_motion(fast, fast)
+                .a11y_hidden();
+            el().key(key_suffix(&self.key, "knob"))
+                .size(knob_size, knob_size)
+                .absolute(knob_x, knob_y)
+                .motion(WinUiMotion::toggle_switch())
+                .child(rest_circle)
+                .child(hover_circle)
+                .a11y_hidden()
+        } else {
+            let (w, h) = match state {
                 ControlState::Pressed => (17.0, 14.0),
                 ControlState::Hover => (14.0, 14.0),
                 _ => (12.0, 12.0),
             };
-            Shape::new().rounded_rect(
-                [(17.0 - w) * 0.5, (14.0 - h) * 0.5, w, h],
-                h * 0.5,
-                knob_fill,
-            )
-        })
-        .key(key_suffix(&self.key, "knob-visual"))
-        .size(17.0, 14.0)
-        .absolute((12.0 - 17.0) * 0.5, (12.0 - 14.0) * 0.5)
-        .motion(WinUiMotion::toggle_switch())
-        .a11y_hidden();
-        let knob = el()
-            .key(key_suffix(&self.key, "knob"))
-            .size(knob_size, knob_size)
-            .absolute(knob_x, knob_y)
-            .motion(WinUiMotion::toggle_switch())
-            .child(knob_visual)
-            .a11y_hidden();
-        let track = apply_control_state(
+            el().key(key_suffix(&self.key, "knob"))
+                .size(w, h)
+                .absolute(
+                    knob_center_x - w * 0.5,
+                    metrics.toggle_track_height * 0.5 - h * 0.5,
+                )
+                .radius(h * 0.5)
+                .fill(knob_fill)
+                .motion(WinUiMotion::toggle_switch())
+                .a11y_hidden()
+        };
+        let mut track = apply_control_state(
             el().key(key_suffix(&self.key, "track"))
                 .size(metrics.toggle_track_width, metrics.toggle_track_height)
                 .radius(metrics.toggle_track_radius)
@@ -167,12 +178,17 @@ impl<S: 'static> ToggleSwitch<S> {
             pressed,
             disabled_fill,
         );
+        if state == ControlState::Rest {
+            track = track
+                .hover_motion(WinUiMotion::toggle_switch(), WinUiMotion::toggle_switch())
+                .press_motion(WinUiMotion::toggle_switch(), WinUiMotion::toggle_switch());
+        }
 
         let mut control_row = row()
             .key(key_suffix(&self.key, "control"))
             .min_h(32.0)
             .center_y()
-            .gap(12.0)
+            .gap(10.0)
             .child(track);
         let content = if self.on {
             self.on_content.clone()
@@ -181,7 +197,7 @@ impl<S: 'static> ToggleSwitch<S> {
         };
         if let Some(content) = content.filter(|s| !s.is_empty()) {
             control_row = control_row
-                .child(body_text(content, normal_text_color(theme, state)).a11y_hidden());
+                .child(body_text(theme, content, normal_text_color(theme, state)).a11y_hidden());
         }
 
         let accessible = self
@@ -198,25 +214,15 @@ impl<S: 'static> ToggleSwitch<S> {
             .hit()
             .focusable(!disabled)
             .press_on_return()
-            .cursor(Cursor::Pointer);
+            .cursor(Cursor::Pointer)
+            .hover_group();
         if let Some(header) = self.header {
-            root = root.child(body_text(header, normal_text_color(theme, state)).a11y_hidden());
+            root =
+                root.child(body_text(theme, header, normal_text_color(theme, state)).a11y_hidden());
         }
         root = root.child(control_row);
         root = apply_focus_visual(root, theme, metrics.toggle_track_radius);
         if !disabled {
-            let hover_event = Rc::clone(&hovered_knob);
-            root = root
-                .hover_group()
-                .on_hover_change(move |_s: &mut S, hovering, tx: &mut Tx| {
-                    hover_event.set(hovering);
-                    tx.live_only();
-                });
-            let press_event = Rc::clone(&pressed_knob);
-            root = root.on_drag(move |_s: &mut S, d: &mut Drag, tx: &mut Tx| {
-                press_event.set(d.phase != Phase::Up);
-                tx.live_only();
-            });
             if let Some(change) = self.on_change {
                 let next = !self.on;
                 root = root.on_press(move |s: &mut S| change(s, next));

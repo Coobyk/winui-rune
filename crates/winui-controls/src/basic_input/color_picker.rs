@@ -1,10 +1,9 @@
 use std::rc::Rc;
+use std::sync::OnceLock;
 
 use rune::color::{srgb_decode, srgb_encode};
-use rune::{
-    Color, Cursor, Drag, El, LineCap, Shape, TextEdit, canvas_with, col, el, row, text, text_input,
-};
-use winui_tokens::{WinUiRadii, WinUiTheme, WinUiType};
+use rune::{Color, Cursor, Drag, El, Pixels, TextEdit, col, el, row, text, text_input};
+use winui_tokens::{WinUiRadii, WinUiTheme};
 
 use crate::ControlState;
 use crate::primitives::apply_focus_visual;
@@ -138,111 +137,128 @@ fn hsv_color(hue: f32, sat: f32, val: f32) -> Color {
     ColorPickerState::new(hue, sat, val, 1.0).to_color()
 }
 
-fn circle_points(cx: f32, cy: f32, radius: f32, count: usize) -> Vec<[f32; 2]> {
-    (0..count)
-        .map(|i| {
-            let a = i as f32 / count as f32 * std::f32::consts::TAU;
-            [cx + radius * a.cos(), cy + radius * a.sin()]
-        })
-        .collect()
-}
-
-fn spectrum_shape(size: [f32; 2], state: ColorPickerState) -> Shape {
-    let (w, h) = (size[0].max(1.0), size[1].max(1.0));
-    let cells = 96usize;
-    let mut points = Vec::with_capacity(cells * cells * 6);
-    let mut colors = Vec::with_capacity(cells * cells * 2);
-    for y in 0..cells {
-        for x in 0..cells {
-            let x0 = x as f32 / cells as f32 * w;
-            let x1 = (x + 1) as f32 / cells as f32 * w;
-            let y0 = y as f32 / cells as f32 * h;
-            let y1 = (y + 1) as f32 / cells as f32 * h;
-            let color = hsv_color(
-                (x as f32 + 0.5) / cells as f32 * 360.0,
-                1.0 - (y as f32 + 0.5) / cells as f32,
-                1.0,
-            );
-            points.extend([[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]]);
-            colors.extend([color, color]);
-        }
-    }
-    let mut shape = Shape::new().triangles(points, colors);
-    let cx = clamp01(state.hue / 360.0) * w;
-    let cy = (1.0 - state.sat) * h;
-    shape = shape.stroke_with(
-        circle_points(cx, cy, 7.0, 32),
-        true,
-        4.0,
-        LineCap::Round,
-        Color::BLACK.alpha(0.72),
-    );
-    shape.stroke_with(
-        circle_points(cx, cy, 7.0, 32),
-        true,
-        2.0,
-        LineCap::Round,
-        Color::WHITE,
-    )
-}
-
-fn checkerboard(mut shape: Shape, w: f32, h: f32) -> Shape {
-    let light = Color::WHITE;
-    let dark = Color::WHITE.alpha(0.72).mix(Color::BLACK.alpha(0.2), 0.35);
-    shape = shape.rect([0.0, 0.0, w, h], light);
-    let cell = 4.0_f32;
-    let mut y = 0.0;
-    let mut row = 0usize;
-    while y < h {
-        let mut x = 0.0;
-        let mut col = 0usize;
-        while x < w {
-            if (row + col) % 2 == 1 {
-                shape = shape.rect([x, y, cell.min(w - x), cell.min(h - y)], dark);
+fn spectrum_pixels() -> &'static Pixels {
+    static SPECTRUM: OnceLock<Pixels> = OnceLock::new();
+    SPECTRUM.get_or_init(|| {
+        const SIDE: u32 = 256;
+        let mut rgba = Vec::with_capacity((SIDE * SIDE * 4) as usize);
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                let hue = (x as f32 + 0.5) / SIDE as f32 * 360.0;
+                let sat = 1.0 - (y as f32 + 0.5) / SIDE as f32;
+                let [r, g, b] = ColorPickerState::new(hue, sat, 1.0, 1.0).to_rgb8();
+                rgba.extend([r, g, b, 255]);
             }
-            x += cell;
-            col += 1;
         }
-        y += cell;
-        row += 1;
-    }
-    shape
+        let pixels = Pixels::new();
+        pixels.set(SIDE, SIDE, rgba);
+        pixels
+    })
 }
 
-fn gradient_slider_shape(
-    size: [f32; 2],
+fn checker_pixels() -> &'static Pixels {
+    static CHECKER: OnceLock<Pixels> = OnceLock::new();
+    CHECKER.get_or_init(|| {
+        const SIDE: u32 = 8;
+        let mut rgba = Vec::with_capacity((SIDE * SIDE * 4) as usize);
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                let v = if (x + y) % 2 == 0 { 255 } else { 218 };
+                rgba.extend([v, v, v, 255]);
+            }
+        }
+        let pixels = Pixels::new();
+        pixels.set(SIDE, SIDE, rgba);
+        pixels
+    })
+}
+
+fn spectrum_reticle(key: String, state: ColorPickerState, spectrum_size: f32) -> El {
+    let cx = clamp01(state.hue / 360.0) * spectrum_size;
+    let cy = (1.0 - state.sat) * spectrum_size;
+    el().key(key)
+        .size(16.0, 16.0)
+        .absolute(cx - 8.0, cy - 8.0)
+        .a11y_hidden()
+        .child(
+            el().size(16.0, 16.0)
+                .radius(8.0)
+                .border(3.0, Color::BLACK.alpha(0.58)),
+        )
+        .child(
+            el().size(14.0, 14.0)
+                .absolute(1.0, 1.0)
+                .radius(7.0)
+                .border(2.0, Color::WHITE)
+                .shadow(0.0, 1.0, Color::BLACK.alpha(0.35)),
+        )
+}
+
+fn slider_thumb(key: String, cx: f32, h: f32, fill: Color) -> El {
+    let cy = h * 0.5;
+    el().key(key)
+        .size(12.0, 12.0)
+        .absolute(cx - 6.0, cy - 6.0)
+        .radius(6.0)
+        .fill(Color::BLACK.alpha(0.78))
+        .a11y_hidden()
+        .child(
+            el().size(10.0, 10.0)
+                .absolute(1.0, 1.0)
+                .radius(5.0)
+                .fill(Color::WHITE)
+                .child(
+                    el().size(7.0, 7.0)
+                        .absolute(1.5, 1.5)
+                        .radius(3.5)
+                        .fill(fill),
+                ),
+        )
+}
+
+fn gradient_slider(
+    key: String,
+    width: f32,
+    radius: f32,
+    stroke: Color,
     colors: (Color, Color),
     fraction: f32,
     thumb_fill: Color,
     checker: bool,
-) -> Shape {
-    let (w, h) = (size[0].max(1.0), size[1].max(1.0));
-    let segments = 96usize;
-    let mut points = Vec::with_capacity(segments * 6);
-    let mut tri_colors = Vec::with_capacity(segments * 2);
-    for i in 0..segments {
-        let x0 = i as f32 / segments as f32 * w;
-        let x1 = (i + 1) as f32 / segments as f32 * w;
-        let color = colors.0.mix(colors.1, (i as f32 + 0.5) / segments as f32);
-        points.extend([[x0, 0.0], [x1, 0.0], [x1, h], [x0, 0.0], [x1, h], [x0, h]]);
-        tri_colors.extend([color, color]);
-    }
-    let mut shape = Shape::new();
+) -> El {
+    let h = 12.0;
+    let mut surface = el()
+        .key(key.clone())
+        .w(width)
+        .h(h)
+        .radius(radius)
+        .clip_rounded(radius)
+        .border(1.0, stroke)
+        .hit()
+        .cursor(Cursor::Pointer)
+        .a11y_hidden();
     if checker {
-        shape = checkerboard(shape, w, h);
+        surface = surface.child(
+            el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .pixels_tile(checker_pixels(), [8.0, 8.0])
+                .a11y_hidden(),
+        );
     }
-    shape = shape.triangles(points, tri_colors);
-    let cx = clamp01(fraction) * w;
-    let cy = h * 0.5;
-    shape = shape
-        .rounded_rect(
-            [cx - 6.0, cy - 6.0, 12.0, 12.0],
-            6.0,
-            Color::BLACK.alpha(0.78),
+    surface
+        .child(
+            el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .linear_gradient(
+                    std::f32::consts::FRAC_PI_2,
+                    &[(0.0, colors.0), (1.0, colors.1)],
+                )
+                .a11y_hidden(),
         )
-        .rounded_rect([cx - 5.0, cy - 5.0, 10.0, 10.0], 5.0, Color::WHITE)
-        .rounded_rect([cx - 3.5, cy - 3.5, 7.0, 7.0], 3.5, thumb_fill);
-    shape
+        .child(slider_thumb(
+            format!("{key}-thumb"),
+            clamp01(fraction) * width,
+            h,
+            thumb_fill,
+        ))
 }
 
 fn drag_x_fraction(d: &Drag) -> f32 {
@@ -331,14 +347,20 @@ impl<S: 'static> ColorPicker<S> {
         let state = self.state_value;
         let spectrum_size = self.spectrum_size;
 
-        let mut spectrum = canvas_with(move |size, _| spectrum_shape(size, state))
+        let mut spectrum = el()
             .key(key_suffix(&self.key, "spectrum"))
             .size(spectrum_size, spectrum_size)
+            .pixels(spectrum_pixels())
             .radius(radii.control)
             .clip_rounded(radii.control)
             .hit()
             .cursor(Cursor::Pointer)
-            .a11y_hidden();
+            .a11y_hidden()
+            .child(spectrum_reticle(
+                key_suffix(&self.key, "spectrum-reticle"),
+                state,
+                spectrum_size,
+            ));
         if !disabled {
             if let Some(change) = self.on_change.clone() {
                 spectrum = spectrum.on_drag(move |s: &mut S, d: &mut Drag, _| {
@@ -359,17 +381,20 @@ impl<S: 'static> ColorPicker<S> {
         }
 
         let preview_color = state.to_color();
-        let preview = canvas_with(move |size, _| {
-            checkerboard(Shape::new(), size[0], size[1])
-                .rect([0.0, 0.0, size[0], size[1]], preview_color)
-        })
-        .key(key_suffix(&self.key, "preview"))
-        .w(44.0)
-        .h(spectrum_size)
-        .radius(radii.control)
-        .clip_rounded(radii.control)
-        .border(1.0, theme.colors.control_stroke_default)
-        .a11y_hidden();
+        let preview = el()
+            .key(key_suffix(&self.key, "preview"))
+            .w(44.0)
+            .h(spectrum_size)
+            .pixels_tile(checker_pixels(), [8.0, 8.0])
+            .radius(radii.control)
+            .clip_rounded(radii.control)
+            .border(1.0, theme.colors.control_stroke_default)
+            .a11y_hidden()
+            .child(
+                el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .fill(preview_color)
+                    .a11y_hidden(),
+            );
         let spectrum_row = row()
             .key(key_suffix(&self.key, "spectrum-row"))
             .gap(12.0)
@@ -378,18 +403,16 @@ impl<S: 'static> ColorPicker<S> {
 
         let full = hsv_color(state.hue, state.sat, 1.0);
         let value_fraction = state.val;
-        let mut value_slider = canvas_with(move |size, _| {
-            gradient_slider_shape(size, (Color::BLACK, full), value_fraction, full, false)
-        })
-        .key(key_suffix(&self.key, "value-slider"))
-        .w(spectrum_size + 56.0)
-        .h(12.0)
-        .radius(radii.color_picker_slider)
-        .clip_rounded(radii.color_picker_slider)
-        .border(1.0, theme.colors.control_stroke_default)
-        .hit()
-        .cursor(Cursor::Pointer)
-        .a11y_hidden();
+        let mut value_slider = gradient_slider(
+            key_suffix(&self.key, "value-slider"),
+            spectrum_size + 56.0,
+            radii.color_picker_slider,
+            theme.colors.control_stroke_default,
+            (Color::BLACK, full),
+            value_fraction,
+            full,
+            false,
+        );
         if !disabled {
             if let Some(change) = self.on_change.clone() {
                 value_slider = value_slider.on_drag(move |s: &mut S, d: &mut Drag, _| {
@@ -418,24 +441,16 @@ impl<S: 'static> ColorPicker<S> {
         if self.alpha_slider {
             let alpha_color = state.to_color().alpha(1.0);
             let alpha_fraction = state.alpha;
-            let mut alpha = canvas_with(move |size, _| {
-                gradient_slider_shape(
-                    size,
-                    (Color::TRANSPARENT, alpha_color),
-                    alpha_fraction,
-                    alpha_color,
-                    true,
-                )
-            })
-            .key(key_suffix(&self.key, "alpha-slider"))
-            .w(spectrum_size + 56.0)
-            .h(12.0)
-            .radius(radii.color_picker_slider)
-            .clip_rounded(radii.color_picker_slider)
-            .border(1.0, theme.colors.control_stroke_default)
-            .hit()
-            .cursor(Cursor::Pointer)
-            .a11y_hidden();
+            let mut alpha = gradient_slider(
+                key_suffix(&self.key, "alpha-slider"),
+                spectrum_size + 56.0,
+                radii.color_picker_slider,
+                theme.colors.control_stroke_default,
+                (Color::TRANSPARENT, alpha_color),
+                alpha_fraction,
+                alpha_color,
+                true,
+            );
             if !disabled {
                 if let Some(change) = self.on_change.clone() {
                     alpha = alpha.on_drag(move |s: &mut S, d: &mut Drag, _| {
@@ -467,7 +482,7 @@ impl<S: 'static> ColorPicker<S> {
             .border(1.0, theme.colors.control_stroke_default);
         let hex = if let Some(edit) = self.hex_edit {
             let ink = normal_text_color(theme, visual_state);
-            let mut input = text_input(&edit, WinUiType::medeo().mono)
+            let mut input = text_input(&edit, theme.typeface().mono)
                 .key(key_suffix(&self.key, "hex-input"))
                 .single_line()
                 .color(ink)
@@ -495,7 +510,7 @@ impl<S: 'static> ColorPicker<S> {
         } else {
             hex_shell.child(
                 text(state.hex())
-                    .font(WinUiType::medeo().mono)
+                    .font(theme.typeface().mono)
                     .color(normal_text_color(theme, visual_state))
                     .a11y_hidden(),
             )
@@ -511,8 +526,9 @@ impl<S: 'static> ColorPicker<S> {
             .min_h(312.0)
             .gap(8.0);
         if let Some(header) = self.header {
-            root =
-                root.child(body_text(header, normal_text_color(theme, visual_state)).a11y_hidden());
+            root = root.child(
+                body_text(theme, header, normal_text_color(theme, visual_state)).a11y_hidden(),
+            );
         }
         root = root.child(root_col);
         root = apply_focus_visual(root, theme, radii.control);

@@ -1,7 +1,6 @@
-use std::cell::Cell;
 use std::rc::Rc;
 
-use rune::{Color, Cursor, Drag, El, Phase, Shape, Tx, canvas_with, col, el, row};
+use rune::{Color, Cursor, El, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme};
 
@@ -202,7 +201,9 @@ impl<S: 'static> CheckBox<S> {
                 .hover_fill(hover_fill)
                 .press_fill(press_fill)
                 .hover_border(hover_stroke)
-                .press_border(press_stroke);
+                .press_border(press_stroke)
+                .hover_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke())
+                .press_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke());
         }
         if checked {
             let icon = if self.state_value == CheckState::Indeterminate {
@@ -234,7 +235,8 @@ impl<S: 'static> CheckBox<S> {
         let accessible_label = self.label.clone().unwrap_or_else(|| "CheckBox".to_string());
         root = root.label(accessible_label);
         if let Some(label) = self.label {
-            root = root.child(body_text(label, normal_text_color(theme, state)).a11y_hidden());
+            root =
+                root.child(body_text(theme, label, normal_text_color(theme, state)).a11y_hidden());
         }
         root = apply_focus_visual(root, theme, radii.control);
         if !disabled {
@@ -352,44 +354,41 @@ impl<S: 'static> RadioButton<S> {
                 .hover_fill(hover_fill)
                 .press_fill(press_fill)
                 .hover_border(hover_stroke)
-                .press_border(press_stroke);
+                .press_border(press_stroke)
+                .hover_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke())
+                .press_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke());
         }
-        let hovered_dot = Rc::new(Cell::new(false));
-        let pressed_dot = Rc::new(Cell::new(false));
         if self.checked {
-            let hover_shape = Rc::clone(&hovered_dot);
-            let press_shape = Rc::clone(&pressed_dot);
+            let fast = WinUiMotion::fast_invoke();
             let dot_fill = on_accent_glyph(theme, state);
-            let dot_visual = canvas_with(move |_size, _scale| {
-                let live_state = match state {
-                    ControlState::Rest if press_shape.get() => ControlState::Pressed,
-                    ControlState::Rest if hover_shape.get() => ControlState::Hover,
-                    fixed => fixed,
-                };
-                let size = match live_state {
-                    ControlState::Hover => metrics.radio_glyph_pointer_over_size,
-                    ControlState::Pressed => metrics.radio_glyph_pressed_size,
-                    _ => metrics.radio_glyph_size,
-                };
-                Shape::new().rounded_rect(
-                    [(14.0 - size) * 0.5, (14.0 - size) * 0.5, size, size],
-                    size * 0.5,
-                    dot_fill,
-                )
-            })
-            .key(key_suffix(&self.key, "dot-visual"))
-            .size(14.0, 14.0)
-            .absolute(-1.0, -1.0)
-            .motion(WinUiMotion::fast_invoke())
-            .a11y_hidden();
             let dot_size = metrics.radio_glyph_size;
             let inset = (metrics.radio_size - dot_size) * 0.5;
+            let rest_dot = el()
+                .key(key_suffix(&self.key, "dot-rest"))
+                .size(12.0, 12.0)
+                .radius(6.0)
+                .fill(dot_fill)
+                .group_opacity(1.0, 0.0)
+                .group_motion(fast, fast)
+                .a11y_hidden();
+            let hover_dot = el()
+                .key(key_suffix(&self.key, "dot-hover"))
+                .size(14.0, 14.0)
+                .absolute(-1.0, -1.0)
+                .radius(7.0)
+                .fill(dot_fill)
+                .group_opacity(0.0, 1.0)
+                .group_motion(fast, fast)
+                .press_scale(10.0 / 14.0)
+                .press_motion(fast, fast)
+                .a11y_hidden();
             circle = circle.child(
                 el().key(key_suffix(&self.key, "dot"))
                     .size(dot_size, dot_size)
                     .absolute(inset, inset)
-                    .motion(WinUiMotion::fast_invoke())
-                    .child(dot_visual),
+                    .child(rest_dot)
+                    .child(hover_dot)
+                    .a11y_hidden(),
             );
         }
 
@@ -413,20 +412,11 @@ impl<S: 'static> RadioButton<S> {
             .unwrap_or_else(|| "RadioButton".to_string());
         root = root.label(accessible_label);
         if let Some(label) = self.label {
-            root = root.child(body_text(label, normal_text_color(theme, state)).a11y_hidden());
+            root =
+                root.child(body_text(theme, label, normal_text_color(theme, state)).a11y_hidden());
         }
         root = apply_focus_visual(root, theme, metrics.radio_size * 0.5);
         if !disabled {
-            let hover_event = Rc::clone(&hovered_dot);
-            root = root.on_hover_change(move |_s: &mut S, hovering, tx: &mut Tx| {
-                hover_event.set(hovering);
-                tx.live_only();
-            });
-            let press_event = Rc::clone(&pressed_dot);
-            root = root.on_drag(move |_s: &mut S, d: &mut Drag, tx: &mut Tx| {
-                press_event.set(d.phase != Phase::Up);
-                tx.live_only();
-            });
             if let Some(change) = self.on_change {
                 root = root.on_press(move |s: &mut S| change(s, true));
             }
@@ -490,7 +480,7 @@ impl<S: 'static> RadioButtons<S> {
         if let Some(header) = &self.header {
             root = root
                 .label(header.clone())
-                .child(body_text(header.clone(), theme.colors.text_primary).a11y_hidden());
+                .child(body_text(theme, header.clone(), theme.colors.text_primary).a11y_hidden());
         }
 
         let columns = self.max_columns.max(1);

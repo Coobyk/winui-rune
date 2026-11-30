@@ -4,7 +4,8 @@ use std::time::Duration;
 use rune::{Color, Cursor, Drag, El, Tx, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{
-    WinUiMetrics, WinUiRadii, WinUiTheme, accent_control_elevation_border, control_elevation_border,
+    WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme, accent_control_elevation_border,
+    control_elevation_border,
 };
 
 use crate::primitives::{apply_control_state, apply_elevation_border, apply_focus_visual};
@@ -69,6 +70,42 @@ fn apply_button_border(
 ) -> El {
     let high_contrast = theme.mode.is_high_contrast();
     match variant {
+        ButtonVariant::Standard | ButtonVariant::Accent if !high_contrast => {
+            let accent = variant == ButtonVariant::Accent;
+            let base = if accent {
+                theme.colors.control_stroke_on_accent_default
+            } else {
+                theme.colors.control_stroke_default
+            };
+            let elevation = if accent {
+                accent_control_elevation_border(theme.mode, &theme.colors)
+            } else {
+                control_elevation_border(theme.mode, &theme.colors)
+            };
+            let dark = theme.mode.is_dark();
+            let rim = if dark {
+                elevation.top
+            } else {
+                elevation.bottom
+            };
+            let rim_el = if dark {
+                el().pin(Some(0.0), Some(0.0), Some(0.0), None)
+                    .h(1.0)
+                    .fill(rim)
+                    .a11y_hidden()
+            } else {
+                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
+                    .h(1.0)
+                    .fill(rim)
+                    .a11y_hidden()
+            };
+            let element = element.border(1.0, base).child(rim_el);
+            if state == ControlState::Rest {
+                element.press_border(base)
+            } else {
+                element
+            }
+        }
         ButtonVariant::Standard => apply_elevation_border(
             element,
             control_elevation_border(theme.mode, &theme.colors),
@@ -111,8 +148,10 @@ fn attach_press<S: 'static>(
 }
 
 fn button_content(
+    theme: &WinUiTheme,
     label: &str,
     color: Color,
+    press_color: Color,
     leading_icon: Option<IconSource>,
     trailing_icon: Option<IconSource>,
     trailing_icon_size: f32,
@@ -124,7 +163,11 @@ fn button_content(
         if let Some(icon) = leading_icon {
             leading = leading.child(icon.el(16.0, color));
         }
-        leading = leading.child(body_text(label, color).a11y_hidden());
+        leading = leading.child(
+            body_text(theme, label, color)
+                .press_color(press_color)
+                .a11y_hidden(),
+        );
         let mut content = row().w_full().center_y().gap(8.0).child(leading);
         if let Some(icon) = trailing_icon {
             content =
@@ -136,7 +179,11 @@ fn button_content(
     if let Some(icon) = leading_icon {
         content = content.child(icon.el(16.0, color));
     }
-    content = content.child(body_text(label, color).a11y_hidden());
+    content = content.child(
+        body_text(theme, label, color)
+            .press_color(press_color)
+            .a11y_hidden(),
+    );
     if let Some(icon) = trailing_icon {
         content = content.child(icon.el(trailing_icon_size, trailing_icon_color.unwrap_or(color)));
     }
@@ -183,11 +230,29 @@ fn button_visual(
         element = element.min_w(min_width);
     }
     element = apply_control_state(element, state, rest, hover, pressed, disabled);
+    if state == ControlState::Rest {
+        let fast = WinUiMotion::fast_invoke();
+        let pressed_foreground = if variant == ButtonVariant::Accent {
+            theme.colors.text_on_accent_secondary
+        } else {
+            theme.colors.text_secondary
+        };
+        element = element
+            .press_color(pressed_foreground)
+            .hover_motion(fast, fast)
+            .press_motion(fast, fast);
+    }
     element = apply_button_border(element, theme, variant, state);
     element = apply_focus_visual(element, theme, radii.control);
     element.child(button_content(
+        theme,
         &label,
         foreground,
+        if variant == ButtonVariant::Accent {
+            theme.colors.text_on_accent_secondary
+        } else {
+            theme.colors.text_secondary
+        },
         leading_icon,
         trailing_icon,
         trailing_icon_size,
@@ -569,7 +634,7 @@ impl<S: 'static> HyperlinkButton<S> {
             theme.colors.subtle_fill_disabled,
         );
         element = apply_focus_visual(element, theme, WinUiRadii::default().control);
-        element = element.child(body_text(self.label, color).a11y_hidden());
+        element = element.child(body_text(theme, self.label, color).a11y_hidden());
         attach_press(element, disabled, self.on_press, self.on_press_tx)
     }
 }
@@ -779,7 +844,7 @@ impl<S: 'static> SplitButton<S> {
         let dropdown_key = key_suffix(&self.key, "dropdown");
         let primary_content = row()
             .center_y()
-            .child(body_text(self.label.clone(), foreground).a11y_hidden());
+            .child(body_text(theme, self.label.clone(), foreground).a11y_hidden());
         let chevron = el()
             .w(WinUiMetrics::default().split_button_secondary_size)
             .h_full()

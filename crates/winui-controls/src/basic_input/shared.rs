@@ -1,5 +1,5 @@
 use rune::{Color, El, text};
-use winui_tokens::{EdgeInsets, WinUiTheme, WinUiType};
+use winui_tokens::{EdgeInsets, WinUiTheme};
 
 use crate::ControlState;
 
@@ -22,12 +22,12 @@ pub(crate) fn winui_padding(el: El, padding: EdgeInsets) -> El {
         .pb(padding.bottom)
 }
 
-pub(crate) fn body_text(content: impl Into<String>, color: Color) -> El {
-    text(content).font(WinUiType::medeo().body).color(color)
+pub(crate) fn body_text(theme: &WinUiTheme, content: impl Into<String>, color: Color) -> El {
+    text(content).font(theme.typeface().body).color(color)
 }
 
-pub(crate) fn caption_text(content: impl Into<String>, color: Color) -> El {
-    text(content).font(WinUiType::medeo().caption).color(color)
+pub(crate) fn caption_text(theme: &WinUiTheme, content: impl Into<String>, color: Color) -> El {
+    text(content).font(theme.typeface().caption).color(color)
 }
 
 pub(crate) fn normal_text_color(theme: &WinUiTheme, state: ControlState) -> Color {

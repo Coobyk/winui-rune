@@ -191,7 +191,7 @@ impl<S: 'static> ComboBox<S> {
             .center_y()
             .justify_between()
             .child(
-                body_text(shown, text_color)
+                body_text(theme, shown, text_color)
                     .key(key_suffix(&self.key, "text"))
                     .truncate()
                     .grow(1.0)
@@ -296,7 +296,7 @@ impl<S: 'static> ComboBox<S> {
                     .px(metrics.combo_item_padding.right)
                     .pt(metrics.combo_item_padding.top)
                     .pb(metrics.combo_item_padding.bottom)
-                    .child(body_text(item.text.clone(), color).a11y_hidden());
+                    .child(body_text(theme, item.text.clone(), color).a11y_hidden());
                 row_el = if selected {
                     row_el
                         .fill(theme.colors.subtle_fill_secondary)
@@ -353,7 +353,7 @@ impl<S: 'static> ComboBox<S> {
 
         let mut root = col().key(self.key).gap(8.0);
         if let Some(header) = self.header {
-            root = root.child(body_text(header, theme.colors.text_primary).a11y_hidden());
+            root = root.child(body_text(theme, header, theme.colors.text_primary).a11y_hidden());
         }
         root.child(trigger).disabled(disabled)
     }

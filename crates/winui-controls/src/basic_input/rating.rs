@@ -168,6 +168,7 @@ impl<S: 'static> RatingControl<S> {
         if let Some(caption) = self.caption {
             content = content.child(
                 caption_text(
+                    theme,
                     caption,
                     if disabled {
                         theme.colors.text_disabled
