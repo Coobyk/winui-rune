@@ -139,6 +139,195 @@ pub fn apply_elevation_border(el: El, border: ElevationBorder, width: f32) -> El
     }
 }
 
+/// Interpolates two stroke colors the way XAML's `LinearGradientBrush` blends its stops:
+/// per channel in sRGB-encoded space, alpha linearly. `Color` stores linear-light channels,
+/// so the mix decodes to sRGB first and re-encodes back to linear.
+fn mix_stroke_srgb(first: Color, last: Color, t: f32) -> Color {
+    fn enc(c: f32) -> f32 {
+        let c = c.clamp(0.0, 1.0);
+        if c <= 0.003_130_8 {
+            c * 12.92
+        } else {
+            1.055 * c.powf(1.0 / 2.4) - 0.055
+        }
+    }
+    fn dec(c: f32) -> f32 {
+        let c = c.clamp(0.0, 1.0);
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    let lerp = |a: f32, b: f32| a + (b - a) * t;
+    Color {
+        r: dec(lerp(enc(first.r), enc(last.r))),
+        g: dec(lerp(enc(first.g), enc(last.g))),
+        b: dec(lerp(enc(first.b), enc(last.b))),
+        a: lerp(first.a, last.a),
+    }
+}
+
+/// The effective per-zone colors of WinUI's absolute 3 px elevation ramp.
+///
+/// `ControlElevationBorderBrush` is a `LinearGradientBrush` with `MappingMode="Absolute"`,
+/// `StartPoint="0,0"`, `EndPoint="0,3"`: gradient stop offset 0.33 is the rim color, offset
+/// 1.0 the body color. Absolute offsets mean the ramp completes 3 px below the rim no matter
+/// how tall the control is: the rim's first pixel row shows the flat rim color (offsets below
+/// 0.33 clamp to the first stop), the next two rows blend toward the body color, and
+/// everything 3 px or further from the rim is the flat body color. The returned tuple is
+/// `(rim_flat, blend_near, blend_far, body)` covering vertical pixel rows `[0,1)`, `[1,2)`,
+/// `[2,3)` and `[3,..)` of the control measured from the rim end.
+pub fn elevation_ramp_stops(rim: Color, body: Color) -> (Color, Color, Color, Color) {
+    // Blend fraction of the absolute ramp at band centre `y` pixels from the rim:
+    // `offset = y / 3`, then the XAML interpolation between stops at 0.33 and 1.0.
+    let fraction = |y: f32| ((y / 3.0 - 0.33) / 0.67).clamp(0.0, 1.0);
+    (
+        rim,
+        mix_stroke_srgb(rim, body, fraction(1.5)),
+        mix_stroke_srgb(rim, body, fraction(2.5)),
+        body,
+    )
+}
+
+/// One horizontal band of an elevation ring: a hard-clipped strip holding a correctly curved
+/// ring segment. The strip pins horizontally to the control's edges and vertically between
+/// `strip_top` and `strip_bottom` (a free edge plus `strip_height` fixes the band's height).
+/// Inside it the ring child pins vertically between `ring_top` and `ring_bottom` — negative
+/// insets reach past the strip onto the control's own edges, so pinning both stretches the
+/// ring exactly over the control without knowing its height; a free bottom edge plus
+/// `ring_height` anchors the ring's own top corners where only those are visible. `corners`
+/// selects which ring corners are rounded. The strip's rectangular clip hides the rest of the
+/// ring, including its far horizontal edge.
+#[allow(clippy::too_many_arguments)]
+fn elevation_band(
+    width: f32,
+    radius: f32,
+    color: Color,
+    press_color: Option<Color>,
+    strip_top: Option<f32>,
+    strip_bottom: Option<f32>,
+    strip_height: Option<f32>,
+    ring_top: Option<f32>,
+    ring_bottom: Option<f32>,
+    corners: [f32; 4],
+) -> El {
+    let mut ring = el()
+        .pin(Some(0.0), ring_top, Some(0.0), ring_bottom)
+        .corners(corners)
+        .border(width, color)
+        .a11y_hidden();
+    if ring_top.is_none() || ring_bottom.is_none() {
+        ring = ring.h(8.0);
+    }
+    if let Some(press) = press_color {
+        ring = ring.press_border(press);
+    }
+    let mut strip = el().pin(Some(0.0), strip_top, Some(0.0), strip_bottom);
+    if let Some(height) = strip_height {
+        strip = strip.h(height);
+    }
+    strip.clip_rounded(0.0).a11y_hidden().child(ring)
+}
+
+/// Paints WinUI's absolute 3 px elevation border ring into `host` as out-of-flow children.
+///
+/// Unlike a CSS border (and Rune's own `.border`), a WinUI control border does not composite
+/// over the control's fill: the fill is inset inside the ring and the ring composites directly
+/// over whatever is behind the control. `host` must therefore carry no fill of its own; the
+/// inset fill is the caller's separate child. `rim` is the offset-0.33 stop color and `body`
+/// the offset-1.0 stop color. With `inverted` (the XAML `ScaleY=-1` brushes: light-theme
+/// control borders and accent borders in both themes) the ramp is anchored at the control's
+/// bottom edge instead of its top.
+///
+/// `press_color`, when set, flattens every band to one pressed stroke while pressed, matching
+/// WinUI's pressed-state contour drop.
+pub fn apply_elevation_ring(
+    host: El,
+    rim: Color,
+    body: Color,
+    width: f32,
+    radius: f32,
+    inverted: bool,
+    press_color: Option<Color>,
+) -> El {
+    let (rim_flat, near, far, flat_body) = elevation_ramp_stops(rim, body);
+    if rim == body {
+        // Uniform stroke: one plain full ring, no band structure.
+        let mut ring = el()
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .corners([radius; 4])
+            .border(width, rim)
+            .a11y_hidden();
+        if let Some(press) = press_color {
+            ring = ring.press_border(press);
+        }
+        return host.child(ring);
+    }
+    let rounded_top = [radius, radius, 0.0, 0.0];
+    let rounded_bottom = [0.0, 0.0, radius, radius];
+    if inverted {
+        // Ramp anchored at the bottom edge: bands measured upward from the bottom.
+        host
+            // Body ring over the whole control, visible above the bottom 3 px.
+            .child(elevation_band(
+                width, radius, flat_body, press_color,
+                Some(0.0), Some(3.0), None,
+                Some(0.0), Some(-3.0), [radius; 4],
+            ))
+            // Blend bands climbing toward the rim: rows [H-3,H-2) and [H-2,H-1).
+            .child(elevation_band(
+                width, radius, far, press_color,
+                None, Some(2.0), Some(1.0),
+                None, Some(-2.0), rounded_bottom,
+            ))
+            .child(elevation_band(
+                width, radius, near, press_color,
+                None, Some(1.0), Some(1.0),
+                None, Some(-1.0), rounded_bottom,
+            ))
+            // Flat rim row [H-1,H).
+            .child(elevation_band(
+                width, radius, rim_flat, press_color,
+                None, Some(0.0), Some(1.0),
+                None, Some(0.0), rounded_bottom,
+            ))
+    } else {
+        host
+            // Body ring over the whole control, visible below y=3.
+            .child(elevation_band(
+                width, radius, flat_body, press_color,
+                Some(3.0), Some(0.0), None,
+                Some(-3.0), Some(0.0), [radius; 4],
+            ))
+            // Blend bands rows [2,3) and [1,2).
+            .child(elevation_band(
+                width, radius, far, press_color,
+                Some(2.0), None, Some(1.0),
+                Some(-2.0), None, rounded_top,
+            ))
+            .child(elevation_band(
+                width, radius, near, press_color,
+                Some(1.0), None, Some(1.0),
+                Some(-1.0), None, rounded_top,
+            ))
+            // Flat rim row [0,1).
+            .child(elevation_band(
+                width, radius, rim_flat, press_color,
+                Some(0.0), None, Some(1.0),
+                Some(0.0), None, rounded_top,
+            ))
+    }
+}
+
+/// The inset fill child pairing for [`apply_elevation_ring`]: pinned inside the ring by the
+/// border width with the ring's inner corner radius, so the fill never runs under the ring.
+pub fn elevation_inset_fill(fill_child: El, width: f32, radius: f32) -> El {
+    fill_child
+        .pin(Some(width), Some(width), Some(width), Some(width))
+        .corners([(radius - width).max(0.0); 4])
+}
+
 /// Applies an elevation contour and flattens it to `pressed_border` while pressed.
 ///
 /// WinUI drops the raised gradient contour during press: neutral controls use a flat

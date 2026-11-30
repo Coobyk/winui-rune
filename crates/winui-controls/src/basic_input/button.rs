@@ -9,7 +9,8 @@ use winui_tokens::{
 };
 
 use crate::primitives::{
-    apply_control_state, apply_control_state_instant, apply_elevation_border, apply_focus_visual,
+    apply_control_state, apply_control_state_instant, apply_elevation_border, apply_elevation_ring,
+    apply_focus_visual, elevation_inset_fill,
 };
 use crate::{ControlState, IconSource};
 
@@ -64,6 +65,26 @@ fn content_color(theme: &WinUiTheme, variant: ButtonVariant, state: ControlState
     }
 }
 
+/// The elevation-ring stops of a button variant: `(rim, body, inverted)`. The rim is the
+/// brush's offset-0.33 stop (the control stroke secondary), the body the offset-1.0 stop.
+/// Light themes invert the control brush vertically; the accent brush is inverted in both
+/// themes (`ScaleY=-1` in `generic.xaml`).
+fn button_ring_stops(theme: &WinUiTheme, variant: ButtonVariant) -> (Color, Color, bool) {
+    let c = &theme.colors;
+    match variant {
+        ButtonVariant::Accent => (
+            c.control_stroke_on_accent_secondary,
+            c.control_stroke_on_accent_default,
+            true,
+        ),
+        _ => (
+            c.control_stroke_secondary,
+            c.control_stroke_default,
+            !theme.mode.is_dark(),
+        ),
+    }
+}
+
 fn apply_button_border(
     element: El,
     theme: &WinUiTheme,
@@ -73,40 +94,9 @@ fn apply_button_border(
     let high_contrast = theme.mode.is_high_contrast();
     match variant {
         ButtonVariant::Standard | ButtonVariant::Accent if !high_contrast => {
-            let accent = variant == ButtonVariant::Accent;
-            let base = if accent {
-                theme.colors.control_stroke_on_accent_default
-            } else {
-                theme.colors.control_stroke_default
-            };
-            let elevation = if accent {
-                accent_control_elevation_border(theme.mode, &theme.colors)
-            } else {
-                control_elevation_border(theme.mode, &theme.colors)
-            };
-            let dark = theme.mode.is_dark();
-            let rim = if dark {
-                elevation.top
-            } else {
-                elevation.bottom
-            };
-            let rim_el = if dark {
-                el().pin(Some(0.0), Some(0.0), Some(0.0), None)
-                    .h(1.0)
-                    .fill(rim)
-                    .a11y_hidden()
-            } else {
-                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(1.0)
-                    .fill(rim)
-                    .a11y_hidden()
-            };
-            let element = element.border(1.0, base).child(rim_el);
-            if state == ControlState::Rest {
-                element.press_border(base)
-            } else {
-                element
-            }
+            let (rim, body, inverted) = button_ring_stops(theme, variant);
+            let press = (state == ControlState::Rest).then_some(body);
+            apply_elevation_ring(element, rim, body, 1.0, WinUiRadii::default().control, inverted, press)
         }
         ButtonVariant::Standard => apply_elevation_border(
             element,
@@ -212,19 +202,21 @@ fn button_visual(
     let (rest, hover, pressed, disabled) = fills(theme, variant);
     let foreground = content_color(theme, variant, state);
 
+    // The host stays transparent and carries no padding: WinUI does not composite a control's
+    // border over its fill, so the fill lives on its own child inset inside the elevation
+    // ring, and the ring bands pin to the host's edges. The content padding moves onto the
+    // content row itself, keeping layout identical while leaving the host unpadded so the
+    // pinned ring and fill align with the host's outer box.
     let mut element = el()
         .key(key)
         .role("button")
         .label(label.clone())
         .min_h(metrics.button_min_height)
         .center()
-        .radius(radii.control)
-        .clip_rounded(radii.control)
         .hit()
         .focusable(!is_disabled(state))
         .press_on_return()
         .cursor(Cursor::Pointer);
-    element = super::shared::winui_padding(element, metrics.button_padding);
     if let Some(width) = width {
         element = element.w(width);
     }
@@ -233,26 +225,36 @@ fn button_visual(
     }
     // Frame-verified against native WinUI 3: accent fills re-tint one shared brush's
     // opacity and snap instantly, while neutral fills swap brush resources over 83 ms.
+    let mut fill_child = el().a11y_hidden();
     if variant == ButtonVariant::Accent {
-        element = apply_control_state_instant(element, state, rest, hover, pressed, disabled);
+        fill_child = apply_control_state_instant(fill_child, state, rest, hover, pressed, disabled);
     } else {
-        element = apply_control_state(element, state, rest, hover, pressed, disabled);
+        fill_child = apply_control_state(fill_child, state, rest, hover, pressed, disabled);
     }
-    if state == ControlState::Rest {
+    if state == ControlState::Rest && variant != ButtonVariant::Accent {
         let fast = WinUiMotion::fast_invoke();
+        fill_child = fill_child.hover_motion(fast, fast).press_motion(fast, fast);
+    }
+    fill_child = match variant {
+        ButtonVariant::Standard | ButtonVariant::Accent => {
+            elevation_inset_fill(fill_child, 1.0, radii.control)
+        }
+        ButtonVariant::Subtle => fill_child
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .corners([radii.control; 4]),
+    };
+    element = element.child(fill_child);
+    if state == ControlState::Rest {
         let pressed_foreground = if variant == ButtonVariant::Accent {
             theme.colors.text_on_accent_secondary
         } else {
             theme.colors.text_secondary
         };
         element = element.press_color(pressed_foreground);
-        if variant != ButtonVariant::Accent {
-            element = element.hover_motion(fast, fast).press_motion(fast, fast);
-        }
     }
     element = apply_button_border(element, theme, variant, state);
     element = apply_focus_visual(element, theme, radii.control);
-    element.child(button_content(
+    let content = button_content(
         theme,
         &label,
         foreground,
@@ -266,7 +268,8 @@ fn button_visual(
         trailing_icon_size,
         trailing_icon_color,
         content_grows,
-    ))
+    );
+    element.child(super::shared::winui_padding(content, metrics.button_padding))
 }
 
 /// Standard WinUI `Button` builder.
