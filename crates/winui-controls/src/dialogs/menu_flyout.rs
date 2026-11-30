@@ -1,14 +1,14 @@
 //! WinUI 3 MenuFlyout and context-menu surface.
 
-use rune::{Align, Cursor, El, Shape, Side, canvas, col, el, row};
+use rune::{Align, Cursor, El, ScrollSpec, Shape, Side, canvas, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiTheme, WinUiType};
 
-use crate::{
-    ControlState, IconSource, OverlayLayer, apply_control_state, apply_focus_visual, surface_flyout,
-};
+use crate::{ControlState, IconSource, OverlayLayer, apply_control_state, apply_focus_visual};
 
-use super::{Action, action, light_dismiss_layer, pad_insets};
+use super::{
+    Action, action, escape_dismiss, light_dismiss_layer, pad_insets, surface_flyout_column,
+};
 
 /// One interactive or structural entry in a [`MenuFlyout`].
 ///
@@ -163,6 +163,16 @@ fn compose_invoke<S: 'static>(
     })
 }
 
+fn reserves_leading_lane<S: 'static>(entry: &MenuFlyoutEntry<S>) -> bool {
+    match entry {
+        MenuFlyoutEntry::Item { icon, .. } | MenuFlyoutEntry::SubItem { icon, .. } => {
+            icon.is_some()
+        }
+        MenuFlyoutEntry::Toggle { .. } | MenuFlyoutEntry::Radio { .. } => true,
+        MenuFlyoutEntry::Separator => false,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn menu_item_element<S: 'static>(
     menu_key: &str,
@@ -170,6 +180,7 @@ fn menu_item_element<S: 'static>(
     text: String,
     role: &'static str,
     leading: Option<El>,
+    reserve_leading: bool,
     shortcut: Option<String>,
     trailing_chevron: bool,
     checked: Option<bool>,
@@ -239,12 +250,14 @@ fn menu_item_element<S: 'static>(
             .on_press(move |s: &mut S| press_invoke(s));
     }
 
-    item.push_child(
-        el().size(24.0, 20.0)
-            .center()
-            .child(leading.unwrap_or_else(el))
-            .a11y_hidden(),
-    );
+    if reserve_leading {
+        item.push_child(
+            el().size(24.0, 20.0)
+                .center()
+                .child(leading.unwrap_or_else(el))
+                .a11y_hidden(),
+        );
+    }
     item.push_child(
         crate::winui_text(text, typeface.body, ink)
             .grow(1.0)
@@ -258,11 +271,12 @@ fn menu_item_element<S: 'static>(
         );
     }
     if trailing_chevron {
-        item.push_child(
-            FluentIcon::ChevronRight
-                .el(10.0, ink)
-                .ml(metrics.menu_flyout_item_chevron_margin.left),
-        );
+        let chevron_ink = if disabled {
+            theme.colors.text_disabled
+        } else {
+            theme.colors.text_secondary
+        };
+        item.push_child(FluentIcon::ChevronRight.el(12.0, chevron_ink).ml(24.0));
     }
     item
 }
@@ -411,7 +425,8 @@ impl<S: 'static> MenuFlyout<S> {
         let close_on_invoke = self.close_on_invoke;
         let on_dismiss = self.on_dismiss;
 
-        let mut surface = surface_flyout(&theme)
+        let reserve_leading = self.entries.iter().any(reserves_leading_lane);
+        let surface = surface_flyout_column(&theme)
             .key(key.clone())
             .role("menu")
             .hit()
@@ -421,7 +436,12 @@ impl<S: 'static> MenuFlyout<S> {
             .max_w(metrics.flyout_max_width)
             .max_h(metrics.flyout_max_height)
             .padding(4.0);
-        let mut items = col().key(format!("{key}-items")).w_full();
+        let mut items = col()
+            .key(format!("{key}-items"))
+            .w_full()
+            .shrink()
+            .min_h(0.0)
+            .scroll(ScrollSpec::default());
 
         for (index, entry) in self.entries.into_iter().enumerate() {
             let element = match entry {
@@ -445,6 +465,7 @@ impl<S: 'static> MenuFlyout<S> {
                         text,
                         "menuitem",
                         leading,
+                        reserve_leading,
                         shortcut,
                         false,
                         None,
@@ -474,6 +495,7 @@ impl<S: 'static> MenuFlyout<S> {
                         text,
                         "menuitemcheckbox",
                         leading,
+                        reserve_leading,
                         shortcut,
                         false,
                         Some(checked),
@@ -490,14 +512,15 @@ impl<S: 'static> MenuFlyout<S> {
                     disabled,
                     on_select,
                 } => {
+                    let dot_fill = if disabled {
+                        theme.colors.text_disabled
+                    } else {
+                        theme.colors.text_primary
+                    };
                     let leading = selected.then(|| {
-                        canvas(Shape::new().rounded_rect(
-                            [0.0, 0.0, 6.0, 6.0],
-                            3.0,
-                            theme.colors.text_primary,
-                        ))
-                        .size(6.0, 6.0)
-                        .a11y_hidden()
+                        canvas(Shape::new().rounded_rect([0.0, 0.0, 6.0, 6.0], 3.0, dot_fill))
+                            .size(6.0, 6.0)
+                            .a11y_hidden()
                     });
                     menu_item_element(
                         &key,
@@ -505,6 +528,7 @@ impl<S: 'static> MenuFlyout<S> {
                         text,
                         "menuitemradio",
                         leading,
+                        reserve_leading,
                         None,
                         false,
                         Some(selected),
@@ -533,6 +557,7 @@ impl<S: 'static> MenuFlyout<S> {
                         text,
                         "menuitem",
                         leading,
+                        reserve_leading,
                         None,
                         true,
                         None,
@@ -547,8 +572,7 @@ impl<S: 'static> MenuFlyout<S> {
             items.push_child(element);
         }
 
-        surface = surface.child(items);
-        surface
+        escape_dismiss(surface.child(items), on_dismiss)
     }
 
     /// Mounts a transparent light-dismiss layer and the menu anchored to `anchor_key`.
@@ -576,8 +600,15 @@ impl<S: 'static> MenuFlyout<S> {
         let light_dismiss = self.light_dismiss;
         let on_dismiss = self.on_dismiss.clone();
         let surface = self.build_surface();
+        let point_anchor_key = format!("{key}-point-anchor");
 
-        let positioned = surface.absolute(x, y);
+        overlays.push(
+            el().key(point_anchor_key.clone())
+                .absolute(x, y)
+                .size(0.0, 0.0)
+                .a11y_hidden(),
+        );
+        let positioned = surface.anchored_fit(point_anchor_key, Side::Bottom, Align::Start, 0.0);
         if light_dismiss {
             overlays
                 .push(light_dismiss_layer(format!("{key}-scrim"), on_dismiss).child(positioned));

@@ -73,8 +73,10 @@ impl Tooltip {
         let high_contrast = self.theme.mode.is_high_contrast();
         let fill = if self.solid || high_contrast {
             self.theme.colors.solid_bg_tertiary
+        } else if self.theme.mode.is_dark() {
+            self.theme.colors.acrylic_default_fallback.alpha(0.88)
         } else {
-            self.theme.colors.acrylic_default_fallback
+            self.theme.colors.acrylic_default_fallback.alpha(0.92)
         };
         let blur = BackdropMaterial::Acrylic
             .spec(self.theme.mode, &self.theme.colors)

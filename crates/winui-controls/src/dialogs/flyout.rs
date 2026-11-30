@@ -1,11 +1,13 @@
 //! Anchored WinUI 3 Flyout surface.
 
-use rune::{Align, El, Side, el};
+use rune::{Align, El, ScrollSpec, Side, col, el};
 use winui_tokens::{WinUiMetrics, WinUiTheme};
 
-use crate::{OverlayLayer, surface_flyout};
+use crate::OverlayLayer;
 
-use super::{Action, action, light_dismiss_layer, pad_insets};
+use super::{
+    Action, action, escape_dismiss, light_dismiss_layer, pad_insets, surface_flyout_column,
+};
 
 /// WinUI 3 Flyout builder.
 ///
@@ -78,8 +80,8 @@ impl<S: 'static> Flyout<S> {
     /// Builds the flyout surface without positioning it, for inline gallery previews.
     pub fn build_surface(self) -> El {
         let metrics = WinUiMetrics::default();
-        let mut surface = surface_flyout(&self.theme)
-            .key(self.key)
+        let mut surface = surface_flyout_column(&self.theme)
+            .key(self.key.clone())
             .hit()
             .on_press(|_: &mut S| {})
             .self_start()
@@ -92,7 +94,13 @@ impl<S: 'static> Flyout<S> {
         if let Some(label) = self.label {
             surface = surface.label(label);
         }
-        surface.child(self.content)
+        let content_scroll = col()
+            .key(format!("{}-content-scroll", self.key))
+            .shrink()
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .child(self.content);
+        escape_dismiss(surface.child(content_scroll), self.on_dismiss)
     }
 
     /// Mounts a transparent light-dismiss layer and the anchored flyout above it.

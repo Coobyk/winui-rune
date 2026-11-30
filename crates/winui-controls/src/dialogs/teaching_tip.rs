@@ -1,6 +1,6 @@
 //! WinUI 3 TeachingTip with hero content, close affordance, actions, and directional tail.
 
-use rune::{Align, Cursor, El, Shape, Side, Transition, canvas, col, el, row};
+use rune::{Align, Cursor, El, LineCap, ScrollSpec, Shape, Side, Transition, canvas, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme, WinUiType};
 
@@ -9,9 +9,10 @@ use crate::{
     apply_focus_visual,
 };
 
-use super::{Action, ButtonVisual, action, light_dismiss_layer, winui_button};
+use super::{Action, ButtonVisual, action, escape_dismiss, light_dismiss_layer, winui_button};
 
 fn close_x<S: 'static>(key: String, theme: &WinUiTheme, on_close: Action<S>) -> El {
+    let size = WinUiMetrics::default().teachingtip_alternate_close_button_size;
     let button = el()
         .key(key)
         .role("button")
@@ -20,7 +21,7 @@ fn close_x<S: 'static>(key: String, theme: &WinUiTheme, on_close: Action<S>) -> 
         .press_on_return()
         .hit()
         .cursor(Cursor::Pointer)
-        .size(32.0, 32.0)
+        .size(size, size)
         .center()
         .radius(4.0);
     let button = apply_control_state(
@@ -33,37 +34,60 @@ fn close_x<S: 'static>(key: String, theme: &WinUiTheme, on_close: Action<S>) -> 
     );
     apply_focus_visual(button, theme, 4.0)
         .on_press(move |s: &mut S| on_close(s))
-        .child(FluentIcon::Dismiss.el(10.0, theme.colors.text_primary))
+        .child(FluentIcon::Dismiss.el(16.0, theme.colors.text_primary))
 }
 
-fn tail_shape(side: Side, color: rune::Color) -> El {
-    let (size, points): ((f32, f32), Vec<[f32; 2]>) = match side {
-        Side::Top => ((16.0, 8.0), vec![[8.0, 0.0], [16.0, 8.0], [0.0, 8.0]]),
-        Side::Bottom => ((16.0, 8.0), vec![[0.0, 0.0], [16.0, 0.0], [8.0, 8.0]]),
-        Side::Left => ((8.0, 16.0), vec![[0.0, 8.0], [8.0, 0.0], [8.0, 16.0]]),
-        Side::Right => ((8.0, 16.0), vec![[0.0, 0.0], [8.0, 8.0], [0.0, 16.0]]),
+fn tail_shape(side: Side, fill: rune::Color, stroke: rune::Color) -> El {
+    let (size, fill_points, stroke_points): ((f32, f32), Vec<[f32; 2]>, Vec<[f32; 2]>) = match side
+    {
+        Side::Top => (
+            (20.0, 10.0),
+            vec![[10.0, 0.0], [20.0, 10.0], [0.0, 10.0]],
+            vec![[0.0, 10.0], [10.0, 0.0], [20.0, 10.0]],
+        ),
+        Side::Bottom => (
+            (20.0, 10.0),
+            vec![[0.0, 0.0], [20.0, 0.0], [10.0, 10.0]],
+            vec![[0.0, 0.0], [10.0, 10.0], [20.0, 0.0]],
+        ),
+        Side::Left => (
+            (10.0, 20.0),
+            vec![[0.0, 10.0], [10.0, 0.0], [10.0, 20.0]],
+            vec![[10.0, 0.0], [0.0, 10.0], [10.0, 20.0]],
+        ),
+        Side::Right => (
+            (10.0, 20.0),
+            vec![[0.0, 0.0], [10.0, 10.0], [0.0, 20.0]],
+            vec![[0.0, 0.0], [10.0, 10.0], [0.0, 20.0]],
+        ),
     };
-    canvas(Shape::new().fill(points, color))
-        .size(size.0, size.1)
-        .a11y_hidden()
+    canvas(Shape::new().fill(fill_points, fill).stroke_with(
+        stroke_points,
+        false,
+        1.0,
+        LineCap::Round,
+        stroke,
+    ))
+    .size(size.0, size.1)
+    .a11y_hidden()
 }
 
-fn attach_tail(card: El, side: Side, color: rune::Color, key: &str) -> El {
-    let tail = tail_shape(side, color).key(format!("{key}-tail"));
+fn attach_tail(card: El, side: Side, fill: rune::Color, stroke: rune::Color, key: &str) -> El {
+    let tail = tail_shape(side, fill, stroke).key(format!("{key}-tail"));
     match side {
-        Side::Top => col().items_center().child(tail).child(card),
-        Side::Bottom => col().items_center().child(card).child(tail),
-        Side::Left => row().center_y().child(tail).child(card),
-        Side::Right => row().center_y().child(card).child(tail),
+        Side::Top => col().items_center().child(tail).child(card.mt(-1.0)),
+        Side::Bottom => col().items_center().child(card).child(tail.mt(-1.0)),
+        Side::Left => row().center_y().child(tail).child(card.ml(-1.0)),
+        Side::Right => row().center_y().child(card).child(tail.ml(-1.0)),
     }
 }
 
 /// WinUI 3 TeachingTip builder.
 ///
 /// Width is constrained to WinUI's 320–336 px range. The card uses the solid tertiary flyout
-/// surface (the non-transient TeachingTip surface), 8 px overlay corners, flyout stroke and
-/// elevation, optional edge-to-edge hero content, a 10 px Dismiss close glyph, BodyStrong title,
-/// secondary Body subtitle, and right-aligned standard/accent action buttons.
+/// surface (the non-transient TeachingTip surface), 8 px overlay corners, the default surface
+/// stroke and flyout elevation, optional edge-to-edge hero content, a 16 px Dismiss close glyph,
+/// BodyStrong title, secondary Body subtitle, and right-aligned standard/accent action buttons.
 pub struct TeachingTip<S: 'static> {
     theme: WinUiTheme,
     key: String,
@@ -202,7 +226,7 @@ impl<S: 'static> TeachingTip<S> {
             .max_h(metrics.teachingtip_max_height)
             .radius(8.0)
             .fill(surface_color)
-            .border(1.0, theme.colors.surface_stroke_flyout)
+            .border(1.0, theme.colors.surface_stroke_default)
             .hit()
             .on_press(|_: &mut S| {})
             .transition(Transition::opacity().combined(Transition::scale(0.96)));
@@ -233,7 +257,7 @@ impl<S: 'static> TeachingTip<S> {
             );
         }
 
-        let mut heading = row().w_full().center_y().gap(8.0).pr(28.0);
+        let mut heading = row().w_full().center_y().gap(8.0).pr(32.0);
         if let Some(icon) = self.icon {
             heading.push_child(
                 el().size(20.0, 20.0)
@@ -246,6 +270,9 @@ impl<S: 'static> TeachingTip<S> {
         let mut content = col()
             .key(format!("{}-content", self.key))
             .w_full()
+            .shrink()
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
             .padding(metrics.teachingtip_content_margin)
             .child(heading);
 
@@ -291,7 +318,13 @@ impl<S: 'static> TeachingTip<S> {
         );
 
         if let Some(tail) = self.tail {
-            attach_tail(card, tail, surface_color, &self.key)
+            attach_tail(
+                card,
+                tail,
+                surface_color,
+                theme.colors.surface_stroke_default,
+                &self.key,
+            )
         } else {
             card
         }
@@ -306,6 +339,11 @@ impl<S: 'static> TeachingTip<S> {
         let light_dismiss = self.light_dismiss;
         let on_close = self.on_close.clone();
         let card = self.build_card();
+        let card = if light_dismiss {
+            escape_dismiss(card, on_close.clone())
+        } else {
+            card
+        };
 
         let positioned = card.anchored_fit(anchor_key.into(), side, align, gap);
         if light_dismiss {

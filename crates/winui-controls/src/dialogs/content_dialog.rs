@@ -1,9 +1,9 @@
 //! WinUI 3 `ContentDialog` with the two-zone content/command-bar anatomy.
 
-use rune::{Color, El, Transition, col, el, row};
+use rune::{Color, El, ScrollSpec, Transition, col, el, row};
 use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme, WinUiType};
 
-use crate::{OverlayLayer, apply_elevation_shadow, divider_h};
+use crate::{OverlayLayer, apply_elevation_shadow};
 
 use super::{Action, ButtonVisual, action, winui_button};
 
@@ -132,10 +132,11 @@ impl<S: 'static> ContentDialog<S> {
         self
     }
 
-    /// Enables or disables Escape/backdrop dismissal when mounted.
+    /// Enables or disables dismissal by a press outside the dialog when mounted.
     ///
-    /// The callback installed with [`Self::on_dismiss`] performs the actual state transition;
-    /// this method only controls whether the modal asks for dismissal.
+    /// Escape is controlled by the modal close affordance instead: when [`Self::on_dismiss`] is
+    /// installed, Escape requests that close regardless of this flag. The callback performs the
+    /// actual state transition; this method only controls outside-click dismissal.
     pub fn light_dismiss(mut self, enabled: bool) -> Self {
         self.light_dismiss = enabled;
         self
@@ -181,14 +182,18 @@ impl<S: 'static> ContentDialog<S> {
         let typeface = WinUiType::medeo();
         let title_text = self.title.clone();
 
+        let button_count = usize::from(self.primary.is_some())
+            + usize::from(self.secondary.is_some())
+            + usize::from(self.close.is_some());
+
         let mut content_zone = col()
             .key(format!("{}-content-zone", self.key))
             .w_full()
-            .grow(1.0)
+            .shrink()
             .min_h(0.0)
             .padding(24.0)
             .gap(12.0)
-            .fill(theme.colors.solid_bg_tertiary)
+            .fill(theme.colors.layer_fill_alt)
             .clip_corners([8.0, 8.0, 0.0, 0.0]);
 
         if let Some(title) = self.title {
@@ -200,22 +205,26 @@ impl<S: 'static> ContentDialog<S> {
             );
         }
         if let Some(body) = self.body {
-            match body {
+            let body_content = match body {
                 ContentDialogBody::Text(body) => {
-                    content_zone.push_child(
-                        crate::winui_text(body, typeface.body, theme.colors.text_primary)
-                            .key(format!("{}-body", self.key))
-                            .wrap(),
-                    );
+                    crate::winui_text(body, typeface.body, theme.colors.text_primary)
+                        .key(format!("{}-body", self.key))
+                        .wrap()
                 }
-                ContentDialogBody::Element(content) => {
-                    content_zone.push_child(
-                        el().key(format!("{}-body", self.key))
-                            .w_full()
-                            .child(content),
-                    );
-                }
-            }
+                ContentDialogBody::Element(content) => el()
+                    .key(format!("{}-body", self.key))
+                    .w_full()
+                    .child(content),
+            };
+            content_zone.push_child(
+                col()
+                    .key(format!("{}-body-scroll", self.key))
+                    .w_full()
+                    .shrink()
+                    .min_h(0.0)
+                    .scroll(ScrollSpec::default())
+                    .child(body_content),
+            );
         }
 
         let mut shell = col()
@@ -235,20 +244,46 @@ impl<S: 'static> ContentDialog<S> {
         shell = apply_elevation_shadow(shell, &theme, ElevationLevel::Dialog);
         shell.push_child(content_zone);
 
-        let button_count = usize::from(self.primary.is_some())
-            + usize::from(self.secondary.is_some())
-            + usize::from(self.close.is_some());
+        let mut top_overlay_extension = el()
+            .key(format!("{}-top-overlay-extension", self.key))
+            .w_full()
+            .grow(1.0)
+            .fill(theme.colors.layer_fill_alt)
+            .a11y_hidden();
+        if button_count == 0 {
+            top_overlay_extension = top_overlay_extension.corners([0.0, 0.0, 8.0, 8.0]);
+        }
+        shell.push_child(top_overlay_extension);
+
         if button_count > 0 {
-            shell.push_child(divider_h(&theme).key(format!("{}-divider", self.key)));
-            let mut commands = row()
+            shell.push_child(
+                el().key(format!("{}-divider", self.key))
+                    .h(1.0)
+                    .w_full()
+                    .fill(theme.colors.card_stroke_default)
+                    .a11y_hidden(),
+            );
+            let commands_base = if button_count == 1 {
+                el().equal_columns(2)
+            } else {
+                row()
+            };
+            let mut commands = commands_base
                 .key(format!("{}-command-bar", self.key))
                 .w_full()
                 .padding(24.0)
                 .gap(8.0)
                 .fill(theme.colors.solid_bg_base)
                 .clip_corners([0.0, 0.0, 8.0, 8.0]);
-            if self.button_layout == DialogButtonLayout::End {
+            if button_count > 1 && self.button_layout == DialogButtonLayout::End {
                 commands = commands.justify_end();
+            }
+            if button_count == 1 {
+                commands.push_child(
+                    el().key(format!("{}-command-spacer", self.key))
+                        .grow(1.0)
+                        .a11y_hidden(),
+                );
             }
 
             if let Some(primary) = self.primary {

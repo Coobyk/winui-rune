@@ -4,7 +4,7 @@ use rune::{Align, El, Side, Transition, el};
 
 use crate::OverlayLayer;
 
-use super::{Action, action, light_dismiss_layer};
+use super::{Action, action, escape_dismiss, light_dismiss_layer};
 
 /// Where a low-level popup is positioned in the window.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,7 +66,7 @@ impl<S: 'static> Popup<S> {
             side,
             align,
             gap,
-            fit: false,
+            fit: true,
         })
     }
 
@@ -119,7 +119,7 @@ impl<S: 'static> Popup<S> {
         if let Some(transition) = self.transition {
             content = content.transition(transition);
         }
-        content
+        escape_dismiss(content, self.on_dismiss)
     }
 
     /// Mounts optional light-dismiss first and the positioned popup above it.

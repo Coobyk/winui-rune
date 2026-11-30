@@ -11,13 +11,16 @@
 
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, el};
+use rune::{Color, Cursor, El, Key, Mods, Transition, col, el};
 use winui_tokens::{
-    EdgeInsets, WinUiMetrics, WinUiTheme, WinUiType, accent_control_elevation_border,
-    control_elevation_border,
+    EdgeInsets, ElevationLevel, WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType,
+    accent_control_elevation_border, control_elevation_border,
 };
 
-use crate::{ControlState, apply_control_state, apply_elevation_border, apply_focus_visual};
+use crate::{
+    ControlState, apply_control_state, apply_elevation_border, apply_elevation_shadow,
+    apply_focus_visual,
+};
 
 pub mod content_dialog;
 pub mod flyout;
@@ -42,6 +45,54 @@ pub type Action<S> = Rc<dyn Fn(&mut S)>;
 
 pub(crate) fn action<S: 'static>(f: impl Fn(&mut S) + 'static) -> Action<S> {
     Rc::new(f)
+}
+
+/// Column-direction equivalent of `crate::surface_flyout`.
+///
+/// Anchored-fit clamping can only shrink a vertical scroll viewport when the surface itself is a
+/// vertical flex container. The primitive in `crate::primitives` is a plain row-direction box, so
+/// dialogs compose the same WinUI material, stroke, elevation, and entrance chrome here instead.
+pub(crate) fn surface_flyout_column(theme: &WinUiTheme) -> El {
+    let radii = WinUiRadii::default();
+    let high_contrast = theme.mode.is_high_contrast();
+    let fill = if high_contrast {
+        theme.colors.acrylic_default_fallback
+    } else if theme.mode.is_dark() {
+        theme.colors.acrylic_default_fallback.alpha(0.86)
+    } else {
+        theme.colors.acrylic_default_fallback.alpha(0.90)
+    };
+
+    let surface = col()
+        .radius(radii.overlay)
+        .fill(fill)
+        .border(1.0, theme.colors.surface_stroke_flyout)
+        .transition(Transition::opacity().combined(Transition::scale(0.96)));
+    let surface = if high_contrast {
+        surface
+    } else {
+        surface.backdrop_blur(24.0)
+    };
+    apply_elevation_shadow(surface, theme, ElevationLevel::Flyout)
+}
+
+/// Lets a transient surface treat Escape as its light-dismiss request once the surface or one of
+/// its descendants has focus. The surface stays out of the Tab order; inner controls remain the
+/// keyboard destinations, while a click on unpadded chrome still gives Escape a receiver.
+pub(crate) fn escape_dismiss<S: 'static>(element: El, on_dismiss: Option<Action<S>>) -> El {
+    let Some(on_dismiss) = on_dismiss else {
+        return element;
+    };
+    element.focusable(true).tab_index(-1).on_key(
+        move |s: &mut S, ev: &rune::KeyEvent, tx: &mut rune::Tx| {
+            if ev.key == Key::Escape && ev.mods == Mods::default() && !tx.key_repeat() {
+                on_dismiss(s);
+                true
+            } else {
+                false
+            }
+        },
+    )
 }
 
 pub(crate) fn pad_insets(element: El, insets: EdgeInsets) -> El {
