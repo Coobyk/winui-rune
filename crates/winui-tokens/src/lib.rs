@@ -1,41 +1,42 @@
 #![forbid(unsafe_code)]
 
-use rune::{Color, color};
+//! Authoritative Windows 11 24H2 / Windows App SDK 1.8 WinUI 3 design tokens for Rune.
+//!
+//! The crate exposes the complete semantic color palette, dynamic accent ramp,
+//! type ramp, geometry, elevation, backdrop materials, and motion timings. Color
+//! constants sourced from WinUI are decoded from XAML `#AARRGGBB`; the small
+//! legacy `hex` compatibility module remains Rune `#RRGGBBAA` as it was in Wave 1.
 
-pub mod hex {
-    pub const ACCENT: &str = "#4cc2ff";
-    pub const ACCENT_TEXT: &str = "#000000";
-    pub const CARD_STROKE: &str = "#ffffff1f";
-    pub const CONTROL_STROKE: &str = "#ffffff33";
-    pub const SUBTLE_FILL: &str = "#ffffff0f";
-}
+pub mod accent;
+pub mod color;
+pub mod compat;
+pub mod elevation;
+pub mod material;
+pub mod metrics;
+pub mod motion;
+pub mod radii;
+pub mod spacing;
+pub mod theme;
+pub mod typography;
 
-pub mod spacing {
-    pub const XS: f32 = 4.0;
-    pub const SM: f32 = 8.0;
-    pub const MD: f32 = 12.0;
-    pub const LG: f32 = 16.0;
-    pub const XL: f32 = 24.0;
-    pub const XXL: f32 = 32.0;
-}
+pub use accent::{AccentPalette, AccentTextColors};
+pub use color::{
+    accessible_black_or_white, argb, argb8, channels8, contrast_ratio, opacity, relative_luminance,
+    rgb8, source_over, srgb8, to_argb_hex, try_argb,
+};
+pub use compat::{ThemeTokens, accent, color, hex, type_sizes};
+pub use elevation::{
+    ElevationBorder, ElevationLevel, ElevationShadow, WinUiElevation,
+    accent_control_elevation_border, circle_elevation_border, control_elevation_border,
+    text_control_elevation_border, text_control_elevation_border_focused,
+};
+pub use material::{BackdropMaterial, BackdropSpec};
+pub use metrics::{EdgeInsets, WinUiMetrics};
+pub use motion::WinUiMotion;
+pub use radii::WinUiRadii;
+pub use spacing::WinUiSpacing;
+pub use theme::{HighContrastColors, HighContrastScheme, ThemeMode, WinUiColors, WinUiTheme};
+pub use typography::{FontPreference, WinUiType};
 
-pub mod radii {
-    pub const CONTROL: f32 = 4.0;
-    pub const CARD: f32 = 8.0;
-    pub const WINDOW: f32 = 12.0;
-}
-
-pub mod typography {
-    pub const CAPTION: f32 = 12.0;
-    pub const BODY: f32 = 14.0;
-    pub const SUBTITLE: f32 = 20.0;
-    pub const TITLE: f32 = 28.0;
-}
-
-pub fn color(hex: &str) -> Color {
-    color::hex(hex).unwrap_or(Color::TRANSPARENT)
-}
-
-pub fn accent() -> Color {
-    color(hex::ACCENT)
-}
+#[cfg(test)]
+mod tests;
