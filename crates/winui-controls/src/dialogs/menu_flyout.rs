@@ -1,0 +1,588 @@
+//! WinUI 3 MenuFlyout and context-menu surface.
+
+use rune::{Align, Cursor, El, Shape, Side, canvas, col, el, row};
+use winui_icons::FluentIcon;
+use winui_tokens::{WinUiMetrics, WinUiTheme, WinUiType};
+
+use crate::{
+    ControlState, IconSource, OverlayLayer, apply_control_state, apply_focus_visual, surface_flyout,
+};
+
+use super::{Action, action, light_dismiss_layer, pad_insets};
+
+/// One interactive or structural entry in a [`MenuFlyout`].
+///
+/// The variants are intentionally public data so callers can construct exact state snapshots;
+/// the associated constructors are the ergonomic form and perform the necessary callback type
+/// erasure.
+pub enum MenuFlyoutEntry<S: 'static> {
+    Item {
+        key: String,
+        text: String,
+        icon: Option<IconSource>,
+        shortcut: Option<String>,
+        disabled: bool,
+        on_press: Action<S>,
+    },
+    Toggle {
+        key: String,
+        text: String,
+        checked: bool,
+        shortcut: Option<String>,
+        disabled: bool,
+        on_toggle: Action<S>,
+    },
+    Radio {
+        key: String,
+        text: String,
+        selected: bool,
+        disabled: bool,
+        on_select: Action<S>,
+    },
+    SubItem {
+        key: String,
+        text: String,
+        icon: Option<IconSource>,
+        disabled: bool,
+        on_hover_or_press: Action<S>,
+    },
+    Separator,
+}
+
+impl<S: 'static> MenuFlyoutEntry<S> {
+    pub fn item(
+        key: impl Into<String>,
+        text: impl Into<String>,
+        on_press: impl Fn(&mut S) + 'static,
+    ) -> Self {
+        Self::Item {
+            key: key.into(),
+            text: text.into(),
+            icon: None,
+            shortcut: None,
+            disabled: false,
+            on_press: action(on_press),
+        }
+    }
+
+    pub fn toggle(
+        key: impl Into<String>,
+        text: impl Into<String>,
+        checked: bool,
+        on_toggle: impl Fn(&mut S) + 'static,
+    ) -> Self {
+        Self::Toggle {
+            key: key.into(),
+            text: text.into(),
+            checked,
+            shortcut: None,
+            disabled: false,
+            on_toggle: action(on_toggle),
+        }
+    }
+
+    pub fn radio(
+        key: impl Into<String>,
+        text: impl Into<String>,
+        selected: bool,
+        on_select: impl Fn(&mut S) + 'static,
+    ) -> Self {
+        Self::Radio {
+            key: key.into(),
+            text: text.into(),
+            selected,
+            disabled: false,
+            on_select: action(on_select),
+        }
+    }
+
+    pub fn sub_item(
+        key: impl Into<String>,
+        text: impl Into<String>,
+        on_hover_or_press: impl Fn(&mut S) + 'static,
+    ) -> Self {
+        Self::SubItem {
+            key: key.into(),
+            text: text.into(),
+            icon: None,
+            disabled: false,
+            on_hover_or_press: action(on_hover_or_press),
+        }
+    }
+
+    pub fn separator() -> Self {
+        Self::Separator
+    }
+
+    /// Adds or replaces a leading icon on item/subitem entries. Other entry kinds are unchanged.
+    pub fn with_icon(mut self, icon: IconSource) -> Self {
+        match &mut self {
+            Self::Item { icon: slot, .. } | Self::SubItem { icon: slot, .. } => *slot = Some(icon),
+            _ => {}
+        }
+        self
+    }
+
+    /// Adds or replaces the trailing keyboard-accelerator hint on item/toggle entries.
+    pub fn with_shortcut(mut self, shortcut: impl Into<String>) -> Self {
+        let shortcut = Some(shortcut.into());
+        match &mut self {
+            Self::Item { shortcut: slot, .. } | Self::Toggle { shortcut: slot, .. } => {
+                *slot = shortcut
+            }
+            _ => {}
+        }
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        match &mut self {
+            Self::Item { disabled: slot, .. }
+            | Self::Toggle { disabled: slot, .. }
+            | Self::Radio { disabled: slot, .. }
+            | Self::SubItem { disabled: slot, .. } => *slot = disabled,
+            Self::Separator => {}
+        }
+        self
+    }
+}
+
+fn compose_invoke<S: 'static>(
+    invoke: Action<S>,
+    on_dismiss: Option<Action<S>>,
+    close_on_invoke: bool,
+) -> Action<S> {
+    if !close_on_invoke {
+        return invoke;
+    }
+    std::rc::Rc::new(move |s: &mut S| {
+        invoke(s);
+        if let Some(dismiss) = &on_dismiss {
+            dismiss(s);
+        }
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn menu_item_element<S: 'static>(
+    menu_key: &str,
+    entry_key: String,
+    text: String,
+    role: &'static str,
+    leading: Option<El>,
+    shortcut: Option<String>,
+    trailing_chevron: bool,
+    checked: Option<bool>,
+    disabled: bool,
+    invoke: Action<S>,
+    theme: &WinUiTheme,
+    compact: bool,
+) -> El {
+    let metrics = WinUiMetrics::default();
+    let typeface = WinUiType::medeo();
+    let ink = if disabled {
+        theme.colors.text_disabled
+    } else {
+        theme.colors.text_primary
+    };
+    let state = if disabled {
+        ControlState::Disabled
+    } else {
+        ControlState::Rest
+    };
+    let padding = if compact {
+        metrics.menu_flyout_item_narrow_padding
+    } else {
+        metrics.menu_flyout_item_padding
+    };
+
+    let _ = menu_key;
+    let mut item = row()
+        .key(entry_key)
+        .role(role)
+        .label(text.clone())
+        .focusable(!disabled)
+        .press_on_return()
+        .hit()
+        .cursor(Cursor::Pointer)
+        .w_full()
+        .center_y()
+        .mx(metrics.menu_flyout_item_margin.left)
+        .my(metrics.menu_flyout_item_margin.top)
+        .radius(4.0);
+    item = pad_insets(item, padding);
+    item = apply_control_state(
+        item,
+        state,
+        theme.colors.subtle_fill_transparent,
+        theme.colors.subtle_fill_secondary,
+        theme.colors.subtle_fill_tertiary,
+        theme.colors.subtle_fill_transparent,
+    );
+    item = apply_focus_visual(item, theme, 4.0);
+    if disabled {
+        item = item.disabled(true);
+    }
+    if let Some(checked) = checked {
+        item = item.checked(checked);
+    }
+
+    let hover_invoke = invoke.clone();
+    let press_invoke = invoke.clone();
+    if !disabled {
+        item = item
+            .on_hover_change(move |s: &mut S, inside, _tx| {
+                if inside && trailing_chevron {
+                    hover_invoke(s);
+                }
+            })
+            .on_press(move |s: &mut S| press_invoke(s));
+    }
+
+    item.push_child(
+        el().size(24.0, 20.0)
+            .center()
+            .child(leading.unwrap_or_else(el))
+            .a11y_hidden(),
+    );
+    item.push_child(
+        crate::winui_text(text, typeface.body, ink)
+            .grow(1.0)
+            .center_y(),
+    );
+    if let Some(shortcut) = shortcut {
+        item.push_child(
+            crate::winui_text(shortcut, typeface.caption, theme.colors.text_secondary)
+                .ml(24.0)
+                .a11y_hidden(),
+        );
+    }
+    if trailing_chevron {
+        item.push_child(
+            FluentIcon::ChevronRight
+                .el(10.0, ink)
+                .ml(metrics.menu_flyout_item_chevron_margin.left),
+        );
+    }
+    item
+}
+
+fn separator_element(menu_key: &str, index: usize, theme: &WinUiTheme) -> El {
+    el().key(format!("{menu_key}-separator-{index}"))
+        .role("separator")
+        .w_full()
+        .h(1.0)
+        .my(4.0)
+        .fill(theme.colors.divider_stroke_default)
+}
+
+/// WinUI 3 MenuFlyout builder.
+///
+/// Supports normal items, checkmark toggles, radio-dot items, cascading subitems, separators,
+/// keyboard shortcut hints, disabled entries, anchored invocation, and absolute context-menu
+/// invocation. The menu surface itself uses the standard flyout acrylic material, overlay
+/// radius/stroke/elevation, and scale/fade entrance.
+pub struct MenuFlyout<S: 'static> {
+    theme: WinUiTheme,
+    key: String,
+    entries: Vec<MenuFlyoutEntry<S>>,
+    side: Side,
+    align: Align,
+    gap: f32,
+    compact: bool,
+    light_dismiss: bool,
+    close_on_invoke: bool,
+    on_dismiss: Option<Action<S>>,
+}
+
+impl<S: 'static> MenuFlyout<S> {
+    pub fn new(theme: WinUiTheme) -> Self {
+        Self {
+            theme,
+            key: "winui-menu-flyout".into(),
+            entries: Vec::new(),
+            side: Side::Bottom,
+            align: Align::Start,
+            gap: 4.0,
+            compact: false,
+            light_dismiss: true,
+            close_on_invoke: true,
+            on_dismiss: None,
+        }
+    }
+
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = key.into();
+        self
+    }
+
+    pub fn entry(mut self, entry: MenuFlyoutEntry<S>) -> Self {
+        self.entries.push(entry);
+        self
+    }
+
+    pub fn entries(mut self, entries: impl IntoIterator<Item = MenuFlyoutEntry<S>>) -> Self {
+        self.entries.extend(entries);
+        self
+    }
+
+    pub fn item(
+        self,
+        key: impl Into<String>,
+        text: impl Into<String>,
+        on_press: impl Fn(&mut S) + 'static,
+    ) -> Self {
+        self.entry(MenuFlyoutEntry::item(key, text, on_press))
+    }
+
+    pub fn toggle(
+        self,
+        key: impl Into<String>,
+        text: impl Into<String>,
+        checked: bool,
+        on_toggle: impl Fn(&mut S) + 'static,
+    ) -> Self {
+        self.entry(MenuFlyoutEntry::toggle(key, text, checked, on_toggle))
+    }
+
+    pub fn radio(
+        self,
+        key: impl Into<String>,
+        text: impl Into<String>,
+        selected: bool,
+        on_select: impl Fn(&mut S) + 'static,
+    ) -> Self {
+        self.entry(MenuFlyoutEntry::radio(key, text, selected, on_select))
+    }
+
+    pub fn sub_item(
+        self,
+        key: impl Into<String>,
+        text: impl Into<String>,
+        on_hover_or_press: impl Fn(&mut S) + 'static,
+    ) -> Self {
+        self.entry(MenuFlyoutEntry::sub_item(key, text, on_hover_or_press))
+    }
+
+    pub fn separator(self) -> Self {
+        self.entry(MenuFlyoutEntry::separator())
+    }
+
+    pub fn placement(mut self, side: Side, align: Align) -> Self {
+        self.side = side;
+        self.align = align;
+        self
+    }
+
+    pub fn gap(mut self, gap: f32) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    /// Uses the narrow MenuFlyoutItem padding (`11,4,11,5` in this workspace's contract).
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
+    }
+
+    pub fn light_dismiss(mut self, enabled: bool) -> Self {
+        self.light_dismiss = enabled;
+        self
+    }
+
+    /// Controls whether item/toggle/radio invocation also requests menu dismissal.
+    /// Cascading subitems never close the parent menu merely by opening their cascade.
+    pub fn close_on_invoke(mut self, enabled: bool) -> Self {
+        self.close_on_invoke = enabled;
+        self
+    }
+
+    pub fn on_dismiss(mut self, on_dismiss: impl Fn(&mut S) + 'static) -> Self {
+        self.on_dismiss = Some(action(on_dismiss));
+        self
+    }
+
+    /// Builds the unpositioned menu surface for inline gallery previews.
+    pub fn build_surface(self) -> El {
+        let metrics = WinUiMetrics::default();
+        let theme = self.theme;
+        let key = self.key;
+        let compact = self.compact;
+        let close_on_invoke = self.close_on_invoke;
+        let on_dismiss = self.on_dismiss;
+
+        let mut surface = surface_flyout(&theme)
+            .key(key.clone())
+            .role("menu")
+            .hit()
+            .on_press(|_: &mut S| {})
+            .self_start()
+            .min_w(metrics.flyout_min_width)
+            .max_w(metrics.flyout_max_width)
+            .max_h(metrics.flyout_max_height)
+            .padding(4.0);
+        let mut items = col().key(format!("{key}-items")).w_full();
+
+        for (index, entry) in self.entries.into_iter().enumerate() {
+            let element = match entry {
+                MenuFlyoutEntry::Item {
+                    key: entry_key,
+                    text,
+                    icon,
+                    shortcut,
+                    disabled,
+                    on_press,
+                } => {
+                    let ink = if disabled {
+                        theme.colors.text_disabled
+                    } else {
+                        theme.colors.text_primary
+                    };
+                    let leading = icon.map(|icon| icon.el(16.0, ink));
+                    menu_item_element(
+                        &key,
+                        entry_key,
+                        text,
+                        "menuitem",
+                        leading,
+                        shortcut,
+                        false,
+                        None,
+                        disabled,
+                        compose_invoke(on_press, on_dismiss.clone(), close_on_invoke),
+                        &theme,
+                        compact,
+                    )
+                }
+                MenuFlyoutEntry::Toggle {
+                    key: entry_key,
+                    text,
+                    checked,
+                    shortcut,
+                    disabled,
+                    on_toggle,
+                } => {
+                    let ink = if disabled {
+                        theme.colors.text_disabled
+                    } else {
+                        theme.colors.text_primary
+                    };
+                    let leading = checked.then(|| FluentIcon::Checkmark.el(12.0, ink));
+                    menu_item_element(
+                        &key,
+                        entry_key,
+                        text,
+                        "menuitemcheckbox",
+                        leading,
+                        shortcut,
+                        false,
+                        Some(checked),
+                        disabled,
+                        compose_invoke(on_toggle, on_dismiss.clone(), close_on_invoke),
+                        &theme,
+                        compact,
+                    )
+                }
+                MenuFlyoutEntry::Radio {
+                    key: entry_key,
+                    text,
+                    selected,
+                    disabled,
+                    on_select,
+                } => {
+                    let leading = selected.then(|| {
+                        canvas(Shape::new().rounded_rect(
+                            [0.0, 0.0, 6.0, 6.0],
+                            3.0,
+                            theme.colors.text_primary,
+                        ))
+                        .size(6.0, 6.0)
+                        .a11y_hidden()
+                    });
+                    menu_item_element(
+                        &key,
+                        entry_key,
+                        text,
+                        "menuitemradio",
+                        leading,
+                        None,
+                        false,
+                        Some(selected),
+                        disabled,
+                        compose_invoke(on_select, on_dismiss.clone(), close_on_invoke),
+                        &theme,
+                        compact,
+                    )
+                }
+                MenuFlyoutEntry::SubItem {
+                    key: entry_key,
+                    text,
+                    icon,
+                    disabled,
+                    on_hover_or_press,
+                } => {
+                    let ink = if disabled {
+                        theme.colors.text_disabled
+                    } else {
+                        theme.colors.text_primary
+                    };
+                    let leading = icon.map(|icon| icon.el(16.0, ink));
+                    menu_item_element(
+                        &key,
+                        entry_key,
+                        text,
+                        "menuitem",
+                        leading,
+                        None,
+                        true,
+                        None,
+                        disabled,
+                        on_hover_or_press,
+                        &theme,
+                        compact,
+                    )
+                }
+                MenuFlyoutEntry::Separator => separator_element(&key, index, &theme),
+            };
+            items.push_child(element);
+        }
+
+        surface = surface.child(items);
+        surface
+    }
+
+    /// Mounts a transparent light-dismiss layer and the menu anchored to `anchor_key`.
+    pub fn mount(self, anchor_key: impl Into<String>, overlays: &mut OverlayLayer) {
+        let key = self.key.clone();
+        let side = self.side;
+        let align = self.align;
+        let gap = self.gap;
+        let light_dismiss = self.light_dismiss;
+        let on_dismiss = self.on_dismiss.clone();
+        let surface = self.build_surface();
+
+        let positioned = surface.anchored_fit(anchor_key.into(), side, align, gap);
+        if light_dismiss {
+            overlays
+                .push(light_dismiss_layer(format!("{key}-scrim"), on_dismiss).child(positioned));
+        } else {
+            overlays.push(positioned);
+        }
+    }
+
+    /// Mounts a right-click/context menu at absolute window coordinates.
+    pub fn mount_at(self, x: f32, y: f32, overlays: &mut OverlayLayer) {
+        let key = self.key.clone();
+        let light_dismiss = self.light_dismiss;
+        let on_dismiss = self.on_dismiss.clone();
+        let surface = self.build_surface();
+
+        let positioned = surface.absolute(x, y);
+        if light_dismiss {
+            overlays
+                .push(light_dismiss_layer(format!("{key}-scrim"), on_dismiss).child(positioned));
+        } else {
+            overlays.push(positioned);
+        }
+    }
+}
