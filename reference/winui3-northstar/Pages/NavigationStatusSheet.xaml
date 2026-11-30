@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="WinUI3NorthStar.Pages.NavigationStatusSheet"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid Padding="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Style="{StaticResource TitleLargeTextBlockStyle}" Text="Navigation and status" />
+            <TextBlock
+                Margin="0,2,0,0"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource BodyTextBlockStyle}"
+                Text="Expanded navigation, tabs, breadcrumbs, selectors, status, progress, and identity" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="500" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border
+                Style="{StaticResource NorthStarCardStyle}"
+                Margin="0,0,10,0"
+                Padding="0">
+                <NavigationView
+                    x:Name="ShowcaseNavigationView"
+                    Header="North Star"
+                    IsBackButtonVisible="Collapsed"
+                    IsPaneOpen="True"
+                    IsSettingsVisible="False"
+                    OpenPaneLength="260"
+                    PaneDisplayMode="Left">
+                    <NavigationView.AutoSuggestBox>
+                        <AutoSuggestBox PlaceholderText="Search" QueryIcon="Find" />
+                    </NavigationView.AutoSuggestBox>
+                    <NavigationView.MenuItems>
+                        <NavigationViewItem x:Name="HomeNavigationItem" Content="Home" Icon="Home" Tag="home" />
+                        <NavigationViewItem Content="Library" Icon="Library" Tag="library" />
+                        <NavigationViewItem Content="Favorites" Icon="Favorite" Tag="favorites" />
+                        <NavigationViewItem Content="Downloads" Icon="Download" Tag="downloads" />
+                        <NavigationViewItemSeparator />
+                        <NavigationViewItem Content="Settings" Icon="Setting" Tag="settings" />
+                    </NavigationView.MenuItems>
+                    <NavigationView.FooterMenuItems>
+                        <NavigationViewItem Content="Account" Icon="Contact" Tag="account" />
+                        <NavigationViewItem Content="Help" Icon="Help" Tag="help" />
+                    </NavigationView.FooterMenuItems>
+
+                    <Grid Padding="24">
+                        <StackPanel Spacing="12">
+                            <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Selected content" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyTextBlockStyle}"
+                                Text="The expanded pane shows the native selected-item vertical pill, icon foregrounds, search box, separator, footer items, typography, hover sizing, and content layer fill."
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </NavigationView>
+            </Border>
+
+            <Grid Grid.Column="1" Margin="10,0,0,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="150" />
+                    <RowDefinition Height="238" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.25*" />
+                        <ColumnDefinition Width="1*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Style="{StaticResource NorthStarCardStyle}" Margin="0,0,8,8" Padding="10">
+                        <TabView IsAddTabButtonVisible="False" VerticalAlignment="Stretch">
+                            <TabView.TabItems>
+                                <TabViewItem Header="Overview" IsClosable="False">
+                                    <Grid Padding="8">
+                                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Native TabView strip and selected tab geometry" />
+                                    </Grid>
+                                </TabViewItem>
+                                <TabViewItem Header="Controls" IsClosable="True" />
+                                <TabViewItem Header="Tokens" IsClosable="True" />
+                            </TabView.TabItems>
+                        </TabView>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource NorthStarCardStyle}" Margin="8,0,0,8" Padding="10">
+                        <StackPanel Spacing="8" VerticalAlignment="Center">
+                            <BreadcrumbBar x:Name="ShowcaseBreadcrumbBar" />
+                            <SelectorBar x:Name="ShowcaseSelectorBar">
+                                <SelectorBarItem x:Name="RecentSelectorItem" Text="Recent" Icon="Clock" />
+                                <SelectorBarItem Text="Shared" Icon="Share" />
+                                <SelectorBarItem Text="Favorites" Icon="Favorite" />
+                            </SelectorBar>
+                            <PipsPager
+                                HorizontalAlignment="Left"
+                                NumberOfPages="5"
+                                SelectedPageIndex="2" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Border Grid.Row="1" Style="{StaticResource NorthStarCardStyle}" Margin="0,8,0,8" Padding="12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="8">
+                            <InfoBar
+                                IsClosable="False"
+                                IsOpen="True"
+                                Message="Informational status message"
+                                Severity="Informational"
+                                Title="Information" />
+                            <InfoBar
+                                IsClosable="False"
+                                IsOpen="True"
+                                Message="Operation completed successfully"
+                                Severity="Success"
+                                Title="Success" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="8">
+                            <InfoBar
+                                IsClosable="False"
+                                IsOpen="True"
+                                Message="Review this setting before continuing"
+                                Severity="Warning"
+                                Title="Warning" />
+                            <InfoBar
+                                IsClosable="False"
+                                IsOpen="True"
+                                Message="Something needs attention"
+                                Severity="Error"
+                                Title="Error" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Grid Grid.Row="2" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.25*" />
+                        <ColumnDefinition Width="1*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Style="{StaticResource NorthStarCardStyle}" Margin="0,0,8,0">
+                        <StackPanel Spacing="16">
+                            <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Progress" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource CaptionLabelStyle}" Text="Determinate" VerticalAlignment="Center" />
+                                <ProgressBar Grid.Column="1" Width="360" Maximum="100" Value="64" VerticalAlignment="Center" />
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource CaptionLabelStyle}" Text="Indeterminate" VerticalAlignment="Center" />
+                                <ProgressBar Grid.Column="1" Width="360" IsIndeterminate="True" VerticalAlignment="Center" />
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="24" Margin="0,6,0,0">
+                                <StackPanel Spacing="8" HorizontalAlignment="Center">
+                                    <ProgressRing Width="56" Height="56" IsActive="True" />
+                                    <TextBlock Style="{StaticResource CaptionLabelStyle}" Text="ProgressRing" HorizontalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Spacing="8" HorizontalAlignment="Center">
+                                    <ProgressRing Width="56" Height="56" IsActive="True" Maximum="100" Value="64" />
+                                    <TextBlock Style="{StaticResource CaptionLabelStyle}" Text="64 percent" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource NorthStarCardStyle}" Margin="8,0,0,0">
+                        <StackPanel Spacing="16">
+                            <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Badges and identity" />
+                            <StackPanel Orientation="Horizontal" Spacing="28">
+                                <StackPanel Spacing="8" HorizontalAlignment="Center">
+                                    <InfoBadge HorizontalAlignment="Center" />
+                                    <TextBlock Style="{StaticResource CaptionLabelStyle}" Text="Dot" />
+                                </StackPanel>
+                                <StackPanel Spacing="8" HorizontalAlignment="Center">
+                                    <InfoBadge HorizontalAlignment="Center" Value="10" />
+                                    <TextBlock Style="{StaticResource CaptionLabelStyle}" Text="Value" />
+                                </StackPanel>
+                                <StackPanel Spacing="8" HorizontalAlignment="Center">
+                                    <InfoBadge HorizontalAlignment="Center" Value="99" />
+                                    <TextBlock Style="{StaticResource CaptionLabelStyle}" Text="Large" />
+                                </StackPanel>
+                            </StackPanel>
+                            <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <PersonPicture Width="72" Height="72" DisplayName="Ada King" Initials="AK" />
+                                <StackPanel VerticalAlignment="Center" Spacing="4">
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="PersonPicture" />
+                                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Initials-based avatar, circular clipping" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

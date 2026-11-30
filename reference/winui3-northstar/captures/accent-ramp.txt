@@ -1,0 +1,7 @@
+Accent: #FF0078D4
+AccentLight1: #FF0091F8
+AccentLight2: #FF4CC2FF
+AccentLight3: #FF99EBFF
+AccentDark1: #FF0067C0
+AccentDark2: #FF003E92
+AccentDark3: #FF001A68

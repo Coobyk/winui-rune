@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="WinUI3NorthStar.Pages.CollectionsLayoutSheet"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid Padding="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="450" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="740" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.ColumnSpan="2">
+            <TextBlock Style="{StaticResource TitleLargeTextBlockStyle}" Text="Collections, layout, pickers, and dialogs" />
+            <TextBlock
+                Margin="0,2,0,0"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource BodyTextBlockStyle}"
+                Text="Native collection controls, calendar and color surfaces, command layout, and popup anatomy" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource NorthStarCardStyle}" Margin="0,14,8,8" Padding="12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <CommandBar Background="Transparent" DefaultLabelPosition="Right" IsOpen="False">
+                    <AppBarButton Icon="Add" Label="Add" />
+                    <AppBarButton Icon="Edit" Label="Edit" />
+                    <AppBarButton Icon="Share" Label="Share" />
+                    <CommandBar.SecondaryCommands>
+                        <AppBarButton Icon="Setting" Label="Settings" />
+                    </CommandBar.SecondaryCommands>
+                </CommandBar>
+                <Grid Grid.Row="1" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="270" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="8" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="ListView" Margin="0" />
+                        <ListView x:Name="ShowcaseListView" SelectionMode="Single">
+                            <ListViewItem Content="Inbox" />
+                            <ListViewItem Content="Selected item" />
+                            <ListViewItem Content="Archive" />
+                            <ListViewItem Content="Sent items" />
+                            <ListViewItem Content="Deleted items" />
+                        </ListView>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="8" Margin="12,0,0,0">
+                        <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="TreeView" Margin="0" />
+                        <TreeView x:Name="ShowcaseTreeView" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource NorthStarCardStyle}" Margin="0,8,8,0">
+            <StackPanel Spacing="12">
+                <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="Expander" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Expander
+                        Margin="0,0,8,0"
+                        HorizontalAlignment="Stretch"
+                        IsExpanded="False"
+                        Header="Collapsed expander"
+                        Content="Hidden content" />
+                    <Expander
+                        Grid.Column="1"
+                        Margin="8,0,0,0"
+                        HorizontalAlignment="Stretch"
+                        IsExpanded="True"
+                        Header="Expanded expander">
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource BodyTextBlockStyle}"
+                            Text="Expanded content uses the native header chevron, spacing, card fill, and disclosure motion."
+                            TextWrapping="Wrap" />
+                    </Expander>
+                </Grid>
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="Collapsed and expanded states are represented side by side." />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource NorthStarCardStyle}" Margin="8,14,0,8" Padding="12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="330" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,14,0">
+                    <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="CalendarView" Margin="0,0,0,6" />
+                    <CalendarView
+                        IsGroupLabelVisible="True"
+                        IsOutOfScopeEnabled="True" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                    <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="ColorPicker" Margin="0,0,0,6" />
+                    <ColorPicker
+                        ColorSpectrumShape="Box"
+                        IsAlphaSliderVisible="False"
+                        IsAlphaTextInputVisible="False"
+                        IsColorChannelTextInputVisible="False"
+                        IsColorSliderVisible="True"
+                        IsHexInputVisible="True"
+                        IsMoreButtonVisible="False" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource NorthStarCardStyle}" Margin="8,8,0,0" Padding="12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <DatePicker Width="280" Header="DatePicker" />
+                    <TimePicker Width="210" Header="TimePicker" />
+                    <TextBlock
+                        Margin="10,26,0,0"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Native date and time field geometry" />
+                </StackPanel>
+
+                <Grid Grid.Row="1" Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*" />
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="1.1*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border
+                        Margin="0,0,10,0"
+                        Padding="16"
+                        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                        BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{ThemeResource OverlayCornerRadius}">
+                        <StackPanel Spacing="12">
+                            <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Save your work?" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyTextBlockStyle}"
+                                Text="ContentDialog preview with native surface, text, and button composition."
+                                TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button Content="Cancel" />
+                                <Button Content="Save" Style="{StaticResource AccentButtonStyle}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border
+                        Grid.Column="1"
+                        Margin="5,0,5,0"
+                        Padding="6"
+                        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                        BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{ThemeResource OverlayCornerRadius}">
+                        <StackPanel>
+                            <TextBlock Margin="8,4,8,8" Style="{StaticResource CaptionLabelStyle}" Text="MenuFlyout preview" />
+                            <Border Padding="10,7" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{ThemeResource ControlCornerRadius}">
+                                <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="✓ By rating" />
+                            </Border>
+                            <TextBlock Margin="10,7" Style="{StaticResource BodyTextBlockStyle}" Text="  By match" />
+                            <TextBlock Margin="10,7" Style="{StaticResource BodyTextBlockStyle}" Text="  By distance" />
+                            <Rectangle Height="1" Margin="6,4" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <TextBlock Margin="10,7" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Style="{StaticResource BodyTextBlockStyle}" Text="  Disabled item" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border
+                        Grid.Column="2"
+                        Margin="10,0,0,0"
+                        Padding="14"
+                        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                        BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{ThemeResource OverlayCornerRadius}">
+                        <StackPanel Spacing="9">
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="TeachingTip preview" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyTextBlockStyle}"
+                                Text="Non-blocking targeted guidance with hero spacing, close affordance, and action buttons."
+                                TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button Content="Not now" />
+                                <Button Content="Got it" Style="{StaticResource AccentButtonStyle}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
