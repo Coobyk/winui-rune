@@ -25,7 +25,7 @@ pub struct NumberBoxState {
 impl NumberBoxState {
     pub fn new(value: f64) -> Self {
         let mut state = Self {
-            value,
+            value: 0.0,
             edit: TextEdit::default(),
             min: 0.0,
             max: 100.0,
@@ -33,6 +33,9 @@ impl NumberBoxState {
             large_change: 10.0,
         };
         state.set_value(value);
+        if state.edit.text.is_empty() {
+            state.edit.replace_text(format_number(state.value));
+        }
         state
     }
 
@@ -53,23 +56,36 @@ impl NumberBoxState {
         self
     }
 
-    fn bounds(&self) -> (f64, f64) {
-        if self.min <= self.max {
-            (self.min, self.max)
-        } else {
-            (self.max, self.min)
-        }
+    fn bounds(&self) -> (Option<f64>, Option<f64>) {
+        finite_bounds(self.min, self.max)
     }
 
-    fn clamped(&self, value: f64) -> f64 {
+    fn clamped(&self, value: f64) -> Option<f64> {
+        if value.is_nan() {
+            return None;
+        }
         let (min, max) = self.bounds();
-        value.clamp(min, max)
+        let mut clamped = value;
+        if let Some(min) = min {
+            clamped = clamped.max(min);
+        }
+        if let Some(max) = max {
+            clamped = clamped.min(max);
+        }
+        clamped.is_finite().then_some(clamped)
+    }
+
+    fn fallback_value(&self) -> f64 {
+        let (min, max) = self.bounds();
+        min.or(max).unwrap_or(0.0)
     }
 
     /// Clamps the current value into `[min, max]`, canonicalizes the visible
     /// text, and returns the resulting value.
     pub fn clamp(&mut self) -> f64 {
-        let value = self.clamped(self.value);
+        let value = self
+            .clamped(self.value)
+            .unwrap_or_else(|| self.fallback_value());
         self.set_value(value)
     }
 
@@ -81,41 +97,82 @@ impl NumberBoxState {
         if !parsed.is_finite() {
             return None;
         }
-        self.value = self.clamped(parsed);
+        self.value = self.clamped(parsed)?;
         Some(self.value)
     }
 
     /// Sets and clamps the value, then writes the canonical compact decimal
     /// representation into the edit model.
     pub fn set_value(&mut self, value: f64) -> f64 {
-        if value.is_nan() {
+        let Some(value) = self.clamped(value) else {
             return self.value;
-        }
-        self.value = self.clamped(value);
+        };
+        self.value = value;
         self.edit.replace_text(format_number(self.value));
         self.value
     }
 
     pub fn increment(&mut self) -> f64 {
-        self.set_value(self.value + self.small_change)
+        let base = if self.value.is_finite() {
+            self.value
+        } else {
+            self.fallback_value()
+        };
+        self.set_value(base + self.small_change)
     }
 
     pub fn decrement(&mut self) -> f64 {
-        self.set_value(self.value - self.small_change)
+        let base = if self.value.is_finite() {
+            self.value
+        } else {
+            self.fallback_value()
+        };
+        self.set_value(base - self.small_change)
     }
 
     pub fn increment_large(&mut self) -> f64 {
-        self.set_value(self.value + self.large_change)
+        let base = if self.value.is_finite() {
+            self.value
+        } else {
+            self.fallback_value()
+        };
+        self.set_value(base + self.large_change)
     }
 
     pub fn decrement_large(&mut self) -> f64 {
-        self.set_value(self.value - self.large_change)
+        let base = if self.value.is_finite() {
+            self.value
+        } else {
+            self.fallback_value()
+        };
+        self.set_value(base - self.large_change)
     }
 }
 
 impl Default for NumberBoxState {
     fn default() -> Self {
         Self::new(0.0)
+    }
+}
+
+fn finite_bounds(min: f64, max: f64) -> (Option<f64>, Option<f64>) {
+    let min = min.is_finite().then_some(min);
+    let max = max.is_finite().then_some(max);
+    match (min, max) {
+        (Some(min), Some(max)) if min > max => (Some(max), Some(min)),
+        bounds => bounds,
+    }
+}
+
+fn can_spin(value: f64, min: f64, max: f64, increment: bool) -> bool {
+    if !value.is_finite() {
+        return false;
+    }
+    let (min, max) = finite_bounds(min, max);
+    if increment {
+        max.is_none_or(|max| value < max)
+    } else {
+        min.is_none_or(|min| value > min)
     }
 }
 
@@ -154,6 +211,9 @@ pub struct NumberBox<S: 'static> {
     state_access: Option<NumberAccess<S>>,
     placement: SpinButtonPlacementMode,
     spin_popup_open: bool,
+    value: f64,
+    min: f64,
+    max: f64,
     on_increment: Option<TxCallback<S>>,
     on_decrement: Option<TxCallback<S>>,
     on_toggle_spin_popup: Option<TxCallback<S>>,
@@ -169,6 +229,9 @@ impl<S: 'static> NumberBox<S> {
             state_access: None,
             placement: SpinButtonPlacementMode::default(),
             spin_popup_open: false,
+            value: state.value,
+            min: state.min,
+            max: state.max,
             on_increment: None,
             on_decrement: None,
             on_toggle_spin_popup: None,
@@ -374,6 +437,8 @@ impl<S: 'static> NumberBox<S> {
 
     fn inline_spinner(&self, theme: &WinUiTheme, enabled: bool) -> El {
         let base = self.control.key.clone();
+        let up_enabled = enabled && can_spin(self.value, self.min, self.max, true);
+        let down_enabled = enabled && can_spin(self.value, self.min, self.max, false);
         let up = self.action_callback(NumberAction::Increment);
         let down = self.action_callback(NumberAction::Decrement);
         let divider = || {
@@ -384,29 +449,24 @@ impl<S: 'static> NumberBox<S> {
         };
         row()
             .key(format!("{base}-inline-spin"))
-            .h(30.0)
+            .self_stretch()
+            .min_h(30.0)
             .items_stretch()
             .child(divider())
-            .child(subtle_icon_button(
+            .child(inline_spin_button(
                 format!("{base}-increment"),
-                FluentIcon::ChevronUpSmall,
-                10.0,
-                26.0,
-                30.0,
+                FluentIcon::ChevronUpMed,
                 theme,
-                enabled,
+                up_enabled,
                 "Increase number",
                 up,
             ))
             .child(divider())
-            .child(subtle_icon_button(
+            .child(inline_spin_button(
                 format!("{base}-decrement"),
-                FluentIcon::ChevronDownSmall,
-                10.0,
-                26.0,
-                30.0,
+                FluentIcon::ChevronDownMed,
                 theme,
-                enabled,
+                down_enabled,
                 "Decrease number",
                 down,
             ))
@@ -452,26 +512,28 @@ impl<S: 'static> NumberBox<S> {
                 }),
         );
 
-        let mut items = col().padding(2.0).gap(2.0);
+        let up_enabled = can_spin(self.value, self.min, self.max, true);
+        let down_enabled = can_spin(self.value, self.min, self.max, false);
+        let mut items = col().padding(6.0).gap(4.0);
         items.push_child(subtle_icon_button(
             format!("{base}-popup-increment"),
-            FluentIcon::ChevronUpSmall,
-            11.0,
-            30.0,
-            26.0,
+            FluentIcon::ChevronUpMed,
+            16.0,
+            36.0,
+            36.0,
             theme,
-            true,
+            up_enabled,
             "Increase number",
             self.action_callback(NumberAction::Increment),
         ));
         items.push_child(subtle_icon_button(
             format!("{base}-popup-decrement"),
-            FluentIcon::ChevronDownSmall,
-            11.0,
-            30.0,
-            26.0,
+            FluentIcon::ChevronDownMed,
+            16.0,
+            36.0,
+            36.0,
             theme,
-            true,
+            down_enabled,
             "Decrease number",
             self.action_callback(NumberAction::Decrement),
         ));
@@ -501,6 +563,47 @@ impl<S: 'static> NumberBox<S> {
     }
 }
 
+fn inline_spin_button<S: 'static>(
+    key: impl Into<String>,
+    icon: FluentIcon,
+    theme: &WinUiTheme,
+    enabled: bool,
+    label: impl Into<String>,
+    on_press: Option<TxCallback<S>>,
+) -> El {
+    let ink = if enabled {
+        theme.colors.text_secondary
+    } else {
+        theme.colors.text_disabled
+    };
+    let mut button = el()
+        .key(key)
+        .role("button")
+        .label(label)
+        .min_w(32.0)
+        .self_stretch()
+        .center()
+        .radius(3.0)
+        .fill(Color::TRANSPARENT)
+        .focus_ring(2.0, 1.0, theme.colors.focus_stroke_outer)
+        .focus_ring_radius(5.0)
+        .child(icon.el(12.0, ink));
+    if enabled {
+        button = button
+            .hit()
+            .focusable(true)
+            .cursor(rune::Cursor::Pointer)
+            .hover_fill(theme.colors.subtle_fill_secondary)
+            .press_fill(theme.colors.subtle_fill_tertiary);
+        if let Some(on_press) = on_press {
+            button = button.on_press_tx(move |s: &mut S, tx: &mut Tx| on_press(s, tx));
+        }
+    } else {
+        button = button.disabled(true).focusable(false);
+    }
+    button
+}
+
 #[derive(Clone, Copy)]
 enum NumberAction {
     Increment,
@@ -514,6 +617,13 @@ fn run_number_action<S: 'static>(
     user: &Option<TxCallback<S>>,
     action: NumberAction,
 ) {
+    let increment = matches!(action, NumberAction::Increment);
+    {
+        let state = access(s);
+        if !can_spin(state.value, state.min, state.max, increment) {
+            return;
+        }
+    }
     match action {
         NumberAction::Increment => {
             access(s).increment();

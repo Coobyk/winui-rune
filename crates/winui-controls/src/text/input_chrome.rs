@@ -3,7 +3,8 @@
 use std::rc::Rc;
 
 use rune::{
-    Autofill, Color, Cursor, El, InputMode, RichStyle, TextEdit, Tx, col, el, row, text, text_input,
+    Autofill, Color, Cursor, El, InputMode, Key, RichStyle, TextEdit, Tx, col, el, row, text,
+    text_input,
 };
 use winui_icons::FluentIcon;
 use winui_tokens::{FontPreference, WinUiMetrics, WinUiRadii, WinUiTheme, WinUiType};
@@ -31,6 +32,7 @@ pub(crate) struct TextControl<S: 'static> {
     pub read_only: bool,
     pub required: bool,
     pub clear_button: bool,
+    pub always_show_clear_button: bool,
     pub input_mode: InputMode,
     pub autofill: Option<Autofill>,
     pub secure: bool,
@@ -45,6 +47,7 @@ pub(crate) struct TextControl<S: 'static> {
     pub on_focus_within: Option<FocusWithinCallback<S>>,
     pub on_clear: Option<TxCallback<S>>,
     pub a11y_label: Option<String>,
+    pub active_descendant: Option<String>,
 }
 
 impl<S: 'static> TextControl<S> {
@@ -66,6 +69,7 @@ impl<S: 'static> TextControl<S> {
             read_only: false,
             required: false,
             clear_button: false,
+            always_show_clear_button: false,
             input_mode: InputMode::Text,
             autofill: None,
             secure: false,
@@ -80,6 +84,7 @@ impl<S: 'static> TextControl<S> {
             on_focus_within: None,
             on_clear: None,
             a11y_label: None,
+            active_descendant: None,
         }
     }
 
@@ -108,27 +113,25 @@ impl<S: 'static> TextControl<S> {
             .alpha(0.45);
 
         let mut trailing = Vec::new();
-        if self.clear_button && !self.edit.text.is_empty() && !disabled && !self.read_only {
-            if let Some(access) = self.on_edit.clone() {
-                let on_clear = self.on_clear.clone();
-                let clear_press: TxCallback<S> = Rc::new(move |s: &mut S, tx: &mut Tx| {
-                    access(s).clear();
-                    if let Some(on_clear) = &on_clear {
-                        on_clear(s, tx);
-                    }
-                });
-                trailing.push(subtle_icon_button(
-                    format!("{key}-clear"),
-                    FluentIcon::Dismiss,
-                    10.0,
-                    28.0,
-                    24.0,
-                    theme,
-                    true,
-                    "Clear text",
-                    Some(clear_press),
-                ));
-            }
+        let show_clear = self.clear_button
+            && !self.multiline
+            && !self.edit.text.is_empty()
+            && !disabled
+            && !self.read_only
+            && (focused || self.always_show_clear_button);
+        if show_clear && let Some(access) = self.on_edit.clone() {
+            let on_clear = self.on_clear.clone();
+            let clear_press: TxCallback<S> = Rc::new(move |s: &mut S, tx: &mut Tx| {
+                access(s).clear();
+                if let Some(on_clear) = &on_clear {
+                    on_clear(s, tx);
+                }
+            });
+            trailing.push(clear_text_button(
+                format!("{key}-clear"),
+                theme,
+                clear_press,
+            ));
         }
         let trailing_count = trailing.len() + self.trailing.len();
         trailing.extend(self.trailing);
@@ -173,9 +176,13 @@ impl<S: 'static> TextControl<S> {
         if let Some(label) = label {
             input = input.label(label);
         }
+        if let Some(active_descendant) = self.active_descendant {
+            input = input.active_descendant(active_descendant);
+        }
         if let Some(description) = self.description.clone() {
             input = input.description(description);
         }
+        let edit_access = self.on_edit.clone();
         if let Some(access) = self.on_edit {
             input = input.on_edit(move |s: &mut S| access(s));
         }
@@ -187,6 +194,7 @@ impl<S: 'static> TextControl<S> {
                 }
             });
         }
+        let input_change_handlers = self.input_change_handlers.clone();
         if !self.input_change_handlers.is_empty() {
             let handlers = self.input_change_handlers;
             input = input.on_input_change(move |s: &mut S, tx: &mut Tx| {
@@ -195,10 +203,28 @@ impl<S: 'static> TextControl<S> {
                 }
             });
         }
-        if !self.input_key_handlers.is_empty() {
+        if self.multiline || !self.input_key_handlers.is_empty() {
             let handlers = self.input_key_handlers;
+            let multiline = self.multiline;
             input = input.on_input_key(move |s: &mut S, ev: &rune::KeyEvent, tx: &mut Tx| {
-                handlers.iter().any(|handler| handler(s, ev, tx))
+                if handlers.iter().any(|handler| handler(s, ev, tx)) {
+                    return true;
+                }
+                if multiline
+                    && ev.key == Key::Enter
+                    && !ev.mods.shift
+                    && !ev.mods.alt
+                    && !ev.mods.ctrl
+                    && !ev.mods.cmd
+                    && let Some(access) = &edit_access
+                {
+                    access(s).insert("\n");
+                    for handler in &input_change_handlers {
+                        handler(s, tx);
+                    }
+                    return true;
+                }
+                false
             });
         }
 
@@ -245,30 +271,30 @@ impl<S: 'static> TextControl<S> {
             };
             frame = frame.border(width, color);
         } else {
-            let bottom_color = if disabled {
-                theme.colors.control_strong_stroke_disabled
-            } else if focused {
-                theme.colors.accent_fill_default
-            } else {
-                theme.colors.control_strong_stroke_default
-            };
             frame = if focused {
                 frame.border_sides([1.0, 1.0, 0.0, 1.0], theme.colors.control_stroke_default)
             } else {
                 frame.border(1.0, theme.colors.control_stroke_default)
             };
-            let bottom_width = if focused {
-                metrics.text_control_focused_bottom_border_thickness
-            } else {
-                metrics.text_control_border_thickness
-            };
-            frame.push_child(
-                el().key(format!("{key}-elevation-bottom"))
-                    .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(bottom_width)
-                    .fill(bottom_color)
-                    .a11y_hidden(),
-            );
+            if !disabled {
+                let bottom_color = if focused {
+                    theme.colors.accent_fill_default
+                } else {
+                    theme.colors.control_strong_stroke_default
+                };
+                let bottom_width = if focused {
+                    metrics.text_control_focused_bottom_border_thickness
+                } else {
+                    metrics.text_control_border_thickness
+                };
+                frame.push_child(
+                    el().key(format!("{key}-elevation-bottom"))
+                        .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                        .h(bottom_width)
+                        .fill(bottom_color)
+                        .a11y_hidden(),
+                );
+            }
         }
 
         frame.push_child(input);
@@ -316,6 +342,32 @@ impl<S: 'static> TextControl<S> {
         }
         root
     }
+}
+
+fn clear_text_button<S: 'static>(
+    key: impl Into<String>,
+    theme: &WinUiTheme,
+    on_press: TxCallback<S>,
+) -> El {
+    el().key(key)
+        .role("button")
+        .label("Clear text")
+        .w(30.0)
+        .self_stretch()
+        .my(4.0)
+        .mr(4.0)
+        .center()
+        .radius(3.0)
+        .fill(Color::TRANSPARENT)
+        .focus_ring(2.0, 1.0, theme.colors.focus_stroke_outer)
+        .focus_ring_radius(5.0)
+        .hit()
+        .focusable(true)
+        .cursor(Cursor::Pointer)
+        .hover_fill(theme.colors.subtle_fill_secondary)
+        .press_fill(theme.colors.subtle_fill_tertiary)
+        .on_press_tx(move |s: &mut S, tx: &mut Tx| on_press(s, tx))
+        .child(FluentIcon::Dismiss.el(12.0, theme.colors.text_secondary))
 }
 
 /// A small transparent WinUI button used for clear, reveal, query, and spin actions.

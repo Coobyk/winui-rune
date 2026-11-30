@@ -146,6 +146,7 @@ fn textbox_view(s: &TextBoxState, _: &mut Cx<TextBoxState>) -> El {
             .description("Required")
             .placeholder("Enter your name")
             .clear_button(true)
+            .always_show_clear_button(true)
             .width(280.0)
             .on_edit(|s: &mut TextBoxState| &mut s.edit)
             .on_clear(|s: &mut TextBoxState, _| s.clears += 1)
@@ -181,6 +182,13 @@ fn textbox_anatomy_geometry_and_clear_button() {
 
     // Non-empty editable text shows the clear button; clicking empties the edit.
     assert!(rt.presented("tb-clear").is_some());
+    let clear = rect(&rt, "tb-clear");
+    assert_eq!(clear[2], 30.0, "WinUI clear button width");
+    assert_eq!(
+        clear[3],
+        frame[3] - 8.0,
+        "clear button stretches vertically inside 4 px margins"
+    );
     click(&mut rt, "tb-clear");
     assert_eq!(rt.state.edit.text, "");
     assert_eq!(rt.state.clears, 1);
@@ -252,6 +260,10 @@ fn textbox_multiline_placeholder_disabled_and_states_build() {
     rt.frame(0.0);
     assert!(rect(&rt, "multi")[3] >= 64.0, "multiline grows past 32 px");
     assert!(rt.presented("disabled-tb").is_some());
+    assert!(
+        rt.presented("disabled-tb-elevation-bottom").is_none(),
+        "disabled inputs use the uniform faint border without the strong bottom bar"
+    );
     // Disabled inputs never show a clear button even with text.
     let theme = WinUiTheme::light();
     let filled = TextEdit::new("x");
@@ -259,6 +271,94 @@ fn textbox_multiline_placeholder_disabled_and_states_build() {
         .disabled(true)
         .clear_button(true)
         .build(&theme);
+}
+
+#[derive(Default)]
+struct ClearVisibilityState {
+    edit: TextEdit,
+    focused: bool,
+    force: bool,
+}
+
+fn clear_visibility_view(s: &ClearVisibilityState, _: &mut Cx<ClearVisibilityState>) -> El {
+    let theme = WinUiTheme::dark();
+    col().child(
+        TextBox::new("clear-vis", &s.edit)
+            .clear_button(true)
+            .focused(s.focused)
+            .always_show_clear_button(s.force)
+            .on_edit(|s: &mut ClearVisibilityState| &mut s.edit)
+            .build(&theme),
+    )
+}
+
+#[test]
+fn textbox_clear_button_requires_focus_unless_forced() {
+    let mut rt = Runtime::new(
+        ClearVisibilityState {
+            edit: TextEdit::new("text"),
+            ..ClearVisibilityState::default()
+        },
+        clear_visibility_view,
+        (280.0, 80.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert!(rt.presented("clear-vis-clear").is_none());
+
+    rt.state.focused = true;
+    settle(&mut rt);
+    assert!(rt.presented("clear-vis-clear").is_some());
+
+    rt.state.focused = false;
+    settle(&mut rt);
+    assert!(rt.presented("clear-vis-clear").is_none());
+
+    rt.state.force = true;
+    settle(&mut rt);
+    assert!(rt.presented("clear-vis-clear").is_some());
+}
+
+#[derive(Default)]
+struct MultilineEnterState {
+    edit: TextEdit,
+    submits: usize,
+    changes: usize,
+}
+
+fn multiline_enter_view(s: &MultilineEnterState, _: &mut Cx<MultilineEnterState>) -> El {
+    let theme = WinUiTheme::dark();
+    col().child(
+        TextBox::new("multi-enter", &s.edit)
+            .multiline(true)
+            .width(260.0)
+            .on_edit(|s: &mut MultilineEnterState| &mut s.edit)
+            .on_input_change(|s: &mut MultilineEnterState, _| s.changes += 1)
+            .on_submit(|s: &mut MultilineEnterState, _| s.submits += 1)
+            .build(&theme),
+    )
+}
+
+#[test]
+fn textbox_multiline_plain_enter_inserts_newline_in_runtime() {
+    let mut rt = Runtime::new(
+        MultilineEnterState {
+            edit: TextEdit::new("First"),
+            ..MultilineEnterState::default()
+        },
+        multiline_enter_view,
+        (300.0, 130.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    click(&mut rt, "multi-enter-input");
+    key_press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.edit.text, "First\n");
+    assert_eq!(rt.state.submits, 0, "plain Enter is accepted as a newline");
+    assert_eq!(
+        rt.state.changes, 1,
+        "the inserted newline notifies input change"
+    );
 }
 
 // ---------- PasswordBox ----------
@@ -274,6 +374,7 @@ fn password_view(s: &PasswordState, _: &mut Cx<PasswordState>) -> El {
     col().child(
         PasswordBox::new("pw", &s.edit)
             .header("Password")
+            .reveal_button_always_visible(true)
             .on_edit(|s: &mut PasswordState| &mut s.edit)
             .on_toggle_reveal(|s: &mut PasswordState, _| s.toggles += 1)
             .width(260.0)
@@ -316,6 +417,105 @@ fn passwordbox_reveal_button_follows_content_and_mode() {
         .revealed(true)
         .build(&theme);
     assert_eq!(PasswordRevealMode::default(), PasswordRevealMode::Peek);
+}
+
+#[derive(Default)]
+struct PasswordVisibilityState {
+    edit: TextEdit,
+    focused: bool,
+    force: bool,
+    read_only: bool,
+}
+
+fn password_visibility_view(
+    s: &PasswordVisibilityState,
+    _: &mut Cx<PasswordVisibilityState>,
+) -> El {
+    let theme = WinUiTheme::dark();
+    col().child(
+        PasswordBox::<PasswordVisibilityState>::new("pw-vis", &s.edit)
+            .focused(s.focused)
+            .read_only(s.read_only)
+            .reveal_button_always_visible(s.force)
+            .build(&theme),
+    )
+}
+
+#[test]
+fn passwordbox_peek_button_requires_focus_and_editable_unless_forced() {
+    let mut rt = Runtime::new(
+        PasswordVisibilityState {
+            edit: TextEdit::new("secret"),
+            ..PasswordVisibilityState::default()
+        },
+        password_visibility_view,
+        (280.0, 80.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert!(rt.presented("pw-vis-reveal").is_none());
+
+    rt.state.focused = true;
+    settle(&mut rt);
+    assert!(rt.presented("pw-vis-reveal").is_some());
+
+    rt.state.read_only = true;
+    settle(&mut rt);
+    assert!(rt.presented("pw-vis-reveal").is_none());
+
+    rt.state.read_only = false;
+    rt.state.focused = false;
+    rt.state.force = true;
+    settle(&mut rt);
+    assert!(rt.presented("pw-vis-reveal").is_some());
+}
+
+#[derive(Default)]
+struct PeekState {
+    edit: TextEdit,
+    revealed: bool,
+    changes: Vec<bool>,
+}
+
+fn peek_view(s: &PeekState, _: &mut Cx<PeekState>) -> El {
+    let theme = WinUiTheme::dark();
+    col().child(
+        PasswordBox::new("peek", &s.edit)
+            .focused(true)
+            .revealed(s.revealed)
+            .on_edit(|s: &mut PeekState| &mut s.edit)
+            .on_reveal_change(|s: &mut PeekState, revealed, _| {
+                s.revealed = revealed;
+                s.changes.push(revealed);
+            })
+            .width(260.0)
+            .build(&theme),
+    )
+}
+
+#[test]
+fn passwordbox_peek_reveals_on_pointer_down_and_masks_on_pointer_up() {
+    let mut rt = Runtime::new(
+        PeekState {
+            edit: TextEdit::new("secret"),
+            ..PeekState::default()
+        },
+        peek_view,
+        (300.0, 90.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    let r = rect(&rt, "peek-reveal");
+    let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.revealed, "press-and-hold reveals immediately");
+
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.revealed, "pointer release masks again");
+    assert_eq!(rt.state.changes, [true, false]);
 }
 
 // ---------- NumberBox ----------
@@ -365,6 +565,25 @@ fn numberbox_state_arithmetic_clamping_and_sync() {
     let before = finite.value;
     finite.set_value(f64::NAN);
     assert_eq!(finite.value, before);
+
+    let nan_constructed = NumberBoxState::new(f64::NAN);
+    assert!(nan_constructed.value.is_finite());
+    assert!(!nan_constructed.edit.text.is_empty());
+
+    let mut unbounded = NumberBoxState::new(5.0).with_range(f64::NAN, f64::INFINITY);
+    unbounded.set_value(12.5);
+    assert_eq!(unbounded.value, 12.5);
+    unbounded.set_value(f64::NAN);
+    assert_eq!(unbounded.value, 12.5);
+    assert!(unbounded.value.is_finite());
+
+    let mut upper_bounded = NumberBoxState::new(5.0).with_range(f64::NAN, 10.0);
+    upper_bounded.set_value(f64::INFINITY);
+    assert_eq!(upper_bounded.value, 10.0);
+
+    let mut reversed = NumberBoxState::new(5.0).with_range(10.0, 0.0);
+    reversed.set_value(-2.0);
+    assert_eq!(reversed.value, 0.0);
 }
 
 #[derive(Default)]
@@ -403,12 +622,24 @@ fn numberbox_inline_spinner_clicks_and_keyboard_step() {
     assert!(rt.presented("nb-inline-spin").is_some());
     assert!(rt.presented("nb-increment").is_some());
     assert!(rt.presented("nb-decrement").is_some());
+    assert!(
+        rect(&rt, "nb-increment")[2] >= 32.0,
+        "inline spin buttons are at least 32 px wide"
+    );
+    assert!(
+        rect(&rt, "nb-increment")[3] >= 30.0,
+        "inline spin buttons stretch vertically"
+    );
 
     click(&mut rt, "nb-increment");
     assert_eq!(rt.state.number.value, 3.0);
     assert_eq!(rt.state.increments, 1);
     click(&mut rt, "nb-increment");
     assert_eq!(rt.state.number.value, 3.0, "clamped at max");
+    assert_eq!(
+        rt.state.increments, 1,
+        "the max-bound up button is disabled"
+    );
     click(&mut rt, "nb-decrement");
     assert_eq!(rt.state.number.value, 2.0);
     assert_eq!(rt.state.decrements, 1);
@@ -419,6 +650,38 @@ fn numberbox_inline_spinner_clicks_and_keyboard_step() {
     assert_eq!(rt.state.number.value, 3.0, "ArrowUp increments");
     key_press(&mut rt, Key::Down);
     assert_eq!(rt.state.number.value, 2.0, "ArrowDown decrements");
+}
+
+#[test]
+fn numberbox_spin_buttons_disable_at_min_and_max() {
+    let mut rt = Runtime::new(
+        NumberState {
+            number: NumberBoxState::new(0.0).with_range(0.0, 1.0),
+            ..NumberState::default()
+        },
+        number_view,
+        (300.0, 100.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+
+    click(&mut rt, "nb-decrement");
+    assert_eq!(rt.state.number.value, 0.0);
+    assert_eq!(
+        rt.state.decrements, 0,
+        "the min-bound down button is disabled"
+    );
+
+    click(&mut rt, "nb-increment");
+    assert_eq!(rt.state.number.value, 1.0);
+    assert_eq!(rt.state.increments, 1);
+    settle(&mut rt);
+    click(&mut rt, "nb-increment");
+    assert_eq!(rt.state.number.value, 1.0);
+    assert_eq!(
+        rt.state.increments, 1,
+        "the max-bound up button is disabled"
+    );
 }
 
 #[test]
@@ -484,12 +747,40 @@ fn numberbox_compact_popup_mounts_into_overlay() {
     assert_eq!(overlay.len(), 2, "scrim + popup");
 }
 
+#[test]
+fn numberbox_compact_popup_uses_winui_geometry() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let theme = WinUiTheme::dark();
+        let state = NumberBoxState::new(1.0);
+        let mut overlay = OverlayLayer::new();
+        let input = NumberBox::<()>::new("nbgeom", &state)
+            .spin_button_placement(SpinButtonPlacementMode::Compact)
+            .spin_popup_open(true)
+            .width(220.0)
+            .build_with_overlay(&theme, &mut overlay);
+        winui_root(&theme, col().child(input), overlay)
+    }
+
+    let mut rt = Runtime::new((), view, (300.0, 220.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+
+    assert_eq!(rect(&rt, "nbgeom-popup-increment")[2], 36.0);
+    assert_eq!(rect(&rt, "nbgeom-popup-increment")[3], 36.0);
+    assert_eq!(rect(&rt, "nbgeom-popup-decrement")[2], 36.0);
+    assert_eq!(rect(&rt, "nbgeom-popup-decrement")[3], 36.0);
+    assert_eq!(rect(&rt, "nbgeom-spin-popup")[3], 88.0);
+}
+
 // ---------- AutoSuggestBox ----------
 
 #[derive(Default)]
 struct SuggestState {
     edit: TextEdit,
     open: bool,
+    highlighted: Option<usize>,
     chosen: Option<usize>,
     queries: usize,
     dismisses: usize,
@@ -500,10 +791,13 @@ fn suggest_view(s: &SuggestState, _: &mut Cx<SuggestState>) -> El {
     let mut overlay = OverlayLayer::new();
     let input = AutoSuggestBox::new("asb", &s.edit)
         .placeholder("Search")
+        .label("Search")
         .suggestions(["Apple", "Apricot", "Banana"])
         .open(s.open)
+        .highlighted_index(s.highlighted)
         .width(260.0)
         .on_edit(|s: &mut SuggestState| &mut s.edit)
+        .on_highlight_change(|s: &mut SuggestState, index, _| s.highlighted = index)
         .on_query_submitted(|s: &mut SuggestState, _| s.queries += 1)
         .on_suggestion_chosen(|s: &mut SuggestState, index, _| {
             s.chosen = Some(index);
@@ -590,6 +884,105 @@ fn autosuggestbox_overlay_mounting_rules() {
     assert_eq!(overlay.len(), 2, "scrim + popup");
 }
 
+#[test]
+fn autosuggestbox_keyboard_navigation_choice_escape_and_query_submit() {
+    let mut rt = Runtime::new(
+        SuggestState {
+            edit: TextEdit::new("Ap"),
+            ..SuggestState::default()
+        },
+        suggest_view,
+        (320.0, 300.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    click(&mut rt, "asb-input");
+    assert_eq!(rt.presented_focus_key(), Some("asb-input"));
+    rt.state.open = true;
+    settle(&mut rt);
+
+    key_press(&mut rt, Key::Enter);
+    assert_eq!(
+        rt.state.queries, 1,
+        "Enter submits the query with no highlight"
+    );
+
+    key_press(&mut rt, Key::Down);
+    assert_eq!(rt.state.highlighted, Some(0));
+    key_press(&mut rt, Key::Down);
+    assert_eq!(rt.state.highlighted, Some(1));
+    key_press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.chosen, Some(1));
+    assert_eq!(rt.state.edit.text, "Apricot");
+    assert!(!rt.state.open);
+
+    rt.state.open = true;
+    rt.state.highlighted = Some(0);
+    settle(&mut rt);
+    key_press(&mut rt, Key::Escape);
+    assert!(!rt.state.open, "Escape closes the popup");
+    assert_eq!(rt.state.dismisses, 1);
+}
+
+#[test]
+fn autosuggestbox_popup_height_is_capped_and_rows_scroll() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let theme = WinUiTheme::dark();
+        let edit = TextEdit::new("x");
+        let suggestions = (0..20)
+            .map(|i| format!("Suggestion {i}"))
+            .collect::<Vec<_>>();
+        let mut overlay = OverlayLayer::new();
+        let input = AutoSuggestBox::<()>::new("long-asb", &edit)
+            .suggestions(suggestions)
+            .open(true)
+            .width(260.0)
+            .build_with_overlay(&theme, &mut overlay);
+        winui_root(&theme, col().child(input), overlay)
+    }
+
+    let mut rt = Runtime::new((), view, (320.0, 500.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+
+    assert!(
+        rect(&rt, "long-asb-suggestions")[3] <= 374.0,
+        "popup height {} exceeds WinUI's 374 px cap",
+        rect(&rt, "long-asb-suggestions")[3]
+    );
+    assert!(
+        rect(&rt, "long-asb-suggestion-items")[3] <= 374.0,
+        "scroll viewport height {} exceeds the cap",
+        rect(&rt, "long-asb-suggestion-items")[3]
+    );
+    assert!(rect(&rt, "long-asb-suggestion-0")[3] >= 36.0);
+}
+
+#[test]
+fn autosuggestbox_unicode_match_ranges_preserve_original_utf8_offsets() {
+    let cases = [
+        ("İstanbul", "i", 0, 2),
+        ("ẞtraße", "ß", 0, 3),
+        ("Café crème", "fé", 2, 5),
+        ("Москва", "ОС", 2, 6),
+    ];
+    for (suggestion, query, start, end) in cases {
+        let range = super::auto_suggest_box::highlight_match_range(suggestion, query);
+        assert_eq!(range, Some((start, end)), "{suggestion} / {query}");
+        let (start, end) = range.expect("matched range");
+        assert!(suggestion.is_char_boundary(start));
+        assert!(suggestion.is_char_boundary(end));
+        assert!(start < end && end <= suggestion.len());
+    }
+    assert_eq!(
+        super::auto_suggest_box::highlight_match_range("İstanbul", "İ"),
+        Some((0, 2)),
+        "expanding lowercase output maps back to the whole original char"
+    );
+}
+
 // ---------- RichTextBlock ----------
 
 #[test]
@@ -645,6 +1038,62 @@ fn richtextblock_runs_compose_styled_content() {
         .variant(TextStyleVariant::Subtitle)
         .build(&theme);
     let _ = rich_text_block().plain("convenience").build(&theme);
+
+    let wrapped = RichTextBlock::new().plain("wraps").wrap().build(&theme);
+    assert!(
+        wrapped.wraps(),
+        "RichTextBlock::wrap reaches the text element"
+    );
+    let truncated = RichTextBlock::new()
+        .plain("one line")
+        .truncate()
+        .build(&theme);
+    assert!(!truncated.wraps(), "truncation remains single-line");
+}
+
+#[test]
+fn richtextblock_wrap_changes_laid_out_height() {
+    struct WrapLayoutState(bool);
+
+    fn view(s: &WrapLayoutState, _: &mut Cx<WrapLayoutState>) -> El {
+        let theme = WinUiTheme::dark();
+        let long = "WinUI rich text wrapping wraps words at the available width instead of clipping them onto one line. "
+            .repeat(3);
+        let block = RichTextBlock::new().plain(long).key("wrap-layout");
+        let block = if s.0 {
+            block.wrap().build(&theme)
+        } else {
+            block.truncate().build(&theme)
+        };
+        col().child(block.w(96.0))
+    }
+
+    fn wrap_flag(rt: &Runtime<WrapLayoutState>) -> bool {
+        rt.elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some("wrap-layout"))
+            .expect("wrap-layout element")
+            .wrap
+    }
+
+    let mut rt = Runtime::new(
+        WrapLayoutState(true),
+        view,
+        (180.0, 260.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    let wrapped_height = rect(&rt, "wrap-layout")[3];
+    assert!(wrap_flag(&rt), "wrap is present in the laid-out tree");
+
+    rt.state.0 = false;
+    settle(&mut rt);
+    let truncated_height = rect(&rt, "wrap-layout")[3];
+    assert!(!wrap_flag(&rt), "truncate remains unwrapped");
+    assert!(
+        wrapped_height > truncated_height * 1.5,
+        "wrapped height {wrapped_height} should exceed single-line truncated height {truncated_height}"
+    );
 }
 
 // ---------- RichEditBox ----------
@@ -693,7 +1142,7 @@ fn richeditbox_multiline_chrome_and_formatting_bar() {
     // Toggling bold through the bar mutates the bound edit model.
     click(&mut rt, "reb-format-bold");
     assert!(
-        rt.state.edit.has_mark(&rune::Mark::Bold) || rt.state.edit.text == "Some notes",
+        rt.state.edit.has_mark(&rune::Mark::Bold),
         "bold toggle routes through the edit model"
     );
 
@@ -706,6 +1155,33 @@ fn richeditbox_multiline_chrome_and_formatting_bar() {
         .min_height(120.0)
         .build(&theme);
     let _ = rich_edit_box::<()>("conv", &edit).build(&theme);
+}
+
+fn rich_multiline_enter_view(s: &MultilineEnterState, _: &mut Cx<MultilineEnterState>) -> El {
+    let theme = WinUiTheme::dark();
+    col().child(
+        RichEditBox::new("rich-enter", &s.edit)
+            .width(260.0)
+            .on_edit(|s: &mut MultilineEnterState| &mut s.edit)
+            .build(&theme),
+    )
+}
+
+#[test]
+fn richeditbox_plain_enter_inserts_newline_in_runtime() {
+    let mut rt = Runtime::new(
+        MultilineEnterState {
+            edit: TextEdit::new("First"),
+            ..MultilineEnterState::default()
+        },
+        rich_multiline_enter_view,
+        (300.0, 150.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    click(&mut rt, "rich-enter-input");
+    key_press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.edit.text, "First\n");
 }
 
 // ---------- Cross-cutting ----------

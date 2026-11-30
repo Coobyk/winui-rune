@@ -236,6 +236,9 @@ impl RichTextBlock {
         if let Some(key) = self.key {
             element = element.key(key);
         }
+        if self.wrap {
+            element = element.wrap();
+        }
         if self.truncate {
             element = element.truncate();
         }

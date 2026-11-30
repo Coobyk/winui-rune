@@ -2,25 +2,30 @@
 
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, InputMode, Span, TextEdit, Tx, col, el, rich, row, text};
+use rune::{
+    Color, Cursor, El, InputMode, Key, ScrollSpec, Span, TextEdit, Tx, col, el, rich, row, text,
+};
 use winui_icons::FluentIcon;
 use winui_tokens::{FontPreference, WinUiMetrics, WinUiTheme, WinUiType};
 
 use crate::OverlayLayer;
 use crate::primitives::surface_flyout;
 
-use super::input_chrome::{TextControl, TxCallback, subtle_icon_button};
+use super::input_chrome::{EditAccess, TextControl, TxCallback, subtle_icon_button};
 
 type SuggestionCallback<S> = Rc<dyn Fn(&mut S, usize, &mut Tx)>;
+type HighlightCallback<S> = Rc<dyn Fn(&mut S, Option<usize>, &mut Tx)>;
 
 /// WinUI 3 text input with a query button and an anchored suggestion flyout.
 pub struct AutoSuggestBox<S: 'static> {
     control: TextControl<S>,
     suggestions: Vec<String>,
     open: bool,
+    highlighted_index: Option<usize>,
     highlight_matches: bool,
     on_query_submitted: Option<TxCallback<S>>,
     on_suggestion_chosen: Option<SuggestionCallback<S>>,
+    on_highlight_change: Option<HighlightCallback<S>>,
     on_popup_dismiss: Option<TxCallback<S>>,
 }
 
@@ -32,9 +37,11 @@ impl<S: 'static> AutoSuggestBox<S> {
             control,
             suggestions: Vec::new(),
             open: false,
+            highlighted_index: None,
             highlight_matches: true,
             on_query_submitted: None,
             on_suggestion_chosen: None,
+            on_highlight_change: None,
             on_popup_dismiss: None,
         }
     }
@@ -52,6 +59,11 @@ impl<S: 'static> AutoSuggestBox<S> {
     /// through query/edit/focus and dismiss callbacks.
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
+        self
+    }
+
+    pub fn highlighted_index(mut self, index: Option<usize>) -> Self {
+        self.highlighted_index = index;
         self
     }
 
@@ -146,6 +158,14 @@ impl<S: 'static> AutoSuggestBox<S> {
         self
     }
 
+    pub fn on_highlight_change(
+        mut self,
+        f: impl Fn(&mut S, Option<usize>, &mut Tx) + 'static,
+    ) -> Self {
+        self.on_highlight_change = Some(Rc::new(f));
+        self
+    }
+
     /// Called by the transparent light-dismiss scrim. Use it to set the state
     /// backing [`open`](Self::open) to false.
     pub fn on_popup_dismiss(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
@@ -158,6 +178,93 @@ impl<S: 'static> AutoSuggestBox<S> {
         if let Some(query) = self.on_query_submitted.clone() {
             self.control.submit_handlers.insert(0, query);
         }
+
+        if let Some(index) = self
+            .highlighted_index
+            .filter(|index| *index < self.suggestions.len())
+        {
+            self.control.active_descendant =
+                Some(format!("{}-suggestion-{index}", self.control.key));
+        }
+
+        let key_base = self.control.key.clone();
+        let key_open = self.open;
+        let key_suggestions = self.suggestions.clone();
+        let key_highlighted = self.highlighted_index;
+        let key_access = self.control.on_edit.clone();
+        let key_chosen = self.on_suggestion_chosen.clone();
+        let key_highlight = self.on_highlight_change.clone();
+        let key_dismiss = self.on_popup_dismiss.clone();
+        self.control.input_key_handlers.insert(
+            0,
+            Rc::new(move |s: &mut S, ev: &rune::KeyEvent, tx: &mut Tx| {
+                if ev.mods.shift || ev.mods.ctrl || ev.mods.alt || ev.mods.cmd {
+                    return false;
+                }
+                let len = key_suggestions.len();
+                if len == 0 {
+                    return false;
+                }
+                match ev.key {
+                    Key::Down if key_open => {
+                        let next = match key_highlighted {
+                            Some(index) if index + 1 < len => index + 1,
+                            Some(index) => index,
+                            None => 0,
+                        };
+                        if key_highlighted != Some(next) {
+                            if let Some(on_highlight) = &key_highlight {
+                                on_highlight(s, Some(next), tx);
+                            }
+                            tx.scroll_into_view_in(
+                                format!("{key_base}-suggestion-items"),
+                                format!("{key_base}-suggestion-{next}"),
+                            );
+                        }
+                        true
+                    }
+                    Key::Up if key_open => {
+                        let next = match key_highlighted {
+                            Some(index) if index > 0 => index - 1,
+                            Some(index) => index,
+                            None => len - 1,
+                        };
+                        if key_highlighted != Some(next) {
+                            if let Some(on_highlight) = &key_highlight {
+                                on_highlight(s, Some(next), tx);
+                            }
+                            tx.scroll_into_view_in(
+                                format!("{key_base}-suggestion-items"),
+                                format!("{key_base}-suggestion-{next}"),
+                            );
+                        }
+                        true
+                    }
+                    Key::Enter if key_open => {
+                        let Some(index) = key_highlighted.filter(|index| *index < len) else {
+                            return false;
+                        };
+                        choose_suggestion(
+                            s,
+                            tx,
+                            &key_access,
+                            &key_chosen,
+                            index,
+                            key_suggestions[index].clone(),
+                        );
+                        true
+                    }
+                    Key::Escape if key_open => {
+                        if let Some(dismiss) = &key_dismiss {
+                            dismiss(s, tx);
+                        }
+                        true
+                    }
+                    _ => false,
+                }
+            }),
+        );
+
         self.control.trailing.push(subtle_icon_button(
             format!("{}-query", self.control.key),
             FluentIcon::Search,
@@ -188,25 +295,25 @@ impl<S: 'static> AutoSuggestBox<S> {
         let chosen = self.on_suggestion_chosen.clone();
         let chosen_text = suggestion.to_owned();
         let on_press: TxCallback<S> = Rc::new(move |s: &mut S, tx: &mut Tx| {
-            if let Some(access) = &access {
-                access(s).replace_text(chosen_text.clone());
-            }
-            if let Some(chosen) = &chosen {
-                chosen(s, index, tx);
-            }
+            choose_suggestion(s, tx, &access, &chosen, index, chosen_text.clone());
         });
+        let highlighted = self.highlighted_index == Some(index);
 
         row()
             .key(key)
             .role("option")
             .label(suggestion)
             .w_full()
-            .min_h(32.0)
+            .min_h(36.0)
             .px(metrics.combo_item_padding.left)
             .py(metrics.combo_item_padding.top)
             .items_center()
             .radius(metrics.combo_item_radius)
-            .fill(Color::TRANSPARENT)
+            .fill(if highlighted {
+                theme.colors.subtle_fill_secondary
+            } else {
+                Color::TRANSPARENT
+            })
             .hover_fill(theme.colors.subtle_fill_secondary)
             .press_fill(theme.colors.subtle_fill_tertiary)
             .hit()
@@ -248,7 +355,10 @@ impl<S: 'static> AutoSuggestBox<S> {
             .key(format!("{base}-suggestion-items"))
             .padding(4.0)
             .gap(2.0)
-            .w_full();
+            .w_full()
+            .min_h(0.0)
+            .max_h(374.0)
+            .scroll(ScrollSpec::default());
         for (index, suggestion) in self.suggestions.iter().enumerate() {
             items.push_child(self.suggestion_row(theme, index, suggestion));
         }
@@ -261,7 +371,7 @@ impl<S: 'static> AutoSuggestBox<S> {
             .key(format!("{base}-suggestions"))
             .anchored_fit(&base, rune::Side::Bottom, rune::Align::Start, 4.0)
             .anchored_round()
-            .max_h(WinUiMetrics::default().combo_dropdown_max_height)
+            .max_h(374.0)
             .min_w(width.unwrap_or(WinUiMetrics::default().text_control_min_width))
             .role("listbox")
             .label(format!("{base} suggestions"));
@@ -289,6 +399,22 @@ impl<S: 'static> AutoSuggestBox<S> {
     }
 }
 
+fn choose_suggestion<S: 'static>(
+    s: &mut S,
+    tx: &mut Tx,
+    access: &Option<EditAccess<S>>,
+    chosen: &Option<SuggestionCallback<S>>,
+    index: usize,
+    text: String,
+) {
+    if let Some(access) = access {
+        access(s).replace_text(text);
+    }
+    if let Some(chosen) = chosen {
+        chosen(s, index, tx);
+    }
+}
+
 fn highlighted_suggestion(
     suggestion: &str,
     query: &str,
@@ -301,19 +427,11 @@ fn highlighted_suggestion(
             .font(style)
             .color(theme.colors.text_primary);
     }
-    let lower = suggestion.to_lowercase();
-    let needle = trimmed.to_lowercase();
-    let Some(start) = lower.find(&needle) else {
+    let Some((start, end)) = highlight_match_range(suggestion, trimmed) else {
         return text(suggestion)
             .font(style)
             .color(theme.colors.text_primary);
     };
-    let end = start + needle.len();
-    if !suggestion.is_char_boundary(start) || !suggestion.is_char_boundary(end) {
-        return text(suggestion)
-            .font(style)
-            .color(theme.colors.text_primary);
-    }
     rich(
         suggestion,
         vec![
@@ -324,6 +442,34 @@ fn highlighted_suggestion(
     )
     .font(style)
     .color(theme.colors.text_secondary)
+}
+
+pub(crate) fn highlight_match_range(suggestion: &str, query: &str) -> Option<(usize, usize)> {
+    let query = query.trim();
+    if query.is_empty() {
+        return None;
+    }
+
+    let mut lower = String::new();
+    let mut owners = Vec::with_capacity(suggestion.len());
+    for (original_start, ch) in suggestion.char_indices() {
+        let original_end = original_start + ch.len_utf8();
+        let lower_start = lower.len();
+        lower.extend(ch.to_lowercase());
+        for _ in lower_start..lower.len() {
+            owners.push((original_start, original_end));
+        }
+    }
+
+    let needle = query.to_lowercase();
+    let start = lower.find(&needle)?;
+    let end = start + needle.len();
+    if start == end || end > owners.len() {
+        return None;
+    }
+    let (original_start, _) = owners[start];
+    let (_, original_end) = owners[end - 1];
+    Some((original_start, original_end))
 }
 
 /// Convenience constructor for a WinUI [`AutoSuggestBox`].

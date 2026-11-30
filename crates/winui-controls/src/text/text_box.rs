@@ -76,6 +76,11 @@ impl<S: 'static> TextBox<S> {
         self
     }
 
+    pub fn always_show_clear_button(mut self, always: bool) -> Self {
+        self.control.always_show_clear_button = always;
+        self
+    }
+
     pub fn width(mut self, width: f32) -> Self {
         self.control.width = Some(width);
         self

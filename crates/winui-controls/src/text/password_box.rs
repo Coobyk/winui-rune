@@ -2,11 +2,13 @@
 
 use std::rc::Rc;
 
-use rune::{Autofill, El, TextEdit, Tx};
+use rune::{Autofill, El, Phase, TextEdit, Tx};
 use winui_icons::FluentIcon;
 use winui_tokens::{FontPreference, WinUiTheme};
 
 use super::input_chrome::{TextControl, TxCallback, subtle_icon_button};
+
+type RevealCallback<S> = Rc<dyn Fn(&mut S, bool, &mut Tx)>;
 
 /// How a WinUI `PasswordBox` reveals its concealed value.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -26,7 +28,9 @@ pub struct PasswordBox<S: 'static> {
     control: TextControl<S>,
     reveal_mode: PasswordRevealMode,
     revealed: bool,
+    reveal_button_always_visible: bool,
     on_toggle_reveal: Option<TxCallback<S>>,
+    on_reveal_change: Option<RevealCallback<S>>,
 }
 
 impl<S: 'static> PasswordBox<S> {
@@ -38,7 +42,9 @@ impl<S: 'static> PasswordBox<S> {
             control,
             reveal_mode: PasswordRevealMode::default(),
             revealed: false,
+            reveal_button_always_visible: false,
             on_toggle_reveal: None,
+            on_reveal_change: None,
         }
     }
 
@@ -70,6 +76,11 @@ impl<S: 'static> PasswordBox<S> {
     /// Temporary plaintext state used in [`PasswordRevealMode::Peek`].
     pub fn revealed(mut self, revealed: bool) -> Self {
         self.revealed = revealed;
+        self
+    }
+
+    pub fn reveal_button_always_visible(mut self, always: bool) -> Self {
+        self.reveal_button_always_visible = always;
         self
     }
 
@@ -143,14 +154,20 @@ impl<S: 'static> PasswordBox<S> {
         self
     }
 
+    pub fn on_reveal_change(mut self, f: impl Fn(&mut S, bool, &mut Tx) + 'static) -> Self {
+        self.on_reveal_change = Some(Rc::new(f));
+        self
+    }
+
     pub fn build(mut self, theme: &WinUiTheme) -> El {
         let visible = self.reveal_mode == PasswordRevealMode::Visible;
         self.control.revealed =
             visible || (self.revealed && self.reveal_mode == PasswordRevealMode::Peek);
+        let editable = !self.control.disabled && !self.control.read_only;
         let show_reveal = self.reveal_mode == PasswordRevealMode::Peek
             && !self.control.edit.text.is_empty()
-            && !self.control.disabled
-            && !self.control.read_only;
+            && editable
+            && (self.control.focused || self.reveal_button_always_visible);
         if show_reveal {
             let key = format!("{}-reveal", self.control.key);
             let icon = if self.control.revealed {
@@ -163,17 +180,24 @@ impl<S: 'static> PasswordBox<S> {
             } else {
                 "Reveal password"
             };
-            self.control.trailing.push(subtle_icon_button(
-                key,
-                icon,
-                12.0,
-                30.0,
-                26.0,
-                theme,
-                true,
-                label,
-                self.on_toggle_reveal.clone(),
-            ));
+            let toggle = if self.on_reveal_change.is_some() {
+                None
+            } else {
+                self.on_toggle_reveal.clone()
+            };
+            let mut button =
+                subtle_icon_button(key, icon, 12.0, 30.0, 26.0, theme, true, label, toggle);
+            if let Some(on_reveal_change) = self.on_reveal_change.clone() {
+                button =
+                    button.on_drag(
+                        move |s: &mut S, drag: &mut rune::Drag, tx: &mut Tx| match drag.phase {
+                            Phase::Down => on_reveal_change(s, true, tx),
+                            Phase::Up => on_reveal_change(s, false, tx),
+                            _ => {}
+                        },
+                    );
+            }
+            self.control.trailing.push(button);
         }
         self.control.build(theme)
     }
