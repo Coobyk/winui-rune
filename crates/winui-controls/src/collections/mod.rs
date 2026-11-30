@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use rune::{Color, El, text};
+use rune::{Color, El, Tx, text};
 use winui_tokens::WinUiType;
 
 mod data_grid;
@@ -38,6 +38,44 @@ pub(crate) fn key_suffix(key: &str, suffix: &str) -> String {
     out.push('-');
     out.push_str(suffix);
     out
+}
+
+pub(crate) fn enabled_nav_index(
+    items: &[(String, bool)],
+    current: &str,
+    offset: isize,
+) -> Option<usize> {
+    debug_assert_ne!(offset, 0);
+    let start = items.iter().position(|(id, _)| id == current)? as isize;
+    let len = items.len() as isize;
+    let mut index = start + offset;
+    while (0..len).contains(&index) {
+        if items[index as usize].1 {
+            return Some(index as usize);
+        }
+        index += offset;
+    }
+    None
+}
+
+pub(crate) fn enabled_edge_index(items: &[(String, bool)], end: bool) -> Option<usize> {
+    if end {
+        items.iter().rposition(|(_, enabled)| *enabled)
+    } else {
+        items.iter().position(|(_, enabled)| *enabled)
+    }
+}
+
+pub(crate) fn focus_reveal_and_select<S>(
+    s: &mut S,
+    tx: &mut Tx,
+    callback: &IdCallback<S>,
+    key: String,
+    id: String,
+) {
+    tx.scroll_into_view(key.clone());
+    tx.focus(key, true);
+    callback(s, id);
 }
 
 pub(crate) fn body_text(content: impl Into<String>, color: Color) -> El {

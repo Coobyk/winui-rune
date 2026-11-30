@@ -1,10 +1,15 @@
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row};
+use std::rc::Rc;
+
+use rune::{Color, Cursor, El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, el, row};
 use winui_tokens::{WinUiRadii, WinUiTheme};
 
 use crate::{apply_focus_visual, selection_pill_vertical_with_radius};
 
 use super::list_view::SelectionMode;
-use super::{IdCallback, body_text, caption_text, key_suffix};
+use super::{
+    IdCallback, body_text, caption_text, enabled_edge_index, enabled_nav_index,
+    focus_reveal_and_select, key_suffix,
+};
 
 /// Layout strategy used by [`ItemsRepeater`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -132,6 +137,19 @@ fn pill_overlay(theme: &WinUiTheme, key: String, matched_id: Option<&str>) -> El
         .center_y()
         .a11y_hidden()
         .child(selection_pill_vertical_with_radius(theme, 1.5, matched_id).key(pill_key))
+}
+
+fn keyboard_columns(layout: RepeaterLayout, width: Option<f32>) -> usize {
+    let RepeaterLayout::UniformGrid {
+        min_item_width,
+        gap,
+    } = layout
+    else {
+        return 1;
+    };
+    let Some(width) = width else { return 1 };
+    let track = min_item_width.max(1.0) + gap.max(0.0);
+    ((width + gap.max(0.0)) / track).floor().max(1.0) as usize
 }
 
 /// A scrollable, selection-aware WinUI `ItemsView` wrapper around [`ItemsRepeater`].
@@ -271,6 +289,14 @@ impl<S: 'static> ItemsView<S> {
         let radii = WinUiRadii::default();
         let count = items.len();
         let pill_id = format!("{key}-selection-pill");
+        let keyboard_callback = on_select.clone().or_else(|| on_toggle.clone());
+        let nav_items = Rc::new(
+            items
+                .iter()
+                .map(|item| (item.id.clone(), item.enabled))
+                .collect::<Vec<_>>(),
+        );
+        let nav_columns = keyboard_columns(layout, width);
         let mut rendered = Vec::with_capacity(count);
         for (index, item) in items.into_iter().enumerate() {
             let id = item.id;
@@ -327,6 +353,43 @@ impl<S: 'static> ItemsView<S> {
                 if let Some(callback) = callback {
                     let id_value = id.clone();
                     wrapper = wrapper.on_press(move |s: &mut S| callback(s, id_value.clone()));
+                }
+                if let Some(callback) = keyboard_callback.clone() {
+                    let control_key = key.clone();
+                    let current_id = id.clone();
+                    let nav_items = nav_items.clone();
+                    wrapper = wrapper.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                        if ev.mods != Mods::default() {
+                            return false;
+                        }
+                        let vertical = nav_columns as isize;
+                        let target_index = match &ev.key {
+                            Key::Right => enabled_nav_index(nav_items.as_slice(), &current_id, 1),
+                            Key::Left => enabled_nav_index(nav_items.as_slice(), &current_id, -1),
+                            Key::Down => {
+                                enabled_nav_index(nav_items.as_slice(), &current_id, vertical)
+                            }
+                            Key::Up => {
+                                enabled_nav_index(nav_items.as_slice(), &current_id, -vertical)
+                            }
+                            Key::Home => enabled_edge_index(nav_items.as_slice(), false),
+                            Key::End => enabled_edge_index(nav_items.as_slice(), true),
+                            _ => return false,
+                        };
+                        if let Some(target_index) = target_index {
+                            let target_id = nav_items[target_index].0.clone();
+                            if target_id != current_id {
+                                focus_reveal_and_select(
+                                    s,
+                                    tx,
+                                    &callback,
+                                    format!("{control_key}-item-{target_id}"),
+                                    target_id,
+                                );
+                            }
+                        }
+                        true
+                    });
                 }
             }
             rendered.push(wrapper);

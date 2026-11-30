@@ -114,13 +114,15 @@ fn list_view_has_winui_item_geometry_selection_pill_and_callbacks() {
     );
     rt.frame(0.0);
 
+    let inbox = rect(&rt, "list-item-inbox");
     let selected = rect(&rt, "list-item-selected");
     assert_close(selected[0], 4.0, "selected x");
-    assert_close(selected[1], 46.0, "selected y");
+    assert_close(selected[1] - inbox[1], 40.0, "single-line row pitch");
+    assert_close(inbox[3], 40.0, "single-line item height");
     assert_close(
-        rect(&rt, "list-item-inbox")[3],
-        40.0,
-        "single-line item height",
+        rect(&rt, "list-item-inbox-content")[0] - inbox[0],
+        16.0,
+        "item left padding",
     );
     assert!(
         selected[3] >= 40.0,
@@ -156,6 +158,35 @@ fn list_view_has_winui_item_geometry_selection_pill_and_callbacks() {
 
     click(&mut rt, "list-item-disabled");
     assert_eq!(rt.state.selected, "archive");
+}
+
+#[test]
+fn list_view_keyboard_navigation_moves_selection_across_enabled_items() {
+    let mut rt = Runtime::new(
+        ListState::default(),
+        list_view,
+        (240.0, 190.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+
+    click(&mut rt, "list-item-inbox");
+    assert_eq!(rt.state.selected, "inbox");
+    keypress(&mut rt, Key::Down);
+    assert_eq!(rt.state.selected, "selected");
+    keypress(&mut rt, Key::Down);
+    assert_eq!(rt.state.selected, "archive");
+    keypress(&mut rt, Key::Down);
+    assert_eq!(
+        rt.state.selected, "archive",
+        "Down at the end skips the disabled item and stays put"
+    );
+    keypress(&mut rt, Key::Up);
+    assert_eq!(rt.state.selected, "selected");
+    keypress(&mut rt, Key::End);
+    assert_eq!(rt.state.selected, "archive");
+    keypress(&mut rt, Key::Home);
+    assert_eq!(rt.state.selected, "inbox");
 }
 
 fn multiple_list_view(s: &ListState, _: &mut Cx<ListState>) -> El {
@@ -238,6 +269,8 @@ fn grid_view(s: &GridState, _: &mut Cx<GridState>) -> El {
             GridViewItem::new("two", tile("tile-two", 1.0, 76.0)).selected(s.selected == "two"),
             GridViewItem::new("three", tile("tile-three", 1.0, 76.0))
                 .selected(s.selected == "three"),
+            GridViewItem::new("four", tile("tile-four", 1.0, 76.0)).selected(s.selected == "four"),
+            GridViewItem::new("five", tile("tile-five", 1.0, 76.0)).disabled(true),
         ])
         .on_select(|s: &mut GridState, id| s.selected = id)
         .build(&theme)
@@ -261,6 +294,22 @@ fn grid_view_lays_out_tiles_and_paints_accent_selection_badge() {
     click(&mut rt, "grid-item-two");
     assert_eq!(rt.state.selected, "two");
     assert!(rt.presented("grid-item-two-check").is_some());
+
+    keypress(&mut rt, Key::Right);
+    assert_eq!(rt.state.selected, "three");
+    keypress(&mut rt, Key::Left);
+    assert_eq!(rt.state.selected, "two");
+    keypress(&mut rt, Key::Down);
+    assert_eq!(rt.state.selected, "four");
+    keypress(&mut rt, Key::Up);
+    assert_eq!(rt.state.selected, "two");
+    keypress(&mut rt, Key::End);
+    assert_eq!(
+        rt.state.selected, "four",
+        "End skips the disabled fifth tile"
+    );
+    keypress(&mut rt, Key::Home);
+    assert_eq!(rt.state.selected, "one");
 }
 
 #[derive(Default)]
@@ -279,7 +328,7 @@ fn tree_nodes(expanded: bool, selected: &str) -> Vec<TreeNode> {
                 TreeNode::new("spec", "XYZ Functional Spec")
                     .icon(IconSource::Fluent(FluentIcon::Document))
                     .selected(selected == "spec"),
-                TreeNode::new("schedule", "Feature Schedule"),
+                TreeNode::new("schedule", "Feature Schedule").disabled(true),
             ],
         )
         .icon(IconSource::Fluent(FluentIcon::Folder))
@@ -290,7 +339,8 @@ fn tree_nodes(expanded: bool, selected: &str) -> Vec<TreeNode> {
             "Personal Documents",
             [TreeNode::new("contractor", "Contractor Contact Info")],
         )
-        .icon(IconSource::Fluent(FluentIcon::Folder)),
+        .icon(IconSource::Fluent(FluentIcon::Folder))
+        .selected(selected == "personal"),
     ]
 }
 
@@ -324,7 +374,7 @@ fn tree_view_has_exact_hierarchy_geometry_selection_and_expand_callbacks() {
     );
     rt.frame(0.0);
 
-    assert_close(rect(&rt, "tree-item-work")[3], 32.0, "tree row height");
+    assert_close(rect(&rt, "tree-item-work")[3], 28.0, "tree row height");
     assert_size(rect(&rt, "tree-item-work-disclosure"), 24.0, 24.0);
     assert_size(rect(&rt, "tree-item-work-pill-host-indicator"), 3.0, 16.0);
     assert!(rt.presented("tree-item-spec").is_some());
@@ -340,12 +390,62 @@ fn tree_view_has_exact_hierarchy_geometry_selection_and_expand_callbacks() {
     assert!(!rt.state.expanded);
     assert!(rt.presented("tree-item-spec").is_none());
 
+    click(&mut rt, "tree-item-personal-disclosure");
+    assert_eq!(rt.state.toggles, 2);
+    assert_eq!(
+        rt.state.selected, "work",
+        "a non-selected node's chevron must not select the row"
+    );
+
     click(&mut rt, "tree-item-work");
     assert_eq!(rt.state.selected, "work");
     assert_eq!(
-        rt.state.toggles, 1,
+        rt.state.toggles, 2,
         "row selection must not toggle expansion"
     );
+}
+
+#[test]
+fn tree_view_keyboard_navigation_expands_collapses_and_moves_selection() {
+    let mut rt = Runtime::new(
+        TreeState {
+            expanded: true,
+            selected: "work".into(),
+            toggles: 0,
+        },
+        tree_view,
+        (320.0, 180.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+
+    click(&mut rt, "tree-item-work");
+    keypress(&mut rt, Key::Down);
+    assert_eq!(rt.state.selected, "spec");
+    keypress(&mut rt, Key::Down);
+    assert_eq!(
+        rt.state.selected, "personal",
+        "Down skips the disabled schedule node"
+    );
+    keypress(&mut rt, Key::Up);
+    assert_eq!(rt.state.selected, "spec");
+    keypress(&mut rt, Key::Left);
+    assert_eq!(
+        rt.state.toggles, 0,
+        "Left on a leaf does not toggle anything"
+    );
+    keypress(&mut rt, Key::Up);
+    assert_eq!(rt.state.selected, "work");
+    keypress(&mut rt, Key::Left);
+    assert_eq!(rt.state.toggles, 1);
+    assert!(!rt.state.expanded);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    assert!(rt.presented("tree-item-spec").is_none());
+    keypress(&mut rt, Key::Right);
+    assert_eq!(rt.state.toggles, 2);
+    assert!(rt.state.expanded);
+    assert!(rt.presented("tree-item-spec").is_some());
 }
 
 #[derive(Default)]
@@ -486,6 +586,8 @@ fn items_view(s: &ItemsState, _: &mut Cx<ItemsState>) -> El {
         .items([
             ItemsViewItem::new("alpha", tile("alpha-tile", 1.0, 48.0)),
             ItemsViewItem::new("beta", tile("beta-tile", 1.0, 48.0)),
+            ItemsViewItem::new("gamma", tile("gamma-tile", 1.0, 48.0)),
+            ItemsViewItem::new("delta", tile("delta-tile", 1.0, 48.0)),
         ])
         .selected(s.selected.clone())
         .on_select(|s: &mut ItemsState, id| s.selected = id)
@@ -509,6 +611,19 @@ fn items_view_supports_header_selection_and_empty_state() {
         3.0,
         16.0,
     );
+
+    keypress(&mut rt, Key::Right);
+    assert_eq!(rt.state.selected, "gamma");
+    keypress(&mut rt, Key::Left);
+    assert_eq!(rt.state.selected, "beta");
+    keypress(&mut rt, Key::Down);
+    assert_eq!(rt.state.selected, "delta");
+    keypress(&mut rt, Key::Up);
+    assert_eq!(rt.state.selected, "beta");
+    keypress(&mut rt, Key::End);
+    assert_eq!(rt.state.selected, "delta");
+    keypress(&mut rt, Key::Home);
+    assert_eq!(rt.state.selected, "alpha");
 
     fn empty_view(_: &ItemsState, _: &mut Cx<ItemsState>) -> El {
         let theme = WinUiTheme::dark();
@@ -549,7 +664,7 @@ fn data_grid_view(s: &DataGridState, _: &mut Cx<DataGridState>) -> El {
         ])
         .rows([
             DataGridRow::new("alpha")
-                .cell(grid_text("Alpha", &theme))
+                .cell(grid_text("Alpha", &theme).key("alpha-name-text"))
                 .cell(grid_text("12 KB", &theme)),
             DataGridRow::new("beta")
                 .cell(grid_text("Beta", &theme))
@@ -592,6 +707,11 @@ fn data_grid_has_sticky_header_rows_sorting_selection_and_accent_pill() {
         rect(&rt, "data-grid-header-size")[2],
         80.0,
         "fixed header width",
+    );
+    assert_close(
+        rect(&rt, "data-grid-header-name-content")[0],
+        rect(&rt, "alpha-name-text")[0],
+        "first-column header/body text x alignment",
     );
     assert!(rt.presented("data-grid-sort-name").is_some());
     assert_size(

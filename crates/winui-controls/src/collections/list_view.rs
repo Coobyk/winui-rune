@@ -1,10 +1,15 @@
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer};
+use std::rc::Rc;
+
+use rune::{Color, Cursor, El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, el, row, spacer};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiRadii, WinUiTheme};
 
 use crate::{IconSource, apply_focus_visual, selection_pill_vertical_with_radius};
 
-use super::{IdCallback, body_text, caption_text, key_suffix};
+use super::{
+    IdCallback, body_text, caption_text, enabled_edge_index, enabled_nav_index,
+    focus_reveal_and_select, key_suffix,
+};
 
 /// WinUI list-selection behavior.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -357,9 +362,16 @@ impl<S: 'static> ListView<S> {
         } = self;
         let radii = WinUiRadii::default();
         let min_height = if compact { 32.0 } else { 40.0 };
-        let vertical_padding = if compact { 4.0 } else { 8.0 };
+        let vertical_padding = if compact { 4.0 } else { 0.0 };
         let count = items.len();
         let callback = selection_callback(selection_mode, &on_select, &on_toggle);
+        let keyboard_callback = on_select.clone().or_else(|| on_toggle.clone());
+        let nav_items = Rc::new(
+            items
+                .iter()
+                .map(|item| (item.id.clone(), item.enabled))
+                .collect::<Vec<_>>(),
+        );
         let multiple = selection_mode == SelectionMode::Multiple;
 
         let mut list = col().key(key_suffix(&key, "items")).w_full();
@@ -385,8 +397,8 @@ impl<S: 'static> ListView<S> {
                 .w_full()
                 .min_h(min_height)
                 .mx(4.0)
-                .my(2.0)
-                .pl(12.0)
+                .my(0.0)
+                .pl(16.0)
                 .pr(12.0)
                 .pt(vertical_padding)
                 .pb(vertical_padding)
@@ -424,6 +436,36 @@ impl<S: 'static> ListView<S> {
                 if let Some(callback) = callback.clone() {
                     let id_value = id.clone();
                     item_el = item_el.on_press(move |s: &mut S| callback(s, id_value.clone()));
+                }
+                if let Some(callback) = keyboard_callback.clone() {
+                    let control_key = key.clone();
+                    let current_id = id.clone();
+                    let nav_items = nav_items.clone();
+                    item_el = item_el.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                        if ev.mods != Mods::default() {
+                            return false;
+                        }
+                        let target_index = match &ev.key {
+                            Key::Down => enabled_nav_index(nav_items.as_slice(), &current_id, 1),
+                            Key::Up => enabled_nav_index(nav_items.as_slice(), &current_id, -1),
+                            Key::Home => enabled_edge_index(nav_items.as_slice(), false),
+                            Key::End => enabled_edge_index(nav_items.as_slice(), true),
+                            _ => return false,
+                        };
+                        if let Some(target_index) = target_index {
+                            let target_id = nav_items[target_index].0.clone();
+                            if target_id != current_id {
+                                focus_reveal_and_select(
+                                    s,
+                                    tx,
+                                    &callback,
+                                    item_key(&control_key, &target_id),
+                                    target_id,
+                                );
+                            }
+                        }
+                        true
+                    });
                 }
             }
             list = list.child(item_el);

@@ -1,11 +1,15 @@
-use rune::{Color, Cursor, El, ScrollSpec, el};
+use std::rc::Rc;
+
+use rune::{Color, Cursor, El, Key, KeyEvent, Mods, ScrollSpec, Tx, el};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiRadii, WinUiTheme};
 
 use crate::apply_focus_visual;
 
 use super::list_view::SelectionMode;
-use super::{IdCallback, key_suffix};
+use super::{
+    IdCallback, enabled_edge_index, enabled_nav_index, focus_reveal_and_select, key_suffix,
+};
 
 /// One content tile in a WinUI `GridView`.
 pub struct GridViewItem {
@@ -50,6 +54,20 @@ fn check_badge(key: String, theme: &WinUiTheme) -> El {
         .center()
         .a11y_hidden()
         .child(FluentIcon::Checkmark.el(12.0, theme.colors.text_on_accent_primary))
+}
+
+fn keyboard_columns(
+    columns: Option<usize>,
+    width: Option<f32>,
+    min_tile_width: f32,
+    gap: f32,
+) -> usize {
+    if let Some(columns) = columns {
+        return columns.max(1);
+    }
+    let Some(width) = width else { return 1 };
+    let track = min_tile_width.max(1.0) + gap.max(0.0);
+    ((width + gap.max(0.0)) / track).floor().max(1.0) as usize
 }
 
 /// A responsive multi-column Windows 11 WinUI 3 `GridView`.
@@ -162,6 +180,14 @@ impl<S: 'static> GridView<S> {
         } = self;
         let radii = WinUiRadii::default();
         let count = items.len();
+        let keyboard_callback = on_select.clone().or_else(|| on_toggle.clone());
+        let nav_items = Rc::new(
+            items
+                .iter()
+                .map(|item| (item.id.clone(), item.enabled))
+                .collect::<Vec<_>>(),
+        );
+        let nav_columns = keyboard_columns(columns, width, min_tile_width, gap);
         let mut tiles = Vec::with_capacity(count);
         for (index, item) in items.into_iter().enumerate() {
             let id = item.id;
@@ -213,6 +239,43 @@ impl<S: 'static> GridView<S> {
                 if let Some(callback) = callback {
                     let id_value = id.clone();
                     tile = tile.on_press(move |s: &mut S| callback(s, id_value.clone()));
+                }
+                if let Some(callback) = keyboard_callback.clone() {
+                    let control_key = key.clone();
+                    let current_id = id.clone();
+                    let nav_items = nav_items.clone();
+                    tile = tile.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                        if ev.mods != Mods::default() {
+                            return false;
+                        }
+                        let vertical = nav_columns as isize;
+                        let target_index = match &ev.key {
+                            Key::Right => enabled_nav_index(nav_items.as_slice(), &current_id, 1),
+                            Key::Left => enabled_nav_index(nav_items.as_slice(), &current_id, -1),
+                            Key::Down => {
+                                enabled_nav_index(nav_items.as_slice(), &current_id, vertical)
+                            }
+                            Key::Up => {
+                                enabled_nav_index(nav_items.as_slice(), &current_id, -vertical)
+                            }
+                            Key::Home => enabled_edge_index(nav_items.as_slice(), false),
+                            Key::End => enabled_edge_index(nav_items.as_slice(), true),
+                            _ => return false,
+                        };
+                        if let Some(target_index) = target_index {
+                            let target_id = nav_items[target_index].0.clone();
+                            if target_id != current_id {
+                                focus_reveal_and_select(
+                                    s,
+                                    tx,
+                                    &callback,
+                                    format!("{control_key}-item-{target_id}"),
+                                    target_id,
+                                );
+                            }
+                        }
+                        true
+                    });
                 }
             }
             tiles.push(tile);

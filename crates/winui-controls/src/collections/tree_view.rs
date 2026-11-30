@@ -1,11 +1,13 @@
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row};
+use std::rc::Rc;
+
+use rune::{Color, Cursor, El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiRadii, WinUiTheme};
 
 use crate::{IconSource, apply_focus_visual, selection_pill_vertical_with_radius};
 
 use super::list_view::SelectionMode;
-use super::{IdCallback, body_text, key_suffix};
+use super::{IdCallback, body_text, enabled_nav_index, focus_reveal_and_select, key_suffix};
 
 /// One recursive node in a WinUI `TreeView`.
 #[derive(Clone, Debug, PartialEq)]
@@ -84,6 +86,15 @@ impl TreeNode {
 
 fn node_key(key: &str, id: &str) -> String {
     format!("{key}-item-{id}")
+}
+
+fn collect_visible_nav_items(nodes: &[TreeNode], out: &mut Vec<(String, bool)>) {
+    for node in nodes {
+        out.push((node.id.clone(), node.enabled));
+        if node.expanded {
+            collect_visible_nav_items(&node.children, out);
+        }
+    }
 }
 
 fn pill_overlay(theme: &WinUiTheme, key: String, matched_id: Option<&str>) -> El {
@@ -238,6 +249,7 @@ impl<S: 'static> TreeView<S> {
         pill_id: Option<&str>,
         on_select: &Option<IdCallback<S>>,
         on_toggle_expand: &Option<IdCallback<S>>,
+        nav_items: &Rc<Vec<(String, bool)>>,
     ) -> El {
         let radii = WinUiRadii::default();
         let has_children = node.has_children();
@@ -289,9 +301,9 @@ impl<S: 'static> TreeView<S> {
             .position_in_set(position, sibling_count)
             .focus_selected(selected)
             .w_full()
-            .min_h(32.0)
+            .min_h(28.0)
             .mx(4.0)
-            .my(1.0)
+            .my(0.0)
             .pl(4.0 + indentation * depth as f32)
             .pr(8.0)
             .center_y()
@@ -330,6 +342,57 @@ impl<S: 'static> TreeView<S> {
                 let id_value = node.id.clone();
                 item = item.on_press(move |s: &mut S| callback(s, id_value.clone()));
             }
+            let select_callback = on_select.clone();
+            let toggle_callback = on_toggle_expand.clone();
+            if select_callback.is_some() || toggle_callback.is_some() {
+                let control_key = control_key.to_string();
+                let current_id = node.id.clone();
+                let expanded = node.expanded;
+                let nav_items = nav_items.clone();
+                item = item.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                    if ev.mods != Mods::default() {
+                        return false;
+                    }
+                    match &ev.key {
+                        Key::Right if has_children && !expanded => {
+                            let Some(toggle) = toggle_callback.as_ref() else {
+                                return false;
+                            };
+                            toggle(s, current_id.clone());
+                            true
+                        }
+                        Key::Left if has_children && expanded => {
+                            let Some(toggle) = toggle_callback.as_ref() else {
+                                return false;
+                            };
+                            toggle(s, current_id.clone());
+                            true
+                        }
+                        Key::Down | Key::Up => {
+                            let Some(select) = select_callback.as_ref() else {
+                                return false;
+                            };
+                            let offset = if matches!(&ev.key, Key::Down) { 1 } else { -1 };
+                            if let Some(target_index) =
+                                enabled_nav_index(nav_items.as_slice(), &current_id, offset)
+                            {
+                                let target_id = nav_items[target_index].0.clone();
+                                if target_id != current_id {
+                                    focus_reveal_and_select(
+                                        s,
+                                        tx,
+                                        select,
+                                        node_key(&control_key, &target_id),
+                                        target_id,
+                                    );
+                                }
+                            }
+                            true
+                        }
+                        _ => false,
+                    }
+                });
+            }
         }
         list = list.child(item);
 
@@ -349,6 +412,7 @@ impl<S: 'static> TreeView<S> {
                     pill_id,
                     on_select,
                     on_toggle_expand,
+                    nav_items,
                 );
             }
         }
@@ -369,6 +433,9 @@ impl<S: 'static> TreeView<S> {
             on_toggle_expand,
         } = self;
         let count = nodes.len();
+        let mut flat_nav_items = Vec::new();
+        collect_visible_nav_items(&nodes, &mut flat_nav_items);
+        let nav_items = Rc::new(flat_nav_items);
         let mut items = col().key(key_suffix(&key, "items")).w_full();
         for (index, node) in nodes.iter().enumerate() {
             items = Self::push_node(
@@ -384,6 +451,7 @@ impl<S: 'static> TreeView<S> {
                 matched_pill.as_deref(),
                 &on_select,
                 &on_toggle_expand,
+                &nav_items,
             );
         }
 

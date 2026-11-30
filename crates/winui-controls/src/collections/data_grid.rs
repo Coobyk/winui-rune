@@ -119,6 +119,8 @@ impl DataGridRow {
     }
 }
 
+const FIRST_COLUMN_LEFT_PADDING: f32 = 20.0;
+
 fn cell_host(key: String, column: &DataGridColumn, content: El, header: bool) -> El {
     let host = row()
         .key(key)
@@ -265,16 +267,20 @@ impl<S: 'static> DataGrid<S> {
             );
         }
 
-        let mut cell = cell_host(
+        let mut host = cell_host(
             format!("{}-header-{}", self.key, column.id),
             column,
             content,
             true,
-        )
-        .role("columnheader")
-        .label(column.header.clone())
-        .position_in_set(column_index + 1, self.columns.len())
-        .fill(Color::TRANSPARENT);
+        );
+        if column_index == 0 {
+            host = host.pl(FIRST_COLUMN_LEFT_PADDING);
+        }
+        let mut cell = host
+            .role("columnheader")
+            .label(column.header.clone())
+            .position_in_set(column_index + 1, self.columns.len())
+            .fill(Color::TRANSPARENT);
         if column.sortable {
             cell = cell
                 .hit()
@@ -342,7 +348,7 @@ impl<S: 'static> DataGrid<S> {
                     false,
                 );
                 if column_index == 0 {
-                    host = host.pl(20.0);
+                    host = host.pl(FIRST_COLUMN_LEFT_PADDING);
                 }
                 cell_row = cell_row.child(host);
             }
