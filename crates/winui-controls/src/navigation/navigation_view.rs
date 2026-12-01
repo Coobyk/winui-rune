@@ -35,6 +35,7 @@ pub struct NavigationView<S: 'static> {
     key: String,
     mode: PaneDisplayMode,
     pane_open: bool,
+    open_pane_length: Option<f32>,
     pane_title: Option<String>,
     show_back_button: bool,
     search_box: Option<El>,
@@ -56,6 +57,7 @@ impl<S: 'static> NavigationView<S> {
             key: "winui-navigation-view".into(),
             mode: PaneDisplayMode::Left,
             pane_open: true,
+            open_pane_length: None,
             pane_title: None,
             show_back_button: false,
             search_box: None,
@@ -83,6 +85,17 @@ impl<S: 'static> NavigationView<S> {
 
     pub fn pane_open(mut self, open: bool) -> Self {
         self.pane_open = open;
+        self
+    }
+
+    /// WinUI's `OpenPaneLength`: the expanded left-pane width in effective pixels.
+    /// When unset, the standard 320 px default is used.
+    pub fn open_pane_length(mut self, width: f32) -> Self {
+        self.open_pane_length = Some(if width.is_finite() {
+            width.max(0.0)
+        } else {
+            320.0
+        });
         self
     }
 
@@ -170,6 +183,25 @@ impl<S: 'static> NavigationView<S> {
         }
     }
 
+    fn open_pane_width(&self) -> f32 {
+        self.open_pane_length
+            .unwrap_or(WinUiMetrics::default().nav_pane_open_width)
+    }
+
+    fn inline_pane_width(&self) -> f32 {
+        match self.mode {
+            PaneDisplayMode::Left => {
+                if self.pane_open {
+                    self.open_pane_width()
+                } else {
+                    WinUiMetrics::default().nav_pane_compact_width
+                }
+            }
+            PaneDisplayMode::LeftCompact => WinUiMetrics::default().nav_pane_compact_width,
+            PaneDisplayMode::LeftMinimal | PaneDisplayMode::Top => 0.0,
+        }
+    }
+
     pub fn build(self) -> El {
         if self.mode == PaneDisplayMode::Top {
             let pane = self.top_pane();
@@ -178,7 +210,7 @@ impl<S: 'static> NavigationView<S> {
                 .key(self.key)
                 .w_full()
                 .h_full()
-                .fill(self.theme.colors.solid_bg_base)
+                .fill(Color::TRANSPARENT)
                 .child(pane)
                 .child(content)
         } else {
@@ -188,12 +220,12 @@ impl<S: 'static> NavigationView<S> {
                 .key(self.key.clone())
                 .w_full()
                 .h_full()
-                .fill(self.theme.colors.solid_bg_base)
+                .fill(Color::TRANSPARENT)
                 .motion(WinUiMotion::fast_invoke())
                 .animate_layout();
 
             if overlay_open {
-                let inline_width = Self::pane_width(self.mode, self.pane_open);
+                let inline_width = self.inline_pane_width();
                 root.push_child(
                     el().key(format!("{}-pane-inline-space", self.key))
                         .w(inline_width)
@@ -203,16 +235,12 @@ impl<S: 'static> NavigationView<S> {
                 root.push_child(content);
                 root.push_child(self.light_dismiss_layer());
                 root.push_child(
-                    self.left_pane(WinUiMetrics::default().nav_pane_open_width, false, true)
+                    self.left_pane(self.open_pane_width(), false, true)
                         .absolute(0.0, 0.0)
                         .h_full(),
                 );
             } else {
-                root.push_child(self.left_pane(
-                    Self::pane_width(self.mode, self.pane_open),
-                    self.compact(),
-                    false,
-                ));
+                root.push_child(self.left_pane(self.inline_pane_width(), self.compact(), false));
                 root.push_child(content);
                 if self.mode == PaneDisplayMode::LeftMinimal && !self.pane_open {
                     root.push_child(self.minimal_closed_header().absolute(0.0, 0.0));
@@ -252,7 +280,8 @@ impl<S: 'static> NavigationView<S> {
             .w(width)
             .h_full()
             .min_h(0.0)
-            .fill(self.theme.colors.solid_bg_base)
+            .fill(Color::TRANSPARENT)
+            .pt(3.0)
             .motion(WinUiMotion::fast_invoke())
             .animate_layout();
         if overlay {
@@ -327,7 +356,7 @@ impl<S: 'static> NavigationView<S> {
             .h(metrics.nav_top_pane_height)
             .center_y()
             .px(4.0)
-            .fill(self.theme.colors.solid_bg_base)
+            .fill(Color::TRANSPARENT)
             .child(self.top_leading());
 
         if self.search_box.is_some() {
@@ -595,6 +624,7 @@ impl<S: 'static> NavigationView<S> {
         el().key(format!("{}-search-area", self.key))
             .w_full()
             .h(WinUiMetrics::default().nav_auto_suggest_area_height)
+            .mb(8.0)
             .px(16.0)
             .center_y()
             .child(search.w_full().h(32.0))

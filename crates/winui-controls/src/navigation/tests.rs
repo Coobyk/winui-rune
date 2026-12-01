@@ -197,9 +197,9 @@ fn navigation_view_left_expanded_layout_items_footer_and_callbacks() {
     assert_rect(rect(&rt, "nav"), [0.0, 0.0, 760.0, 500.0]);
     assert_rect(rect(&rt, "nav-pane"), [0.0, 0.0, 320.0, 500.0]);
     assert_rect(rect(&rt, "nav-content-host"), [320.0, 0.0, 440.0, 500.0]);
-    assert_rect(rect(&rt, "nav-pane-header"), [0.0, 0.0, 320.0, 40.0]);
-    assert_rect(rect(&rt, "nav-search-area"), [0.0, 40.0, 320.0, 40.0]);
-    assert_rect(rect(&rt, "nav-search-box"), [16.0, 44.0, 288.0, 32.0]);
+    assert_rect(rect(&rt, "nav-pane-header"), [0.0, 3.0, 320.0, 40.0]);
+    assert_rect(rect(&rt, "nav-search-area"), [0.0, 43.0, 320.0, 40.0]);
+    assert_rect(rect(&rt, "nav-search-box"), [16.0, 47.0, 288.0, 32.0]);
     assert_size(rect(&rt, "nav-item-home"), 312.0, 36.0);
     assert_size(rect(&rt, "nav-selection-pill"), 3.0, 16.0);
     assert!(rt.presented("nav-item-favorite-recent").is_some());
@@ -419,10 +419,7 @@ fn tab_view_geometry_select_close_and_add_callbacks() {
     rt.frame(0.0);
     assert_rect(rect(&rt, "tabs-strip"), [0.0, 0.0, 640.0, 40.0]);
     assert_rect(rect(&rt, "tabs-bottom-seam"), [0.0, 39.0, 640.0, 1.0]);
-    assert_color_close(
-        element(&rt, "tabs-bottom-seam").fill,
-        WinUiTheme::dark().colors.card_stroke_default,
-    );
+    assert_color_close(element(&rt, "tabs-bottom-seam").fill, Color::TRANSPARENT);
     assert_eq!(element(&rt, "tabs-items").scroll_axes, [true, false]);
     let selected = rect(&rt, "tabs-tab-overview");
     assert_eq!(selected[1], 8.0);

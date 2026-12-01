@@ -3,7 +3,9 @@
 
 use std::rc::Rc;
 
-use rune::{Anim, Color, El, FillRule, Path, Shape, Spring, TextStyle, Transition, canvas_with, el, text};
+use rune::{
+    Anim, Color, El, FillRule, Path, Shape, Spring, TextStyle, Transition, canvas_with, el, text,
+};
 use winui_tokens::{
     ElevationBorder, ElevationLevel, WinUiElevation, WinUiMetrics, WinUiMotion, WinUiRadii,
     WinUiTheme,
@@ -333,54 +335,120 @@ pub fn apply_elevation_ring(
         host
             // Body ring over the whole control, visible above the bottom 3 px.
             .child(elevation_band(
-                width, radius, flat_body, press_color,
-                Some(0.0), Some(3.0), None,
-                Some(0.0), Some(-3.0), [radius; 4],
+                width,
+                radius,
+                flat_body,
+                press_color,
+                Some(0.0),
+                Some(3.0),
+                None,
+                Some(0.0),
+                Some(-3.0),
+                [radius; 4],
             ))
             // Blend bands climbing toward the rim: rows [H-3,H-2) and [H-2,H-1).
             .child(elevation_band(
-                width, radius, far, press_color,
-                None, Some(2.0), Some(1.0),
-                None, Some(-2.0), rounded_bottom,
+                width,
+                radius,
+                far,
+                press_color,
+                None,
+                Some(2.0),
+                Some(1.0),
+                None,
+                Some(-2.0),
+                rounded_bottom,
             ))
             .child(elevation_band(
-                width, radius, near, press_color,
-                None, Some(1.0), Some(1.0),
-                None, Some(-1.0), rounded_bottom,
+                width,
+                radius,
+                near,
+                press_color,
+                None,
+                Some(1.0),
+                Some(1.0),
+                None,
+                Some(-1.0),
+                rounded_bottom,
             ))
             // Flat rim row [H-1,H).
             .child(elevation_band(
-                width, radius, rim_flat, press_color,
-                None, Some(0.0), Some(1.0),
-                None, Some(0.0), rounded_bottom,
+                width,
+                radius,
+                rim_flat,
+                press_color,
+                None,
+                Some(0.0),
+                Some(1.0),
+                None,
+                Some(0.0),
+                rounded_bottom,
             ))
     } else {
         host
             // Body ring over the whole control, visible below y=3.
             .child(elevation_band(
-                width, radius, flat_body, press_color,
-                Some(3.0), Some(0.0), None,
-                Some(-3.0), Some(0.0), [radius; 4],
+                width,
+                radius,
+                flat_body,
+                press_color,
+                Some(3.0),
+                Some(0.0),
+                None,
+                Some(-3.0),
+                Some(0.0),
+                [radius; 4],
             ))
             // Blend bands rows [2,3) and [1,2).
             .child(elevation_band(
-                width, radius, far, press_color,
-                Some(2.0), None, Some(1.0),
-                Some(-2.0), None, rounded_top,
+                width,
+                radius,
+                far,
+                press_color,
+                Some(2.0),
+                None,
+                Some(1.0),
+                Some(-2.0),
+                None,
+                rounded_top,
             ))
             .child(elevation_band(
-                width, radius, near, press_color,
-                Some(1.0), None, Some(1.0),
-                Some(-1.0), None, rounded_top,
+                width,
+                radius,
+                near,
+                press_color,
+                Some(1.0),
+                None,
+                Some(1.0),
+                Some(-1.0),
+                None,
+                rounded_top,
             ))
             // Flat rim row [0,1).
             .child(elevation_band(
-                width, radius, rim_flat, press_color,
-                Some(0.0), None, Some(1.0),
-                Some(0.0), None, rounded_top,
+                width,
+                radius,
+                rim_flat,
+                press_color,
+                Some(0.0),
+                None,
+                Some(1.0),
+                Some(0.0),
+                None,
+                rounded_top,
             ))
     }
 }
+
+/// Fill inset matching the rasterized elevation-ring stroke width.
+///
+/// The elevation ring uses `4/3` dip so XAML's one-dip stroke rasterizes as two device pixels
+/// at 150% scale instead of one. The inset fill must use that same raster width, not the
+/// semantic one-dip stroke: at 150% a one-dip inset ends on a half-device-pixel boundary and
+/// the bottom/right edges retain enough coverage for the translucent stroke to composite over
+/// the fill (a visibly lighter inner rim). Four-thirds dip lands exactly on device pixels at
+/// 150% and rounds with the ring at the other common integer scales.
+pub(crate) const ELEVATION_FILL_INSET: f32 = 4.0 / 3.0;
 
 /// The inset fill child pairing for [`apply_elevation_ring`]: pinned inside the ring by the
 /// border width with the ring's inner corner radius, so the fill never runs under the ring.

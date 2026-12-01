@@ -1,9 +1,14 @@
 use std::rc::Rc;
 
-use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Shape, Tx, canvas_with, col, el};
+use rune::{
+    Color, Cursor, Curve, Drag, Easing, El, Key, KeyEvent, Shape, Tx, canvas_with, col, el,
+};
 use winui_tokens::{ThemeMode, WinUiMetrics, WinUiRadii, WinUiTheme, circle_elevation_border};
 
-use crate::primitives::apply_focus_visual;
+use crate::primitives::{
+    ELEVATION_FILL_INSET, apply_control_state_instant, apply_elevation_border,
+    apply_elevation_ring, apply_focus_visual, elevation_inset_fill,
+};
 use crate::{ControlState, Orientation};
 
 use super::shared::{body_text, clamp01, effective_state, is_disabled, normal_text_color};
@@ -153,13 +158,15 @@ fn push_tick(
     match placement {
         TickPlacement::None => shape,
         TickPlacement::Inline => add_tick(shape, orientation, position, track_center, color),
-        TickPlacement::TopLeft => add_tick(shape, orientation, position, track_center - 6.0, color),
+        // Outside TickBars are 4 px tall with a 4 px gap from the 4 px track:
+        // their centers sit 8 px from the track center in WinUI's 32 px template.
+        TickPlacement::TopLeft => add_tick(shape, orientation, position, track_center - 8.0, color),
         TickPlacement::BottomRight => {
-            add_tick(shape, orientation, position, track_center + 6.0, color)
+            add_tick(shape, orientation, position, track_center + 8.0, color)
         }
         TickPlacement::Outside => {
-            shape = add_tick(shape, orientation, position, track_center - 6.0, color);
-            add_tick(shape, orientation, position, track_center + 6.0, color)
+            shape = add_tick(shape, orientation, position, track_center - 8.0, color);
+            add_tick(shape, orientation, position, track_center + 8.0, color)
         }
     }
 }
@@ -203,7 +210,6 @@ pub(crate) fn slider_shape(
 ) -> Shape {
     let metrics = WinUiMetrics::default();
     let radii = WinUiRadii::default();
-    let disabled = is_disabled(state);
     let fraction = math.fraction(value);
     let thumb = metrics.slider_thumb_width;
     let track = metrics.slider_track_height;
@@ -265,18 +271,6 @@ pub(crate) fn slider_shape(
         }
     }
 
-    let _border = circle_elevation_border(theme.mode, &theme.colors).top;
-    let thumb_scale = match state {
-        ControlState::Rest | ControlState::Disabled => 1.0,
-        ControlState::Hover => metrics.slider_thumb_hover_scale,
-        ControlState::Pressed => metrics.slider_thumb_pressed_scale,
-    };
-    let _inner = metrics.slider_inner_thumb_width * thumb_scale;
-    let _solid = if disabled {
-        theme.colors.control_fill_disabled
-    } else {
-        theme.colors.control_solid_fill_default
-    };
     shape
 }
 
@@ -287,45 +281,61 @@ fn slider_thumb(
     center: f32,
     track_cross: f32,
     value: f32,
-    enabled: bool,
+    state: ControlState,
 ) -> El {
     use winui_tokens::WinUiMotion;
     let fast = WinUiMotion::fast_invoke();
-    let active_color = if enabled {
-        theme.colors.accent_fill_default
-    } else {
-        theme.colors.accent_fill_disabled
-    };
-    let solid = if theme.mode.is_dark() {
-        theme.colors.control_fill_input_active
-    } else {
-        theme.colors.control_fill_default
-    };
+    // WinUI's thumb template scales a 12x12 inner ellipse: 0.86 at rest,
+    // 1.167 on hover and 0.71 while pressed. The surrounding 22x22 solid
+    // thumb does not scale. State entry is ControlNormalAnimationDuration
+    // (250 ms) and return is ControlFastAnimationDuration (167 ms), both
+    // with ControlFastOutSlowInKeySpline cubic-bezier(0,0,0,1).
+    let enter = Curve::tween(0.250, Easing::cubic(0.0, 0.0, 0.0, 1.0));
+    let exit = Curve::tween(0.167, Easing::cubic(0.0, 0.0, 0.0, 1.0));
+    let solid = theme.colors.control_solid_fill_default;
     let border = circle_elevation_border(theme.mode, &theme.colors);
     let (x, y) = match orientation {
         Orientation::Horizontal => (center - 9.0, track_cross * 0.5 - 9.0),
         Orientation::Vertical => (track_cross * 0.5 - 9.0, center - 9.0),
     };
-    let inner = el()
-        .key(format!("{key}-inner-rest"))
-        .size(12.0, 12.0)
-        .absolute(3.0, 3.0)
-        .radius(6.0)
-        .fill(active_color)
-        .group_opacity(1.0, 0.0)
-        .group_motion(fast, fast)
-        .a11y_hidden();
-    let inner_hover = el()
-        .key(format!("{key}-inner-hover"))
-        .size(14.0, 14.0)
-        .absolute(2.0, 2.0)
-        .radius(7.0)
-        .fill(active_color)
-        .group_opacity(0.0, 1.0)
-        .group_motion(fast, fast)
-        .press_scale(10.0 / 14.0)
-        .press_motion(fast, fast)
-        .a11y_hidden();
+    let inner = apply_control_state_instant(
+        el().key(format!("{key}-inner-rest")),
+        state,
+        theme.colors.accent_fill_default,
+        theme.colors.accent_fill_secondary,
+        theme.colors.accent_fill_tertiary,
+        theme.colors.accent_fill_disabled,
+    )
+    .size(12.0, 12.0)
+    .absolute(3.0, 3.0)
+    .radius(6.0)
+    .scale(if state == ControlState::Disabled {
+        1.167
+    } else {
+        0.86
+    })
+    .group_opacity(1.0, 0.0)
+    .group_motion(enter, exit)
+    .a11y_hidden();
+    let inner_hover = apply_control_state_instant(
+        el().key(format!("{key}-inner-hover")),
+        state,
+        theme.colors.accent_fill_default,
+        theme.colors.accent_fill_secondary,
+        theme.colors.accent_fill_tertiary,
+        theme.colors.accent_fill_disabled,
+    )
+    .size(12.0, 12.0)
+    .absolute(3.0, 3.0)
+    .radius(6.0)
+    .scale(1.167)
+    .group_opacity(0.0, 1.0)
+    .group_motion(enter, exit)
+    // `press_scale` multiplies the hover scale, so divide out 1.167 to land
+    // on WinUI's absolute 0.71 transform of the 12 px ellipse.
+    .press_scale(0.71 / 1.167)
+    .press_motion(enter, exit)
+    .a11y_hidden();
     let formatted = if (value.fract()).abs() < 0.001 {
         format!("{value:.0}")
     } else {
@@ -346,18 +356,39 @@ fn slider_thumb(
         .child(
             super::shared::caption_text(theme, formatted, theme.colors.text_primary).a11y_hidden(),
         );
+
+    // The Thumb's layout box is 18x18, but its template Border has Margin="-2",
+    // so the visible solid/elevation outer thumb is 22x22 and overhangs the
+    // layout box by two dips on every side. Both centers coincide.
+    let outer_fill =
+        elevation_inset_fill(el().fill(solid).a11y_hidden(), ELEVATION_FILL_INSET, 10.0);
+    let mut outer = el()
+        .size(22.0, 22.0)
+        .absolute(-2.0, -2.0)
+        .radius(10.0)
+        .a11y_hidden()
+        .child(outer_fill);
+    if theme.mode.is_high_contrast() {
+        outer = apply_elevation_border(outer, border, 1.0);
+    } else {
+        // SliderThumbBorderBrush is the ordinary ControlElevationBorderBrush,
+        // not CircleElevationBorderBrush. As on Button, XAML pixel-rounds its
+        // one-dip stroke to two device px at 150%.
+        outer = apply_elevation_ring(
+            outer,
+            theme.colors.control_stroke_secondary,
+            theme.colors.control_stroke_default,
+            4.0 / 3.0,
+            10.0,
+            !theme.mode.is_dark(),
+            None,
+        );
+    }
     el().key(key)
         .size(18.0, 18.0)
         .absolute(x, y)
-        .radius(9.0)
-        .fill(solid)
-        .border(1.0, border.bottom)
-        .shadow(
-            0.0,
-            1.0,
-            Color::BLACK.alpha(if theme.mode.is_dark() { 0.35 } else { 0.16 }),
-        )
         .a11y_hidden()
+        .child(outer)
         .child(inner)
         .child(inner_hover)
         .child(tooltip)
@@ -546,12 +577,38 @@ impl<S: 'static> Slider<S> {
         };
         let thumb_center = metrics.slider_thumb_width * 0.5
             + fraction * (length - metrics.slider_thumb_width).max(0.0);
+        let track = metrics.slider_track_height;
+        let (value_x, value_y, value_w, value_h) = match orientation {
+            Orientation::Horizontal => (0.0, (visual_h - track) * 0.5, thumb_center, track),
+            Orientation::Vertical => (
+                (visual_w - track) * 0.5,
+                thumb_center,
+                track,
+                (visual_h - thumb_center).max(0.0),
+            ),
+        };
+        // The value fill is accent-colored and therefore swaps instantly in the
+        // native template. Keep it as an interactive element rather than baking
+        // only its rest color into the vector track canvas.
+        let value_fill = apply_control_state_instant(
+            el().key(super::shared::key_suffix(&self.key, "value-fill")),
+            state,
+            theme.colors.accent_fill_default,
+            theme.colors.accent_fill_secondary,
+            theme.colors.accent_fill_tertiary,
+            theme.colors.accent_fill_disabled,
+        )
+        .absolute(value_x, value_y)
+        .size(value_w, value_h)
+        .radius(WinUiRadii::default().slider_track)
+        .a11y_hidden();
         let mut visual = visual
             .w(visual_w)
             .h(visual_h)
             .hit()
             .cursor(Cursor::Pointer)
             .hover_group()
+            .child(value_fill)
             .child(slider_thumb(
                 super::shared::key_suffix(&self.key, "thumb"),
                 theme,
@@ -562,7 +619,7 @@ impl<S: 'static> Slider<S> {
                     Orientation::Vertical => visual_w,
                 },
                 value,
-                !disabled,
+                state,
             ));
         if !disabled {
             if let Some(change) = self.on_change.clone() {
@@ -593,6 +650,7 @@ impl<S: 'static> Slider<S> {
         let accessible = self.header.clone().unwrap_or_else(|| "Slider".into());
         let mut root = col()
             .key(self.key)
+            .w(visual_w)
             .role("slider")
             .label(accessible)
             .range_value(f64::from(value), f64::from(math.min), f64::from(math.max))

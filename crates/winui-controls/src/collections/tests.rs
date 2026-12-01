@@ -116,7 +116,17 @@ fn list_view_has_winui_item_geometry_selection_pill_and_callbacks() {
 
     let inbox = rect(&rt, "list-item-inbox");
     let selected = rect(&rt, "list-item-selected");
-    assert_close(selected[0], 4.0, "selected x");
+    assert_close(selected[0], 0.0, "selected x");
+    assert_close(
+        rect(&rt, "list-item-selected-visual")[0] - selected[0],
+        5.0,
+        "selection visual left inset",
+    );
+    assert_close(
+        rect(&rt, "list-item-selected-visual")[3],
+        36.0,
+        "selection visual height",
+    );
     assert_close(selected[1] - inbox[1], 40.0, "single-line row pitch");
     assert_close(inbox[3], 40.0, "single-line item height");
     assert_close(
@@ -374,13 +384,13 @@ fn tree_view_has_exact_hierarchy_geometry_selection_and_expand_callbacks() {
     );
     rt.frame(0.0);
 
-    assert_close(rect(&rt, "tree-item-work")[3], 28.0, "tree row height");
-    assert_size(rect(&rt, "tree-item-work-disclosure"), 24.0, 24.0);
+    assert_close(rect(&rt, "tree-item-work")[3], 32.0, "tree row slot height");
+    assert_size(rect(&rt, "tree-item-work-disclosure"), 40.0, 20.0);
     assert_size(rect(&rt, "tree-item-work-pill-host-indicator"), 3.0, 16.0);
     assert!(rt.presented("tree-item-spec").is_some());
     let parent_x = rect(&rt, "tree-item-work-disclosure")[0];
     let child_x = rect(&rt, "tree-item-spec-leaf-spacer")[0];
-    assert_close(child_x - parent_x, 16.0, "depth indentation");
+    assert_close(child_x - parent_x, 15.0, "depth indentation");
     assert_eq!(element(&rt, "tree-item-spec").level, Some(2));
 
     click(&mut rt, "tree-item-work-disclosure");

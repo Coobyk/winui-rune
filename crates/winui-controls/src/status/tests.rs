@@ -334,7 +334,7 @@ fn status_controls_have_winui_geometry_across_light_dark_custom_accent_and_high_
                 (hc.highlight, hc.highlight, hc.highlight_text)
             } else {
                 (
-                    theme.colors.system_attention,
+                    theme.colors.accent_fill_default,
                     theme.colors.system_solid_neutral,
                     theme.colors.text_on_accent_primary,
                 )

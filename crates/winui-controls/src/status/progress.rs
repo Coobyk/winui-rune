@@ -397,12 +397,12 @@ fn ring_shape(
             }
         }
         ProgressState::Indeterminate => {
-            // WinUI's sweeping indeterminate arc is approximately 110 degrees. Live mode starts
+            // WinUI's sweeping indeterminate arc is approximately 60 degrees. Live mode starts
             // at twelve o'clock and rotates the whole arc; deterministic mode bakes the phase
             // into the geometry so screenshots can assert it exactly.
             let start = if live_loop { 0.0 } else { phase * 360.0 };
             shape = shape.stroke_svg(
-                &arc_path(extent, stroke_width, start, 110.0),
+                &arc_path(extent, stroke_width, start, 60.0),
                 stroke_width,
                 LineCap::Round,
                 active,

@@ -286,7 +286,8 @@ fn separator_element(menu_key: &str, index: usize, theme: &WinUiTheme) -> El {
         .role("separator")
         .w_full()
         .h(1.0)
-        .my(4.0)
+        .mx(-4.0)
+        .my(1.0)
         .fill(theme.colors.divider_stroke_default)
 }
 
@@ -434,8 +435,9 @@ impl<S: 'static> MenuFlyout<S> {
             .self_start()
             .min_w(metrics.flyout_min_width)
             .max_w(metrics.flyout_max_width)
+            .min_h(32.0)
             .max_h(metrics.flyout_max_height)
-            .padding(4.0);
+            .py(2.0);
         let mut items = col()
             .key(format!("{key}-items"))
             .w_full()

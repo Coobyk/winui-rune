@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use rune::{Cursor, El, Transition, col, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme};
+use winui_tokens::{ThemeMode, WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme, rgb8};
 
 use crate::ControlState;
 use crate::primitives::{apply_focus_visual, control_micro_motion, winui_text};
@@ -20,6 +20,14 @@ pub enum ExpandDirection {
     Down,
     /// Content opens above the header.
     Up,
+}
+
+fn expander_stroke(theme: &WinUiTheme) -> rune::Color {
+    match theme.mode {
+        ThemeMode::Dark => rgb8(0x27, 0x27, 0x27),
+        ThemeMode::Light => rgb8(0xEC, 0xEC, 0xEC),
+        ThemeMode::HighContrast(_) => theme.colors.card_stroke_default,
+    }
 }
 
 /// Header border widths in Rune's `[top, right, bottom, left]` order.
@@ -184,10 +192,10 @@ impl<S: 'static> Expander<S> {
         heading = if expanded {
             heading.border_sides(
                 expander_header_border_widths(self.direction, true),
-                theme.colors.card_stroke_default,
+                expander_stroke(&theme),
             )
         } else {
-            heading.border(1.0, theme.colors.card_stroke_default)
+            heading.border(1.0, expander_stroke(&theme))
         };
         heading = apply_focus_visual(heading, theme, radius);
         if disabled {
@@ -254,7 +262,7 @@ impl<S: 'static> Expander<S> {
                 .fill(theme.colors.card_bg_secondary)
                 .border_sides(
                     expander_body_border_widths(self.direction),
-                    theme.colors.card_stroke_default,
+                    expander_stroke(&theme),
                 )
                 .motion(WinUiMotion::expander())
                 .transition(Transition::opacity().combined(Transition::scale(0.98)));

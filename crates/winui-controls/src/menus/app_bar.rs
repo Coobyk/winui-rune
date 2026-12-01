@@ -5,6 +5,7 @@ use std::rc::Rc;
 use rune::{Color, Cursor, El, col, row};
 use winui_tokens::{WinUiRadii, WinUiTheme};
 
+use crate::primitives::apply_control_state_instant;
 use crate::{ControlState, IconSource, apply_control_state, apply_focus_visual};
 
 type Press<S> = Rc<dyn Fn(&mut S) + 'static>;
@@ -425,7 +426,11 @@ impl<S: 'static> AppBarToggleButton<S> {
 
         let mut button = base_button(self.key, self.label.clone(), self.label_position, state)
             .checked(self.checked);
-        button = apply_control_state(button, state, rest, hover, pressed, disabled);
+        button = if self.checked {
+            apply_control_state_instant(button, state, rest, hover, pressed, disabled)
+        } else {
+            apply_control_state(button, state, rest, hover, pressed, disabled)
+        };
         push_content(
             &mut button,
             &self.label,

@@ -190,7 +190,7 @@ impl Default for NorthStarBasicInputState {
             switch_on_value: true,
             slider_value: 60.0,
             combo_open: false,
-            combo_selected: Some(0),
+            combo_selected: Some(1),
             rating: Some(3.0),
             dropdown_open: false,
             split_dropdown_open: false,
@@ -341,10 +341,7 @@ impl Default for NorthStarCollectionsLayoutState {
                                     "contractor",
                                     "Contractor Contact Info",
                                 ),
-                                controls::collections::TreeNode::new(
-                                    "paint",
-                                    "Paint Color Scheme",
-                                ),
+                                controls::collections::TreeNode::new("paint", "Paint Color Scheme"),
                             ],
                         )
                         .expanded(true),

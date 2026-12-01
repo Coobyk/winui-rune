@@ -9,8 +9,8 @@ use winui_tokens::{
 };
 
 use crate::primitives::{
-    apply_control_state, apply_control_state_instant, apply_elevation_border, apply_elevation_ring,
-    apply_focus_visual, elevation_inset_fill,
+    ELEVATION_FILL_INSET, apply_control_state, apply_control_state_instant, apply_elevation_border,
+    apply_elevation_ring, apply_focus_visual, elevation_inset_fill,
 };
 use crate::{ControlState, IconSource};
 
@@ -99,8 +99,8 @@ fn apply_button_border(
             // XAML pixel-rounds the one-dip border: two device px at 150% scale. Rune's
             // CSS-like border width floors to whole device px, so a plain 1.0 loses the
             // second row/column there. Four-thirds dips rasterizes as the same one or two
-            // device px as XAML at the common 100-200% scales while the inset fill keeps
-            // its semantic one-dip edge (which pixel-rounds to the same boundary).
+            // device px as XAML at the common 100-200% scales. The fill uses the same
+            // rasterized inset so the translucent stroke never composites over it.
             apply_elevation_ring(
                 element,
                 rim,
@@ -250,7 +250,7 @@ fn button_visual(
     }
     fill_child = match variant {
         ButtonVariant::Standard | ButtonVariant::Accent => {
-            elevation_inset_fill(fill_child, 1.0, radii.control)
+            elevation_inset_fill(fill_child, ELEVATION_FILL_INSET, radii.control)
         }
         ButtonVariant::Subtle => fill_child
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -282,7 +282,10 @@ fn button_visual(
         trailing_icon_color,
         content_grows,
     );
-    element.child(super::shared::winui_padding(content, metrics.button_padding))
+    element.child(super::shared::winui_padding(
+        content,
+        metrics.button_padding,
+    ))
 }
 
 /// Standard WinUI `Button` builder.
@@ -719,7 +722,7 @@ impl<S: 'static> DropDownButton<S> {
 
     pub fn build(mut self, theme: &WinUiTheme) -> El {
         let state = effective_state(self.button.state, self.button.disabled);
-        self.button.trailing_icon = Some(IconSource::Fluent(FluentIcon::ChevronDown));
+        self.button.trailing_icon = Some(IconSource::Fluent(FluentIcon::ChevronDownSmall));
         self.button.trailing_icon_size = 12.0;
         self.button.trailing_icon_color = Some(match self.button.variant {
             ButtonVariant::Accent if is_disabled(state) => theme.colors.text_on_accent_disabled,
@@ -869,11 +872,25 @@ impl<S: 'static> SplitButton<S> {
         let primary_content = row()
             .center_y()
             .child(body_text(theme, self.label.clone(), foreground).a11y_hidden());
+        let chevron_color = if is_disabled(state) {
+            theme.colors.text_disabled
+        } else if self.variant == ButtonVariant::Accent {
+            foreground
+        } else {
+            theme.colors.text_secondary
+        };
         let chevron = el()
             .w(WinUiMetrics::default().split_button_secondary_size)
             .h_full()
             .center()
-            .child(FluentIcon::ChevronDown.el(12.0, foreground));
+            // WinUI right-aligns the 12 px glyph inside the 35 px secondary button
+            // with 12 px right padding: its center is 18 px from the outer edge,
+            // half a dip left of the centered position.
+            .child(
+                FluentIcon::ChevronDownSmall
+                    .el(12.0, chevron_color)
+                    .offset(-0.5, 0.0),
+            );
 
         let dropdown_width = Some(metrics.split_button_secondary_size);
         let primary_width = None;

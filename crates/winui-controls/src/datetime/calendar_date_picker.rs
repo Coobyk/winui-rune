@@ -191,7 +191,7 @@ impl<S: 'static> CalendarDatePicker<S> {
                 el().w(32.0)
                     .h_full()
                     .center()
-                    .child(FluentIcon::Calendar.el(14.0, icon_ink)),
+                    .child(FluentIcon::Calendar.el(12.0, icon_ink)),
             );
         let mut trigger = el()
             .key(trigger_key.clone())

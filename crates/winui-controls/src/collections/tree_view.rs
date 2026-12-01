@@ -101,7 +101,7 @@ fn collect_visible_nav_items(nodes: &[TreeNode], out: &mut Vec<(String, bool)>) 
 fn pill_overlay(theme: &WinUiTheme, key: String, matched_id: Option<&str>) -> El {
     let pill_key = key_suffix(&key, "indicator");
     el().key(key)
-        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+        .pin(Some(4.0), Some(0.0), None, Some(0.0))
         .w(3.0)
         .center_y()
         .a11y_hidden()
@@ -127,18 +127,14 @@ fn disclosure_button<S: 'static>(
         .key(key)
         .role("button")
         .label(format!("{verb} {label}"))
-        .size(24.0, 24.0)
+        .size(40.0, 20.0)
         .center()
-        .radius(4.0)
         .fill(Color::TRANSPARENT)
-        .hover_fill(theme.colors.subtle_fill_secondary)
-        .press_fill(theme.colors.subtle_fill_tertiary)
-        .hover_alone()
         .hit()
         .focusable(false)
         .cursor(Cursor::Pointer)
         .a11y_hidden()
-        .child(icon.el(10.0, theme.colors.text_secondary));
+        .child(icon.el(12.0, theme.colors.text_primary));
     if enabled {
         if let Some(callback) = on_toggle_expand.clone() {
             let id_value = node_id.to_string();
@@ -173,7 +169,7 @@ impl<S: 'static> TreeView<S> {
             key,
             nodes: Vec::new(),
             selection_mode: SelectionMode::Single,
-            indentation: 16.0,
+            indentation: 15.0,
             scrollable: true,
             width: None,
             height: None,
@@ -276,7 +272,7 @@ impl<S: 'static> TreeView<S> {
             )
         } else {
             el().key(key_suffix(&row_key, "leaf-spacer"))
-                .size(24.0, 24.0)
+                .size(40.0, 20.0)
                 .a11y_hidden()
         };
 
@@ -284,7 +280,6 @@ impl<S: 'static> TreeView<S> {
             .key(key_suffix(&row_key, "content"))
             .w_full()
             .center_y()
-            .gap(8.0)
             .child(leading);
         if let Some(icon) = node.icon {
             content = content.child(
@@ -295,6 +290,26 @@ impl<S: 'static> TreeView<S> {
         }
         content = content.child(body_text(node.label.clone(), text_color, theme).a11y_hidden());
 
+        let rest_fill = if selected {
+            theme.colors.subtle_fill_secondary
+        } else {
+            Color::TRANSPARENT
+        };
+        let hover_fill = if selected {
+            theme.colors.subtle_fill_tertiary
+        } else {
+            theme.colors.subtle_fill_secondary
+        };
+        let visual = el()
+            .key(key_suffix(&row_key, "visual"))
+            .pin(Some(4.0), Some(2.0), Some(4.0), Some(2.0))
+            .radius(radii.control)
+            .clip_rounded(radii.control)
+            .fill(rest_fill)
+            .hover_fill(hover_fill)
+            .press_fill(theme.colors.subtle_fill_tertiary)
+            .a11y_hidden();
+
         let mut item = el()
             .key(row_key.clone())
             .role("treeitem")
@@ -303,11 +318,11 @@ impl<S: 'static> TreeView<S> {
             .position_in_set(position, sibling_count)
             .focus_selected(selected)
             .w_full()
-            .min_h(28.0)
-            .mx(4.0)
-            .my(0.0)
+            .min_h(32.0)
             .pl(4.0 + indentation * depth as f32)
-            .pr(8.0)
+            .pr(4.0)
+            .pt(5.0)
+            .pb(7.0)
             .center_y()
             .radius(radii.control)
             .clip_rounded(radii.control)
@@ -315,27 +330,18 @@ impl<S: 'static> TreeView<S> {
             .focusable(enabled && selection_mode.allows_selection())
             .press_on_return()
             .cursor(Cursor::Pointer)
+            .child(visual)
             .child(content);
         if has_children {
             item = item.expanded(node.expanded);
         }
-        item = item.fill(if selected {
-            theme.colors.subtle_fill_secondary
-        } else {
-            Color::TRANSPARENT
-        });
-        item = if selected {
-            item.hover_fill(theme.colors.subtle_fill_tertiary)
-                .press_fill(theme.colors.subtle_fill_tertiary)
-                .child(pill_overlay(
-                    theme,
-                    key_suffix(&row_key, "pill-host"),
-                    pill_id,
-                ))
-        } else {
-            item.hover_fill(theme.colors.subtle_fill_secondary)
-                .press_fill(theme.colors.subtle_fill_tertiary)
-        };
+        if selected {
+            item = item.child(pill_overlay(
+                theme,
+                key_suffix(&row_key, "pill-host"),
+                pill_id,
+            ));
+        }
         item = control_micro_motion(item);
         item = apply_focus_visual(item, theme, radii.control);
         if !enabled {

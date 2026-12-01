@@ -8,8 +8,8 @@ pub mod hex {
     // These legacy strings are Rune `#RRGGBBAA`, not WinUI `#AARRGGBB`.
     pub const ACCENT: &str = "#4cc2ff";
     pub const ACCENT_TEXT: &str = "#000000";
-    pub const CARD_STROKE: &str = "#ffffff1f";
-    pub const CONTROL_STROKE: &str = "#ffffff33";
+    pub const CARD_STROKE: &str = "#00000019";
+    pub const CONTROL_STROKE: &str = "#ffffff12";
     pub const SUBTLE_FILL: &str = "#ffffff0f";
 }
 

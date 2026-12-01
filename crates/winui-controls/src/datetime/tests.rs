@@ -371,8 +371,8 @@ fn date_picker_overlay_rows_normalize_pending_date_and_accept_closes() {
 
     let columns = rect(&rt, "dp-selector-columns");
     let highlight = rect(&rt, "dp-highlight-band");
-    assert_close(highlight[0], columns[0], "DatePicker highlight left");
-    assert_close(highlight[2], columns[2], "DatePicker highlight width");
+    assert_close(highlight[0], columns[0] + 4.0, "DatePicker highlight left");
+    assert_close(highlight[2], columns[2] - 8.0, "DatePicker highlight width");
     assert_close(
         highlight[1] - columns[1],
         80.0,
@@ -453,8 +453,8 @@ fn time_picker_overlay_uses_increment_rows_and_accept_closes() {
 
     let columns = rect(&rt, "tp-selector-columns");
     let highlight = rect(&rt, "tp-highlight-band");
-    assert_close(highlight[0], columns[0], "TimePicker highlight left");
-    assert_close(highlight[2], columns[2], "TimePicker highlight width");
+    assert_close(highlight[0], columns[0] + 4.0, "TimePicker highlight left");
+    assert_close(highlight[2], columns[2] - 8.0, "TimePicker highlight width");
     assert_close(
         highlight[1] - columns[1],
         80.0,

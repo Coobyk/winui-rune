@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use rune::{
-    Align, Color, Cursor, El, LineCap, Shape, TextStyle, canvas, col, el, row, spacer, text,
+    Align, Anim, Color, Cursor, El, LineCap, Shape, TextStyle, canvas, col, el, row, spacer, text,
 };
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiRadii, WinUiTheme};
@@ -442,6 +442,11 @@ impl<S: 'static> CalendarView<S> {
                 .hover_fill(hover)
                 .press_fill(pressed);
             cell = control_micro_motion(cell);
+            if accent_selected {
+                cell = cell
+                    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+                    .press_motion(Anim::INSTANT, Anim::INSTANT);
+            }
             cell = apply_focus_visual(cell, theme, 20.0);
             if let Some(select) = self.on_select_date.clone() {
                 cell = cell.on_press(move |s: &mut S| select(s, date));

@@ -201,7 +201,7 @@ pub(crate) fn menu_separator(menu_key: &str, index: usize, theme: &WinUiTheme) -
     el().key(format!("{menu_key}-separator-{index}"))
         .role("separator")
         .h(1.0)
-        .mx(4.0)
-        .my(4.0)
+        .mx(-4.0)
+        .my(1.0)
         .fill(theme.colors.divider_stroke_default)
 }

@@ -22,7 +22,7 @@ fn severity_icon(severity: Severity) -> FluentIcon {
 
 fn severity_accent(theme: &WinUiTheme, severity: Severity) -> Color {
     match severity {
-        Severity::Informational => theme.colors.system_attention,
+        Severity::Informational => theme.colors.accent_fill_default,
         Severity::Success => theme.colors.system_success,
         Severity::Warning => theme.colors.system_caution,
         Severity::Error => theme.colors.system_critical,
@@ -220,7 +220,7 @@ impl<S: 'static> InfoBar<S> {
             .role(role)
             .label(a11y_label)
             .min_h(if self.is_open {
-                metrics.infobar_min_height
+                metrics.infobar_min_height + 2.5
             } else {
                 0.0
             })

@@ -123,8 +123,10 @@ fn theme_uses_correct_accent_ramp_shade_per_mode() {
     assert_eq!(hex(light.text_on_accent_primary), "#FFFFFFFF");
     assert_eq!(hex(light.text_on_accent_secondary), "#B3FFFFFF");
     assert_eq!(hex(light.text_on_accent_disabled), "#FFFFFFFF");
-    assert!((dark.accent_fill_secondary.a - 0.9).abs() < 1e-6);
-    assert!((dark.accent_fill_tertiary.a - 0.8).abs() < 1e-6);
+    assert_eq!(dark.accent_fill_secondary.a, 0.9);
+    assert_eq!(dark.accent_fill_tertiary.a, 0.8);
+    assert_eq!(light.accent_fill_secondary.a, 0.9);
+    assert_eq!(light.accent_fill_tertiary.a, 0.8);
 }
 
 #[test]
@@ -374,4 +376,8 @@ fn compatibility_api_remains_available() {
     let light = ThemeTokens::light();
     assert_eq!(hex(dark.accent), "#FF4CC2FF");
     assert_eq!(hex(light.accent), "#FF0067C0");
+
+    assert_eq!(hex(color(hex::CARD_STROKE)), hex(dark.card_stroke));
+    assert_eq!(hex(color(hex::CONTROL_STROKE)), hex(dark.control_stroke));
+    assert_eq!(hex(color(hex::SUBTLE_FILL)), hex(dark.subtle_fill));
 }

@@ -496,7 +496,7 @@ fn combobox_chevron_stays_inset_and_label_truncates_across_themes_and_disabled()
             let trigger = rect(&rt, "combo-trigger");
             let slot = rect(&rt, "combo-chevron-slot");
             let chevron = rect(&rt, "combo-chevron");
-            assert_eq!(slot[2], 32.0, "combo reserves a 32 px trailing glyph slot");
+            assert_eq!(slot[2], 38.0, "combo reserves a 38 px trailing glyph slot");
             assert_size(chevron, 12.0, 12.0);
             let trigger_right = trigger[0] + trigger[2];
             let chevron_right = chevron[0] + chevron[2];

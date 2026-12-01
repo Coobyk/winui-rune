@@ -5,7 +5,8 @@ use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, control_elevation_border};
 
 use crate::primitives::{
-    apply_control_state, apply_elevation_border, apply_focus_visual,
+    ELEVATION_FILL_INSET, apply_control_state_instant, apply_elevation_border,
+    apply_elevation_ring, apply_focus_visual, elevation_inset_fill,
     selection_pill_vertical_with_radius, surface_flyout,
 };
 use crate::{ControlState, OverlayLayer};
@@ -169,38 +170,51 @@ impl<S: 'static> ComboBox<S> {
             .map(|item| item.text.clone())
             .filter(|text| !text.is_empty())
             .unwrap_or_else(|| self.placeholder.clone());
-        let text_color = if selected_item.is_none() && !disabled {
+        let text_color = if disabled {
+            theme.colors.text_disabled
+        } else if state == ControlState::Pressed || selected_item.is_none() {
             theme.colors.text_secondary
         } else {
-            normal_text_color(theme, state)
+            theme.colors.text_primary
         };
-        let chevron_color = normal_text_color(theme, state);
+        let chevron_color = if disabled {
+            theme.colors.text_disabled
+        } else {
+            theme.colors.text_secondary
+        };
 
+        // WinUI's template reserves a 38 px glyph column and puts the 12 px chevron's
+        // center 20 px from the control's right edge. Centering it in the same column
+        // is one dip short of that position, so cancel that with a paint-space offset.
         let chevron_slot = el()
             .key(key_suffix(&self.key, "chevron-slot"))
-            .w(32.0)
+            .w(38.0)
             .center()
             .a11y_hidden()
             .child(
                 FluentIcon::ChevronDown
                     .el(12.0, chevron_color)
-                    .key(key_suffix(&self.key, "chevron")),
+                    .key(key_suffix(&self.key, "chevron"))
+                    .offset(-1.0, 0.0),
             );
-        let mut content = row()
+        let content = row()
             .w_full()
             .center_y()
             .justify_between()
             .child(
                 body_text(theme, shown, text_color)
                     .key(key_suffix(&self.key, "text"))
+                    .press_color(theme.colors.text_secondary)
                     .truncate()
                     .grow(1.0)
                     .shrink()
                     .min_w(0.0)
                     .a11y_hidden(),
             )
+            // WinUI keeps an eight-dip textual truncation gutter ahead of the glyph column.
+            .child(el().w(8.0).a11y_hidden())
             .child(chevron_slot);
-        content = content.gap(8.0);
+        let content = super::shared::winui_padding(content, metrics.combo_padding);
 
         let mut trigger = el()
             .key(trigger_key.clone())
@@ -215,30 +229,50 @@ impl<S: 'static> ComboBox<S> {
             .min_w(self.min_width)
             .center()
             .radius(radii.control)
-            .clip_rounded(radii.control)
             .hit()
             .focusable(!disabled)
             .press_on_return()
-            .cursor(Cursor::Pointer)
-            .child(content);
+            .cursor(Cursor::Pointer);
         if let Some(width) = self.width {
             trigger = trigger.w(width);
         }
-        trigger = super::shared::winui_padding(trigger, metrics.combo_padding);
-        trigger = apply_control_state(
-            trigger,
+
+        // Match the button template's BackgroundSizing=InnerBorderEdge: the translucent
+        // elevation stroke composites over the surface behind the control, never over
+        // this inset fill. ComboBox uses the same absolute three-stop control elevation
+        // brush as Button; its pressed resource flattens to ControlStrokeColorDefault.
+        let fill = apply_control_state_instant(
+            el().a11y_hidden(),
             state,
             theme.colors.control_fill_default,
             theme.colors.control_fill_secondary,
             theme.colors.control_fill_tertiary,
             theme.colors.control_fill_disabled,
         );
-        trigger = apply_elevation_border(
-            trigger,
-            control_elevation_border(theme.mode, &theme.colors),
-            1.0,
-        );
+        trigger = trigger.child(elevation_inset_fill(
+            fill,
+            ELEVATION_FILL_INSET,
+            radii.control,
+        ));
+        if theme.mode.is_high_contrast() {
+            trigger = apply_elevation_border(
+                trigger,
+                control_elevation_border(theme.mode, &theme.colors),
+                1.0,
+            );
+        } else {
+            trigger = apply_elevation_ring(
+                trigger,
+                theme.colors.control_stroke_secondary,
+                theme.colors.control_stroke_default,
+                4.0 / 3.0,
+                radii.control,
+                !theme.mode.is_dark(),
+                Some(theme.colors.control_stroke_default),
+            );
+        }
         trigger = apply_focus_visual(trigger, theme, radii.control);
+        trigger = trigger.child(content);
         if !disabled {
             if let Some(toggle) = self.on_toggle.clone() {
                 trigger = trigger.on_press(move |s: &mut S| toggle(s));

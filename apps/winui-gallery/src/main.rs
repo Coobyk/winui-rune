@@ -91,8 +91,12 @@ fn initial_state() -> State {
             let scene = match name.as_str() {
                 "northstar-basic-input" => Some(northstar_basic_input as fn(&mut State)),
                 "northstar-text-inputs" => Some(northstar_text_inputs as fn(&mut State)),
-                "northstar-navigation-status" => Some(northstar_navigation_status as fn(&mut State)),
-                "northstar-collections-layout" => Some(northstar_collections_layout as fn(&mut State)),
+                "northstar-navigation-status" => {
+                    Some(northstar_navigation_status as fn(&mut State))
+                }
+                "northstar-collections-layout" => {
+                    Some(northstar_collections_layout as fn(&mut State))
+                }
                 "high-contrast-aquatic" => Some(high_contrast_aquatic as fn(&mut State)),
                 "high-contrast-night-sky" => Some(high_contrast_night_sky as fn(&mut State)),
                 "settings-page" => Some(settings_page as fn(&mut State)),

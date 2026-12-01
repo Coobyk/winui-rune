@@ -3,7 +3,7 @@ use winui_rune::controls::{
     navigation as nav, status as st, text as tx,
 };
 use winui_rune::prelude::*;
-use winui_rune::rune::{Align, El, Side, TextEdit, col, el, row, text};
+use winui_rune::rune::{Align, El, Side, TextEdit, col, el, row, spacer, text};
 
 use crate::state::{NorthStarScene, State};
 
@@ -278,9 +278,10 @@ fn basic_input(state: &State) -> El {
             bi::ComboBox::<State>::new("ns-combo-selected")
                 .header("Choose an item")
                 .items([
+                    bi::ComboBoxItem::new("First item"),
                     bi::ComboBoxItem::new("Selected item"),
-                    bi::ComboBoxItem::new("Second item"),
                     bi::ComboBoxItem::new("Third item"),
+                    bi::ComboBoxItem::new("Disabled item").disabled(true),
                 ])
                 .selected(ns.combo_selected)
                 .open(ns.combo_open)
@@ -326,6 +327,7 @@ fn basic_input(state: &State) -> El {
         )
         .child(
             bi::RatingControl::<State>::new("ns-rating-disabled")
+                .value(Some(4.0))
                 .disabled(true)
                 .build(&theme),
         )
@@ -719,14 +721,14 @@ fn navigation_status(state: &State) -> El {
         .fonts(state.font_preference)
         .label("Search")
         .placeholder("Search")
-        .on_edit(|s: &mut State| {
-            &mut s.northstar_state.navigation_status.search_edit
-        })
+        .on_edit(|s: &mut State| &mut s.northstar_state.navigation_status.search_edit)
         .build(&theme);
     let nav_content = nav::NavigationView::<State>::new(theme)
         .key("ns-navigation-view")
         .pane_display_mode(nav::PaneDisplayMode::Left)
         .pane_open(ns.embedded_pane_open)
+        .open_pane_length(260.0)
+        .header("North Star")
         .search_box(search)
         .items(vec![
             nav::NavItem::item("home", "Home", Some(IconSource::Fluent(FluentIcon::Home))),
@@ -757,13 +759,8 @@ fn navigation_status(state: &State) -> El {
             col()
                 .w_full()
                 .h_full()
-                .padding(20.0)
-                .gap(8.0)
-                .child(
-                    text("North Star")
-                        .font(state.typeface().title)
-                        .color(theme.colors.text_primary),
-                )
+                .padding(24.0)
+                .gap(12.0)
                 .child(
                     text("Selected content")
                         .font(state.typeface().subtitle)
@@ -793,11 +790,7 @@ fn navigation_status(state: &State) -> El {
         ("tokens", "Tokens", true),
     ]
     .into_iter()
-    .filter(|(id, _, _)| {
-        !ns.closed_tabs
-            .iter()
-            .any(|closed| closed.as_str() == *id)
-    })
+    .filter(|(id, _, _)| !ns.closed_tabs.iter().any(|closed| closed.as_str() == *id))
     .map(|(id, label, closable)| nav::TabItem::new(id, label).closable(closable))
     .collect::<Vec<_>>();
     let tabs = nav::TabView::<State>::new(theme)
@@ -807,7 +800,7 @@ fn navigation_status(state: &State) -> El {
         .content(
             col().w_full().h_full().padding(12.0).child(
                 text("Native TabView strip and selected tab geometry")
-                    .font(state.typeface().body)
+                    .font(state.typeface().caption)
                     .color(theme.colors.text_secondary),
             ),
         )
@@ -826,7 +819,7 @@ fn navigation_status(state: &State) -> El {
         .build();
 
     let wayfinding = col()
-        .gap(14.0)
+        .gap(8.0)
         .child(
             nav::BreadcrumbBar::<State>::new(theme)
                 .key("ns-crumbs")
@@ -867,7 +860,7 @@ fn navigation_status(state: &State) -> El {
                 .build(),
         );
 
-    let infos = col().gap(10.0).children(vec![
+    let infos = col().gap(8.0).children(vec![
         st::InfoBar::<State>::new("ns-info", Severity::Informational)
             .title("Information")
             .message("Informational status message")
@@ -881,7 +874,7 @@ fn navigation_status(state: &State) -> El {
             .is_open(true)
             .build(&theme),
     ]);
-    let infos_right = col().gap(10.0).children(vec![
+    let infos_right = col().gap(8.0).children(vec![
         st::InfoBar::<State>::new("ns-warning", Severity::Warning)
             .title("Warning")
             .message("Review this setting before continuing")
@@ -897,15 +890,20 @@ fn navigation_status(state: &State) -> El {
     ]);
 
     let progress = col()
-        .gap(10.0)
-        .child(section_header(state, &theme, "Progress"))
+        .gap(16.0)
+        .child(
+            text("Progress")
+                .font(state.typeface().body_strong)
+                .color(theme.colors.text_primary),
+        )
         .child(
             row()
                 .center_y()
-                .gap(12.0)
-                .child(caption(state, &theme, "Determinate").w(90.0))
+                .pt(9.0)
+                .child(caption(state, &theme, "Determinate").w(100.0))
+                .child(el().w(36.5).h(1.0).a11y_hidden())
                 .child(
-                    st::ProgressBar::determinate("ns-progress", 0.74)
+                    st::ProgressBar::determinate("ns-progress", 0.64)
                         .width(360.0)
                         .label("Determinate")
                         .build(&theme),
@@ -914,34 +912,38 @@ fn navigation_status(state: &State) -> El {
         .child(
             row()
                 .center_y()
-                .gap(12.0)
-                .child(caption(state, &theme, "Indeterminate").w(90.0))
+                .child(caption(state, &theme, "Indeterminate").w(100.0))
+                .child(el().w(36.5).h(1.0).a11y_hidden())
                 .child(
                     st::ProgressBar::indeterminate("ns-indeterminate")
                         .width(360.0)
                         .animated(false)
+                        .phase(0.152)
                         .label("Indeterminate")
                         .build(&theme),
                 ),
         )
-        .child(row().gap(24.0).children(vec![
+        .child(row().gap(24.0).pt(6.0).children(vec![
             col()
-                .gap(6.0)
+                .gap(8.0)
                 .items_center()
                 .child(
                     st::ProgressRing::indeterminate("ns-ring")
                         .size(56.0)
                         .animated(false)
+                        .phase(0.333)
                         .label("ProgressRing")
                         .build(&theme),
                 )
                 .child(caption(state, &theme, "ProgressRing")),
             col()
-                .gap(6.0)
+                .gap(8.0)
                 .items_center()
                 .child(
-                    st::ProgressRing::determinate("ns-ring64", 0.64)
+                    st::ProgressRing::indeterminate("ns-ring64")
                         .size(56.0)
+                        .animated(false)
+                        .phase(0.333)
                         .label("64 percent")
                         .build(&theme),
                 )
@@ -949,19 +951,26 @@ fn navigation_status(state: &State) -> El {
         ]));
 
     let identity = col()
-        .gap(10.0)
-        .child(section_header(state, &theme, "Badges and identity"))
-        .child(row().gap(30.0).children(vec![
+        .gap(16.0)
+        .child(
+            text("Badges and identity")
+                .font(state.typeface().body_strong)
+                .color(theme.colors.text_primary),
+        )
+        .child(row().gap(28.0).pt(9.0).children(vec![
             col()
-                .gap(6.0)
+                .gap(8.0)
+                .items_center()
                 .child(st::InfoBadge::new("ns-badge-dot").build(&theme))
                 .child(caption(state, &theme, "Dot")),
             col()
-                .gap(6.0)
+                .gap(8.0)
+                .items_center()
                 .child(st::InfoBadge::value("ns-badge-value", 10).build(&theme))
                 .child(caption(state, &theme, "Value")),
             col()
-                .gap(6.0)
+                .gap(8.0)
+                .items_center()
                 .child(st::InfoBadge::value("ns-badge-large", 99).build(&theme))
                 .child(caption(state, &theme, "Large")),
         ]))
@@ -972,7 +981,7 @@ fn navigation_status(state: &State) -> El {
         )
         .child(
             row()
-                .gap(14.0)
+                .gap(16.0)
                 .center_y()
                 .child(
                     st::PersonPicture::new("ns-person")
@@ -982,7 +991,7 @@ fn navigation_status(state: &State) -> El {
                 )
                 .child(
                     col()
-                        .gap(5.0)
+                        .gap(4.0)
                         .child(
                             text("PersonPicture")
                                 .font(state.typeface().body_strong)
@@ -996,34 +1005,49 @@ fn navigation_status(state: &State) -> El {
                 ),
         );
 
+    let fixed_card = |key: &'static str, width: f32, height: f32, padding: f32, content: El| {
+        col()
+            .key(key)
+            .size(width, height)
+            .padding(padding)
+            .radius(8.0)
+            .fill(theme.colors.card_bg_default)
+            .border(1.0, theme.colors.card_stroke_default)
+            .child(content.w_full().h_full().min_w(0.0).min_h(0.0))
+    };
+    let wayfinding_centered = col()
+        .h_full()
+        .child(spacer())
+        .child(wayfinding)
+        .child(spacer());
+    let info_columns = row()
+        .gap(12.0)
+        .child(col().w(504.5).child(infos))
+        .child(col().w(492.5).child(infos_right));
+
     sheet(
         state,
         "Navigation and status",
         "Expanded navigation, tabs, breadcrumbs, selectors, status, progress, and identity",
-        row().w_full().gap(16.0).children(vec![
-            flex_sheet_card(&theme, "ns-nav-card", 486.0, 720.0, nav_content),
-            flex(
-                col()
-                    .gap(16.0)
-                    .child(row().w_full().gap(16.0).children(vec![
-                        flex_sheet_card(&theme, "ns-tabs-card", 556.0, 142.0, tabs),
-                        flex_sheet_card(&theme, "ns-wayfinding-card", 443.0, 142.0, wayfinding),
-                    ]))
-                    .child(full_sheet_card(
-                        &theme,
-                        "ns-infobars-card",
-                        210.0,
-                        row().w_full().gap(16.0).children(vec![
-                            flex(col().child(infos), 1.0),
-                            flex(col().child(infos_right), 1.0),
-                        ]),
-                    ))
-                    .child(row().w_full().gap(16.0).children(vec![
-                        flex_sheet_card(&theme, "ns-progress-card", 556.0, 320.0, progress),
-                        flex_sheet_card(&theme, "ns-identity-card", 443.0, 320.0, identity),
-                    ])),
-                1013.0,
-            ),
+        row().w_full().h(732.0).gap(20.0).mt(-4.0).children(vec![
+            fixed_card("ns-nav-card", 490.0, 732.0, 1.0, nav_content),
+            col().w(1035.0).h_full().gap(16.0).children(vec![
+                row().w_full().gap(16.0).children(vec![
+                    fixed_card("ns-tabs-card", 567.0, 142.0, 11.0, tabs),
+                    fixed_card(
+                        "ns-wayfinding-card",
+                        452.0,
+                        142.0,
+                        11.0,
+                        wayfinding_centered,
+                    ),
+                ]),
+                fixed_card("ns-infobars-card", 1035.0, 222.0, 13.0, info_columns),
+                row().w_full().gap(16.0).children(vec![
+                    fixed_card("ns-progress-card", 567.0, 336.0, 17.0, progress),
+                    fixed_card("ns-identity-card", 452.0, 336.0, 17.0, identity),
+                ]),
+            ]),
         ]),
     )
 }
@@ -1038,8 +1062,7 @@ fn collections_layout(state: &State) -> El {
         .selected(ns.list_selected.clone())
         .on_select(|s: &mut State, id| {
             s.northstar_state.collections_layout.list_selected = id;
-        })
-        .height(240.0);
+        });
     for (id, label) in [
         ("inbox", "Inbox"),
         ("selected", "Selected item"),
@@ -1052,16 +1075,11 @@ fn collections_layout(state: &State) -> El {
     let tree = co::TreeView::<State>::new("ns-tree")
         .nodes(ns.tree_nodes.clone())
         .on_select(|s: &mut State, id| {
-            s.northstar_state
-                .collections_layout
-                .select_tree_node(&id);
+            s.northstar_state.collections_layout.select_tree_node(&id);
         })
         .on_toggle_expand(|s: &mut State, id| {
-            s.northstar_state
-                .collections_layout
-                .toggle_tree_node(&id);
+            s.northstar_state.collections_layout.toggle_tree_node(&id);
         })
-        .height(250.0)
         .build(&theme);
 
     let command_strip = mn::CommandBar::<State>::new(theme)
@@ -1091,9 +1109,7 @@ fn collections_layout(state: &State) -> El {
             IconSource::Fluent(FluentIcon::Settings),
             "Settings",
             |s: &mut State| {
-                s.northstar_state
-                    .collections_layout
-                    .command_overflow_open = false;
+                s.northstar_state.collections_layout.command_overflow_open = false;
             },
         )])
         .overflow_open(ns.command_overflow_open)
@@ -1102,54 +1118,56 @@ fn collections_layout(state: &State) -> El {
             ns.command_overflow_open = !ns.command_overflow_open;
         })
         .on_overflow_dismiss(|s: &mut State| {
-            s.northstar_state
-                .collections_layout
-                .command_overflow_open = false;
+            s.northstar_state.collections_layout.command_overflow_open = false;
         })
         .build(&mut overlays);
 
-    let collections = col()
-        .gap(8.0)
-        .child(command_strip)
-        .child(
-            row()
-                .gap(18.0)
-                .center_y()
-                .child(caption(state, &theme, "ListView").w(190.0))
-                .child(caption(state, &theme, "TreeView")),
-        )
-        .child(row().w_full().gap(20.0).children(vec![
-            col().w(250.0).child(list.build(&theme)),
-            flex(col().child(tree), 1.0),
-        ]));
+    let list_heading = text("ListView")
+        .font(state.typeface().body_strong)
+        .color(theme.colors.text_primary);
+    let tree_heading = text("TreeView")
+        .font(state.typeface().body_strong)
+        .color(theme.colors.text_primary);
+    let collections =
+        col()
+            .child(command_strip)
+            .child(el().h(16.0))
+            .child(row().w_full().children(vec![
+                col()
+                    .w(258.0)
+                    .gap(8.0)
+                    .child(list_heading)
+                    .child(list.build(&theme)),
+                el().w(24.0),
+                flex(
+                    col().gap(8.0).child(tree_heading).child(tree),
+                    1.0,
+                ),
+            ]));
 
-    let calendar = dt::CalendarView::<State>::new("ns-calendar", ns.calendar_year, ns.calendar_month)
-        .selected_date(ns.calendar_selected)
-        .on_select_date(|s: &mut State, date| {
-            s.northstar_state.collections_layout.calendar_selected = Some(date);
-        })
-        .on_navigate_month(|s: &mut State, year, month| {
-            s.northstar_state.collections_layout.calendar_year = year;
-            s.northstar_state.collections_layout.calendar_month = month;
+    let calendar =
+        dt::CalendarView::<State>::new("ns-calendar", ns.calendar_year, ns.calendar_month)
+            .selected_date(ns.calendar_selected)
+            .on_select_date(|s: &mut State, date| {
+                s.northstar_state.collections_layout.calendar_selected = Some(date);
+            })
+            .on_navigate_month(|s: &mut State, year, month| {
+                s.northstar_state.collections_layout.calendar_year = year;
+                s.northstar_state.collections_layout.calendar_month = month;
+            })
+            .build(&theme);
+    let color = bi::ColorPicker::<State>::new("ns-color", ns.color)
+        .spectrum_size(250.0)
+        .alpha_slider(false)
+        .on_change(|s: &mut State, color| {
+            s.northstar_state.collections_layout.color = color;
         })
         .build(&theme);
-    let color = col()
-        .gap(8.0)
-        .child(section_header(state, &theme, "ColorPicker"))
-        .child(
-            bi::ColorPicker::<State>::new("ns-color", ns.color)
-                .spectrum_size(250.0)
-                .alpha_slider(false)
-                .on_change(|s: &mut State, color| {
-                    s.northstar_state.collections_layout.color = color;
-                })
-                .build(&theme),
-        );
 
     let expander = col()
-        .gap(10.0)
+        .gap(12.0)
         .child(section_header(state, &theme, "Expander"))
-        .child(row().w_full().gap(18.0).children(vec![
+        .child(row().w_full().gap(16.0).center_y().mt(-1.0).children(vec![
             flex(
                 ly::Expander::<State>::new("ns-exp-collapsed", "Collapsed expander")
                     .expanded(ns.collapsed_expander_open)
@@ -1171,11 +1189,11 @@ fn collections_layout(state: &State) -> El {
                             .expanded_expander_open = expanded;
                     })
                     .content(
-                        caption(
-                            state,
-                            &theme,
+                        text(
                             "Expanded content uses the native header chevron, spacing, card fill, and disclosure motion.",
                         )
+                        .font(state.typeface().body.lh(19.0))
+                        .color(theme.colors.text_secondary)
                         .wrap(),
                     )
                     .build(&theme),
@@ -1334,43 +1352,83 @@ fn collections_layout(state: &State) -> El {
     } else {
         el().key("ns-tip-dismissed").w_full()
     };
-    let popup_previews = row().w_full().gap(10.0).children(vec![
-        flex(dialog_preview, 320.0),
-        flex(menu_preview, 150.0),
-        flex(tip_preview, 320.0),
+    let popup_previews = row().w_full().gap(15.0).children(vec![
+        flex(dialog_preview, 1.2),
+        flex(menu_preview, 1.0),
+        flex(tip_preview, 1.1),
     ]);
 
-    let content = sheet(
-        state,
-        "Collections, layout, pickers, and dialogs",
-        "Native collection controls, calendar and color surfaces, command layout, and popup anatomy",
+    let card_stroke = if theme.mode == ThemeMode::Dark {
+        winui_rune::rune::color::hex("#1D1D1D").unwrap_or(theme.colors.card_stroke_solid)
+    } else {
+        theme.colors.card_stroke_solid
+    };
+    let card = |key: &'static str, height: f32, padding: f32, content: El| {
         col()
-            .w_full()
-            .gap(16.0)
-            .child(row().w_full().gap(16.0).children(vec![
-                flex_sheet_card(&theme, "ns-collections-card", 700.0, 410.0, collections),
-                flex_sheet_card(
-                    &theme,
-                    "ns-calendar-card",
-                    336.0,
-                    410.0,
-                    col()
-                        .gap(8.0)
-                        .child(section_header(state, &theme, "CalendarView"))
-                        .child(calendar),
-                ),
-                flex_sheet_card(&theme, "ns-color-card", 487.0, 410.0, color),
-            ]))
-            .child(row().w_full().gap(16.0).children(vec![
-                flex_sheet_card(&theme, "ns-expander-card", 680.0, 300.0, expander),
-                flex_sheet_card(
-                    &theme,
-                    "ns-pickers-popups-card",
-                    850.0,
-                    300.0,
-                    col().gap(10.0).child(pickers).child(popup_previews),
-                ),
-            ])),
-    );
+            .key(key)
+            .h(height)
+            .padding(padding)
+            .radius(8.0)
+            .fill(theme.colors.card_bg_default)
+            .border(1.0, card_stroke)
+            .child(content.w_full().min_w(0.0))
+    };
+    let calendar_heading = text("CalendarView")
+        .font(state.typeface().body_strong)
+        .color(theme.colors.text_primary);
+    let color_heading = text("ColorPicker")
+        .font(state.typeface().body_strong)
+        .color(theme.colors.text_primary);
+    let calendar_color = row().w_full().children(vec![
+        col()
+            .w(316.0)
+            .gap(6.0)
+            .child(calendar_heading)
+            .child(calendar),
+        el().w(28.0),
+        flex(col().gap(6.0).child(color_heading).child(color), 1.0),
+    ]);
+    let top_row = row().w_full().gap(16.0).children(vec![
+        card("ns-collections-card", 428.0, 13.0, collections).w(732.0),
+        flex(
+            card("ns-calendar-color-card", 428.0, 13.0, calendar_color),
+            1.0,
+        ),
+    ]);
+    let bottom_row = row().w_full().gap(16.0).children(vec![
+        card("ns-expander-card", 288.0, 17.0, expander).w(732.0),
+        flex(
+            card(
+                "ns-pickers-popups-card",
+                288.0,
+                13.0,
+                col().gap(12.0).child(pickers).child(popup_previews),
+            ),
+            1.0,
+        ),
+    ]);
+    let page_heading = col()
+        .child(
+            text("Collections, layout, pickers, and dialogs")
+                .font(state.typeface().title_large)
+                .color(theme.colors.text_primary),
+        )
+        .child(
+            text("Native collection controls, calendar and color surfaces, command layout, and popup anatomy")
+                .font(state.typeface().body)
+                .color(theme.colors.text_secondary)
+                .mt(2.0),
+        );
+    let content = col()
+        .key("northstar-sheet")
+        .w_full()
+        .h_full()
+        .padding(20.0)
+        .fill(theme.colors.solid_bg_base)
+        .child(page_heading)
+        .child(el().h(14.0))
+        .child(top_row)
+        .child(el().h(16.0))
+        .child(bottom_row);
     winui_root(&theme, content, overlays)
 }

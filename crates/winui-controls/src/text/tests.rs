@@ -245,9 +245,9 @@ fn textbox_anatomy_geometry_and_clear_button() {
         "clear button owns its independent hover state"
     );
     assert!(
-        hover(&rt, "tb-content") <= 0.01,
+        hover(&rt, "tb-fill") <= 0.01,
         "clear button hover does not also light the whole input: {}",
-        hover(&rt, "tb-content")
+        hover(&rt, "tb-fill")
     );
     click(&mut rt, "tb-clear");
     assert_eq!(rt.state.edit.text, "");
@@ -313,7 +313,7 @@ fn textbox_focus_chrome_is_intrinsic_and_hover_alone_does_not_reveal_it() {
     rt.pointer_move(ix, iy);
     pump(&mut rt, 30);
     assert!(
-        hover(&rt, "intrinsic-input") > 0.9,
+        hover(&rt, "intrinsic-fill") > 0.9,
         "the input hover fill still animates while focus chrome stays hidden"
     );
     assert!(

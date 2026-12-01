@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, col, el, row};
+use rune::{Color, Cursor, El, Spring, col, el, row};
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiTheme};
 
 use crate::ControlState;
@@ -10,6 +10,13 @@ use crate::primitives::{
 };
 
 use super::shared::{body_text, effective_state, is_disabled, key_suffix, normal_text_color};
+
+/// ToggleSwitch uses WinUI's RepositionThemeAnimation for the on/off knob translation, not
+/// the 83 ms knob grow/fade token. Frame captures of the native control show the center still
+/// settling roughly 250 ms after the click, matching ControlNormalAnimationDuration.
+fn toggle_reposition_motion() -> Spring {
+    Spring::new(WinUiMotion::CONTROL_NORMAL_SECS, 0.0)
+}
 
 /// WinUI `ToggleSwitch` with the exact 40 x 20 pill track and spring-positioned circular knob.
 pub struct ToggleSwitch<S> {
@@ -113,7 +120,10 @@ impl<S: 'static> ToggleSwitch<S> {
         } else if disabled {
             theme.colors.control_strong_fill_disabled
         } else {
-            theme.colors.control_strong_fill_default
+            // ToggleSwitchKnobFillOff is TextFillColorSecondary, not the translucent
+            // ControlStrongFill used for glyphs and pressed surfaces. Over the dark
+            // track this is the visibly light gray (#cecece) native off-state knob.
+            theme.colors.text_secondary
         };
 
         let knob_size = metrics.toggle_knob_size;
@@ -147,7 +157,7 @@ impl<S: 'static> ToggleSwitch<S> {
             el().key(key_suffix(&self.key, "knob"))
                 .size(knob_size, knob_size)
                 .absolute(knob_x, knob_y)
-                .motion(WinUiMotion::toggle_switch())
+                .motion(toggle_reposition_motion())
                 .child(rest_circle)
                 .child(hover_circle)
                 .a11y_hidden()
@@ -165,7 +175,7 @@ impl<S: 'static> ToggleSwitch<S> {
                 )
                 .radius(h * 0.5)
                 .fill(knob_fill)
-                .motion(WinUiMotion::toggle_switch())
+                .motion(toggle_reposition_motion())
                 .a11y_hidden()
         };
         let mut track_el = el()

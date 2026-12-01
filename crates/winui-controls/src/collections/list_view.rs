@@ -157,7 +157,7 @@ fn selection_checkbox(key: String, theme: &WinUiTheme, checked: bool, enabled: b
 fn pill_overlay(theme: &WinUiTheme, key: String, matched_id: Option<&str>) -> El {
     let pill_key = key_suffix(&key, "indicator");
     el().key(key)
-        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+        .pin(Some(4.0), Some(0.0), None, Some(0.0))
         .w(3.0)
         .center_y()
         .a11y_hidden()
@@ -390,6 +390,26 @@ impl<S: 'static> ListView<S> {
             };
             let content = item_content(item, theme, &row_key, multiple, selected);
 
+            let rest_fill = if selected {
+                theme.colors.subtle_fill_secondary
+            } else {
+                Color::TRANSPARENT
+            };
+            let hover_fill = if selected {
+                theme.colors.subtle_fill_tertiary
+            } else {
+                theme.colors.subtle_fill_secondary
+            };
+            let visual = el()
+                .key(key_suffix(&row_key, "visual"))
+                .pin(Some(5.0), Some(2.0), Some(5.0), Some(2.0))
+                .radius(radii.list_item)
+                .clip_rounded(radii.list_item)
+                .fill(rest_fill)
+                .hover_fill(hover_fill)
+                .press_fill(theme.colors.subtle_fill_tertiary)
+                .a11y_hidden();
+
             let mut item_el = el()
                 .key(row_key)
                 .role("option")
@@ -398,39 +418,24 @@ impl<S: 'static> ListView<S> {
                 .focus_selected(selected)
                 .w_full()
                 .min_h(min_height)
-                .mx(4.0)
-                .my(0.0)
                 .pl(16.0)
                 .pr(12.0)
                 .pt(vertical_padding)
                 .pb(vertical_padding)
                 .center_y()
-                .radius(radii.list_item)
-                .clip_rounded(radii.list_item)
                 .hit()
                 .focusable(enabled && selection_mode.allows_selection())
                 .press_on_return()
                 .cursor(Cursor::Pointer)
+                .child(visual)
                 .child(content);
-            item_el = item_el.fill(if selected {
-                theme.colors.subtle_fill_secondary
-            } else {
-                Color::TRANSPARENT
-            });
-            item_el = if selected {
-                item_el
-                    .hover_fill(theme.colors.subtle_fill_tertiary)
-                    .press_fill(theme.colors.subtle_fill_tertiary)
-                    .child(pill_overlay(
-                        theme,
-                        key_suffix(&item_key(&key, &id), "pill-host"),
-                        matched_pill.as_deref(),
-                    ))
-            } else {
-                item_el
-                    .hover_fill(theme.colors.subtle_fill_secondary)
-                    .press_fill(theme.colors.subtle_fill_tertiary)
-            };
+            if selected {
+                item_el = item_el.child(pill_overlay(
+                    theme,
+                    key_suffix(&item_key(&key, &id), "pill-host"),
+                    matched_pill.as_deref(),
+                ));
+            }
 
             item_el = control_micro_motion(item_el);
             item_el = apply_focus_visual(item_el, theme, radii.list_item);

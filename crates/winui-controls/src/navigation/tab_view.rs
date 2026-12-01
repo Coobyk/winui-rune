@@ -42,6 +42,16 @@ impl TabItem {
     }
 }
 
+fn selected_tab_fill(theme: &WinUiTheme) -> Color {
+    if theme.mode.is_high_contrast() {
+        theme.colors.solid_bg_tertiary
+    } else if theme.mode.is_dark() {
+        rune::color::hex("#272727").unwrap_or(theme.colors.solid_bg_tertiary)
+    } else {
+        rune::color::hex("#F9F9F9").unwrap_or(theme.colors.solid_bg_tertiary)
+    }
+}
+
 /// WinUI 3 `TabView` builder.
 ///
 /// The strip is 40 px tall: WinUI's 32 px tab item height below an 8 px top margin. Tabs share
@@ -137,7 +147,6 @@ impl<S: 'static> TabView<S> {
     pub fn build(self) -> El {
         let metrics = WinUiMetrics::default();
         let theme = self.theme;
-        let fill = theme.colors.layer_on_mica_base_alt_tertiary;
         let selected_id = self.selected_or_first().map(str::to_string);
 
         let mut strip = row()
@@ -151,7 +160,7 @@ impl<S: 'static> TabView<S> {
             el().key(format!("{}-bottom-seam", self.key))
                 .pin(Some(0.0), None, Some(0.0), Some(0.0))
                 .h(1.0)
-                .fill(theme.colors.card_stroke_default)
+                .fill(Color::TRANSPARENT)
                 .a11y_hidden(),
         );
 
@@ -225,8 +234,7 @@ impl<S: 'static> TabView<S> {
             .w_full()
             .grow(1.0)
             .min_h(0.0)
-            .fill(fill)
-            .border_sides([0.0, 1.0, 1.0, 1.0], theme.colors.card_stroke_default)
+            .fill(Color::TRANSPARENT)
             .child(
                 el().key(format!("{}-content", self.key))
                     .w_full()
@@ -251,7 +259,7 @@ impl<S: 'static> TabView<S> {
         let metrics = WinUiMetrics::default();
         let theme = self.theme;
         let typography = theme.typeface();
-        let fill = theme.colors.layer_on_mica_base_alt_tertiary;
+        let fill = selected_tab_fill(&theme);
         let ink = theme.colors.text_primary;
         let secondary = theme.colors.text_secondary;
 
@@ -321,11 +329,6 @@ impl<S: 'static> TabView<S> {
             })
             .child(content);
 
-        let chrome = if selected {
-            chrome.border_sides([1.0, 1.0, 0.0, 1.0], theme.colors.card_stroke_default)
-        } else {
-            chrome
-        };
         let chrome = interactive_fill(
             chrome,
             &theme,

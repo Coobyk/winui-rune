@@ -17,7 +17,7 @@ use winui_tokens::{
     accent_control_elevation_border, control_elevation_border,
 };
 
-use crate::primitives::apply_interactive_elevation_border;
+use crate::primitives::{apply_control_state_instant, apply_interactive_elevation_border};
 use crate::{ControlState, apply_control_state, apply_elevation_shadow, apply_focus_visual};
 
 pub mod content_dialog;
@@ -151,14 +151,25 @@ pub(crate) fn winui_button<S: 'static>(
         .center()
         .radius(4.0);
     let button = pad_insets(button, metrics.button_padding);
-    let button = apply_control_state(
-        button,
-        ControlState::Rest,
-        rest,
-        hover,
-        pressed,
-        colors.control_fill_disabled,
-    );
+    let button = if visual == ButtonVisual::Accent {
+        apply_control_state_instant(
+            button,
+            ControlState::Rest,
+            rest,
+            hover,
+            pressed,
+            colors.control_fill_disabled,
+        )
+    } else {
+        apply_control_state(
+            button,
+            ControlState::Rest,
+            rest,
+            hover,
+            pressed,
+            colors.control_fill_disabled,
+        )
+    };
     let pressed_border = match visual {
         ButtonVisual::Standard => colors.control_stroke_default,
         ButtonVisual::Accent => Color::TRANSPARENT,

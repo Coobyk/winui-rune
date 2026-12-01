@@ -12,7 +12,8 @@ use winui_tokens::{WinUiRadii, WinUiTheme, accent_control_elevation_border};
 
 use crate::ControlState;
 use crate::primitives::{
-    apply_control_state, apply_focus_visual, apply_interactive_elevation_border, surface_flyout,
+    apply_control_state, apply_control_state_instant, apply_focus_visual,
+    apply_interactive_elevation_border, surface_flyout,
 };
 
 type Press<S> = Rc<dyn Fn(&mut S) + 'static>;
@@ -232,7 +233,11 @@ fn transport_button<S: 'static>(
         .focusable(enabled)
         .press_on_return()
         .cursor(Cursor::Pointer);
-    button = apply_control_state(button, state, rest, hover, pressed, disabled_fill);
+    button = if prominent {
+        apply_control_state_instant(button, state, rest, hover, pressed, disabled_fill)
+    } else {
+        apply_control_state(button, state, rest, hover, pressed, disabled_fill)
+    };
     if prominent {
         button = apply_interactive_elevation_border(
             button,

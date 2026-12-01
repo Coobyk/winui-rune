@@ -195,6 +195,16 @@ impl<S: 'static> TextControl<S> {
         if let Some(rich_style) = self.rich_style {
             input = input.rich_style(rich_style);
         }
+        if !disabled {
+            // The visible fill is a pinned background sibling of the content row, so hit-test
+            // occlusion keeps the pointer's hover from ever reaching it (rune lights the hit
+            // element, its ancestors and its descendants; the fill is none of those). Sharing
+            // this key with the editor lights the fill exactly while the pointer is over the
+            // input's box: padding strips count geometrically, while the clear, reveal, query
+            // and spin buttons keep their isolated hover because the editor is not under the
+            // pointer there.
+            input = input.hover_group_shared(format!("{key}-input-hover"));
+        }
         let label = self
             .a11y_label
             .or_else(|| self.header.clone())
@@ -285,11 +295,14 @@ impl<S: 'static> TextControl<S> {
         // border-over-fill would produce.
         let mut rest_fill = el().key(format!("{key}-fill")).fill(fill).a11y_hidden();
         if !disabled {
-            rest_fill = rest_fill
-                .hover_fill(theme.colors.control_fill_secondary)
-                .press_fill(theme.colors.control_fill_secondary)
-                .group_focus_within(key.clone())
-                .group_opacity(1.0 - focus_opacity, 0.0);
+            rest_fill = control_micro_motion(
+                rest_fill
+                    .hover_fill(theme.colors.control_fill_secondary)
+                    .press_fill(theme.colors.control_fill_secondary)
+                    .hover_group_shared(format!("{key}-input-hover"))
+                    .group_focus_within(key.clone())
+                    .group_opacity(1.0 - focus_opacity, 0.0),
+            );
         }
         frame.push_child(text_control_inset_fill(rest_fill, radii.control));
 

@@ -109,7 +109,7 @@ impl InfoBadge {
             return scheme.colors().highlight;
         }
         match self.style {
-            InfoBadgeStyle::Attention => theme.colors.system_attention,
+            InfoBadgeStyle::Attention => theme.colors.accent_fill_default,
             InfoBadgeStyle::Informational => theme.colors.system_solid_neutral,
             InfoBadgeStyle::Success => theme.colors.system_success,
             InfoBadgeStyle::Caution => theme.colors.system_caution,
@@ -164,7 +164,6 @@ impl InfoBadge {
                     .label(format!("{} notifications", label))
                     .min_w(16.0)
                     .h(16.0)
-                    .self_start()
                     .center()
                     .radius(8.0)
                     .px(4.0)

@@ -7,8 +7,8 @@ use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, control_elevation_border};
 
 use crate::primitives::{
-    apply_control_state, apply_focus_visual, apply_interactive_elevation_border,
-    control_micro_motion, surface_flyout,
+    apply_control_state, apply_control_state_instant, apply_focus_visual,
+    apply_interactive_elevation_border, control_micro_motion, surface_flyout,
 };
 use crate::{ControlState, OverlayLayer};
 
@@ -69,23 +69,30 @@ fn selector_row<S: 'static>(
         .h(40.0)
         .center()
         .radius(4.0)
-        .fill(c.subtle_fill_transparent)
-        .hover_fill(if selected {
-            c.accent_aa_fill_secondary
-        } else {
-            c.subtle_fill_secondary
-        })
-        .press_fill(if selected {
-            c.accent_aa_fill_tertiary
-        } else {
-            c.subtle_fill_tertiary
-        })
         .hit()
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
         .child(row_text(label, ink, theme));
-    row = control_micro_motion(row);
+    row = if selected {
+        apply_control_state_instant(
+            row,
+            ControlState::Rest,
+            c.subtle_fill_transparent,
+            c.accent_aa_fill_secondary,
+            c.accent_aa_fill_tertiary,
+            c.subtle_fill_transparent,
+        )
+    } else {
+        apply_control_state(
+            row,
+            ControlState::Rest,
+            c.subtle_fill_transparent,
+            c.subtle_fill_secondary,
+            c.subtle_fill_tertiary,
+            c.subtle_fill_transparent,
+        )
+    };
     row = apply_focus_visual(row, theme, 4.0);
     row.on_press(move |s: &mut S| press(s))
 }
@@ -98,9 +105,9 @@ struct SelectorOption<S> {
 
 fn highlight_band(key: String, theme: &WinUiTheme) -> El {
     el().key(key)
-        .absolute(0.0, 80.0)
-        .w_full()
+        .pin(Some(4.0), Some(80.0), Some(4.0), None)
         .h(40.0)
+        .radius(4.0)
         .fill(theme.colors.accent_aa_fill_default)
         .a11y_hidden()
 }
@@ -164,7 +171,7 @@ fn action_button<S: 'static>(
         .role("button")
         .label(label)
         .grow(1.0)
-        .h(32.0)
+        .h(33.0)
         .center()
         .radius(4.0)
         .fill(c.subtle_fill_transparent)
@@ -427,11 +434,12 @@ impl<S: 'static> DatePicker<S> {
             .h(41.0)
             .children([
                 el().h(1.0)
+                    .absolute(0.0, 0.0)
                     .w_full()
                     .fill(theme.colors.divider_stroke_default)
                     .a11y_hidden(),
                 row()
-                    .h(40.0)
+                    .h(41.0)
                     .w_full()
                     .px(4.0)
                     .center_y()
@@ -518,7 +526,8 @@ impl<S: 'static> DatePicker<S> {
             trigger.w(width)
         } else {
             trigger.min_w(metrics.datepicker_min_width)
-        };
+        }
+        .max_w(metrics.datepicker_max_width);
         trigger = apply_control_state(
             trigger,
             state,
@@ -549,9 +558,7 @@ impl<S: 'static> DatePicker<S> {
                 .pending_date
                 .or(self.date)
                 .unwrap_or_else(WinUiDate::today);
-            let popup_width = width
-                .unwrap_or(metrics.datepicker_min_width)
-                .max(metrics.datepicker_min_width);
+            let popup_width = metrics.datepicker_min_width;
             let body = col().w_full().children([
                 self.popup_columns(theme, pending),
                 self.action_bar(theme, pending),
@@ -559,6 +566,7 @@ impl<S: 'static> DatePicker<S> {
             overlays.push(
                 surface_flyout(theme)
                     .key(key_suffix(&self.key, "popup"))
+                    .radius(radii.control)
                     .w(popup_width)
                     .h_fit()
                     .max_h(398.0)
@@ -568,7 +576,7 @@ impl<S: 'static> DatePicker<S> {
             );
         }
 
-        let mut root = col().key(self.key).gap(8.0);
+        let mut root = col().key(self.key).gap(4.0);
         if let Some(header) = self.header {
             root = root.child(
                 text(header)
