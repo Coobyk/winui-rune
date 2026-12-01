@@ -510,17 +510,16 @@ fn text_inputs(state: &State) -> El {
         .grow(1.0)
         .shrink()
         .min_w(0.0)
-        .gap(8.0)
-        .child(section_header(state, &theme, "TextBox"))
+        .gap(14.0)
+        .items_center()
+        .child(section_header(state, &theme, "TextBox").w_full())
         .child(
             tx::TextBox::<State>::new("ns-tb-placeholder", &ns.placeholder)
                 .fonts(state.font_preference)
                 .header("Placeholder")
                 .placeholder("Enter text here")
                 .width(330.0)
-                .on_edit(|s: &mut State| {
-                    &mut s.northstar_state.text_inputs.placeholder
-                })
+                .on_edit(|s: &mut State| &mut s.northstar_state.text_inputs.placeholder)
                 .build(&theme),
         )
         .child(
@@ -554,8 +553,9 @@ fn text_inputs(state: &State) -> El {
         .grow(1.0)
         .shrink()
         .min_w(0.0)
-        .gap(8.0)
-        .child(section_header(state, &theme, "Specialized input"))
+        .gap(14.0)
+        .items_center()
+        .child(section_header(state, &theme, "Specialized input").w_full())
         .child(
             tx::PasswordBox::<State>::new("ns-password", &ns.password)
                 .fonts(state.font_preference)
@@ -587,21 +587,18 @@ fn text_inputs(state: &State) -> El {
                 .on_edit(|s: &mut State| &mut s.northstar_state.text_inputs.suggest)
                 .on_input_change(|s: &mut State, _| {
                     s.northstar_state.text_inputs.suggest_open = true;
-                    s.northstar_state.text_inputs.suggest_highlight = (!control_suggestions(
-                        &s.northstar_state.text_inputs.suggest.text,
-                    )
-                    .is_empty())
-                    .then_some(0);
+                    s.northstar_state.text_inputs.suggest_highlight =
+                        (!control_suggestions(&s.northstar_state.text_inputs.suggest.text)
+                            .is_empty())
+                        .then_some(0);
                 })
                 .on_focus_within_change(|s: &mut State, within, _| {
                     s.northstar_state.text_inputs.suggest_open = within;
                     if within {
                         if s.northstar_state.text_inputs.suggest_highlight.is_none() {
                             s.northstar_state.text_inputs.suggest_highlight =
-                                (!control_suggestions(
-                                    &s.northstar_state.text_inputs.suggest.text,
-                                )
-                                .is_empty())
+                                (!control_suggestions(&s.northstar_state.text_inputs.suggest.text)
+                                    .is_empty())
                                 .then_some(0);
                         }
                     } else {
@@ -622,12 +619,12 @@ fn text_inputs(state: &State) -> El {
                 .build_with_overlay(&theme, &mut overlays),
         );
 
-    let anatomy = row().w_full().gap(30.0).children(vec![
+    let anatomy = row().w_full().children(vec![
         col()
             .grow(1.0)
             .shrink()
             .min_w(0.0)
-            .gap(8.0)
+            .gap(10.0)
             .child(section_header(state, &theme, "Input anatomy"))
             .child(body_copy(
                 state,
@@ -635,8 +632,12 @@ fn text_inputs(state: &State) -> El {
                 "The input surfaces use the native control fill, stroke, elevation border, corner radius, caret, selection, placeholder, header, and disabled treatments supplied by WinUI.",
             )),
         col()
-            .w(330.0)
-            .gap(8.0)
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0)
+            .ml(20.0)
+            .gap(10.0)
+            .items_center()
             .child(
                 tx::TextBox::<State>::new("ns-focus-target", &ns.focus_target)
                 .fonts(state.font_preference)
@@ -674,20 +675,38 @@ fn text_inputs(state: &State) -> El {
         state,
         "Text and textual input",
         "Official WinUI type ramp and native text input controls",
-        row().w_full().gap(16.0).children(vec![
-            flex_sheet_card(&theme, "ns-type-card", 594.0, 680.0, ramp),
-            flex(
-                col()
-                    .gap(16.0)
-                    .child(full_sheet_card(
+        row().w_full().grow(1.0).shrink().min_h(0.0).children(vec![
+            sheet_card(&theme, "ns-type-card", 0.0, ramp)
+                .w(600.0)
+                .h_full()
+                .mr(10.0),
+            col()
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .min_h(0.0)
+                .ml(10.0)
+                .h_full()
+                .gap(16.0)
+                .child(
+                    sheet_card(
                         &theme,
                         "ns-inputs-card",
-                        392.0,
-                        row().w_full().gap(40.0).children(vec![boxes, specialized]),
-                    ))
-                    .child(full_sheet_card(&theme, "ns-anatomy-card", 274.0, anatomy)),
-                927.0,
-            ),
+                        0.0,
+                        row().w_full().children(vec![boxes, specialized]),
+                    )
+                    .grow(1.25)
+                    .shrink()
+                    .min_h(0.0)
+                    .w_full(),
+                )
+                .child(
+                    sheet_card(&theme, "ns-anatomy-card", 0.0, anatomy)
+                        .grow(1.0)
+                        .shrink()
+                        .min_h(0.0)
+                        .w_full(),
+                ),
         ]),
     );
     winui_root(&theme, content, overlays)

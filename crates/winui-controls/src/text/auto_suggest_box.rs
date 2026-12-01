@@ -266,17 +266,21 @@ impl<S: 'static> AutoSuggestBox<S> {
             }),
         );
 
-        self.control.trailing.push(subtle_icon_button(
-            format!("{}-query", self.control.key),
-            FluentIcon::Search,
-            14.0,
-            30.0,
-            26.0,
-            theme,
-            enabled,
-            "Submit query",
-            self.on_query_submitted.clone(),
-        ));
+        self.control.trailing.push(
+            subtle_icon_button(
+                format!("{}-query", self.control.key),
+                FluentIcon::Search,
+                12.0,
+                32.0,
+                28.0,
+                theme,
+                enabled,
+                "Submit query",
+                self.on_query_submitted.clone(),
+            )
+            .ml(2.0)
+            .mr(4.0),
+        );
         self
     }
 

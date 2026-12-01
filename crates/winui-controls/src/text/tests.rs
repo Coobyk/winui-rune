@@ -216,13 +216,16 @@ fn textbox_anatomy_geometry_and_clear_button() {
     assert!(frame[3] >= 32.0, "frame height {} >= 32", frame[3]);
     assert_eq!(
         super::input_chrome::text_control_border_widths(false),
-        [1.0, 1.0, 0.0, 1.0],
+        [4.0 / 3.0, 4.0 / 3.0, 0.0, 4.0 / 3.0],
         "unfocused chrome leaves the bottom edge to the single strong-stroke bar"
     );
 
-    // Unfocused elevation bottom bar is exactly 1 px; header uses 8 px margin.
+    // Unfocused elevation bottom bar uses the XAML pixel-rounded one-dip width; header uses 8 px margin.
     let bottom = rect(&rt, "tb-elevation-bottom");
-    assert_eq!(bottom[3], 1.0);
+    assert!(
+        (bottom[3] - 4.0 / 3.0).abs() < 0.01,
+        "unfocused elevation bottom bar width"
+    );
     assert!(rt.presented("tb-header").is_some());
     assert!(rt.presented("tb-description").is_some());
 
@@ -310,7 +313,7 @@ fn textbox_focus_chrome_is_intrinsic_and_hover_alone_does_not_reveal_it() {
     rt.pointer_move(ix, iy);
     pump(&mut rt, 30);
     assert!(
-        hover(&rt, "intrinsic-content") > 0.9,
+        hover(&rt, "intrinsic-input") > 0.9,
         "the input hover fill still animates while focus chrome stays hidden"
     );
     assert!(
@@ -418,7 +421,7 @@ fn textbox_multiline_placeholder_disabled_and_states_build() {
     );
     assert_eq!(
         super::input_chrome::text_control_border_widths(true),
-        [1.0, 1.0, 1.0, 1.0],
+        [4.0 / 3.0, 4.0 / 3.0, 4.0 / 3.0, 4.0 / 3.0],
         "disabled inputs keep their uniform bottom border"
     );
     // Disabled inputs never show a clear button even with text.
@@ -833,8 +836,8 @@ fn numberbox_inline_spinner_clicks_and_keyboard_step() {
         "inline spin buttons are at least 32 px wide"
     );
     assert!(
-        rect(&rt, "nb-increment")[3] >= 30.0,
-        "inline spin buttons stretch vertically"
+        rect(&rt, "nb-increment")[3] >= 24.0,
+        "inline spin buttons are vertically inset by 4 px"
     );
 
     click(&mut rt, "nb-increment");
@@ -1039,8 +1042,8 @@ fn autosuggestbox_popup_mounts_rows_and_choosing_writes_text() {
         "trailing search button"
     );
     let query_icon = rect(&rt, "asb-query-icon");
-    assert_eq!(query_icon[2], 14.0, "WinUI search glyph width");
-    assert_eq!(query_icon[3], 14.0, "WinUI search glyph height");
+    assert_eq!(query_icon[2], 12.0, "WinUI search glyph width");
+    assert_eq!(query_icon[3], 12.0, "WinUI search glyph height");
     assert!(
         rt.presented("asb-suggestions").is_some(),
         "anchored popup mounted"

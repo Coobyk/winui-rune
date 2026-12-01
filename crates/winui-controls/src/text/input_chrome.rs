@@ -9,7 +9,7 @@ use rune::{
 use winui_icons::FluentIcon;
 use winui_tokens::{FontPreference, WinUiMetrics, WinUiRadii, WinUiTheme};
 
-use crate::primitives::control_micro_motion;
+use crate::primitives::{ELEVATION_FILL_INSET, control_micro_motion};
 
 use super::resolve_typeface;
 
@@ -18,11 +18,26 @@ pub(crate) type TxCallback<S> = Rc<dyn Fn(&mut S, &mut Tx)>;
 pub(crate) type InputKeyCallback<S> = Rc<dyn Fn(&mut S, &rune::KeyEvent, &mut Tx) -> bool>;
 pub(crate) type FocusWithinCallback<S> = Rc<dyn Fn(&mut S, bool, &mut Tx)>;
 
+fn text_control_inset_fill(fill_child: El, radius: f32) -> El {
+    fill_child
+        .pin(
+            Some(ELEVATION_FILL_INSET),
+            Some(ELEVATION_FILL_INSET),
+            Some(4.0 / 3.0 + 0.001),
+            Some(4.0 / 3.0 + 0.001),
+        )
+        .corners([(radius - ELEVATION_FILL_INSET).max(0.0); 4])
+}
+
 pub(crate) fn text_control_border_widths(disabled: bool) -> [f32; 4] {
+    // XAML pixel-rounds the one-dip text-control border to two device px at
+    // 150% scale, while Rune's CSS-like border width floors device pixels.
+    // Four-thirds dips keeps the same rendered width at common 100-200% scales.
+    let width = 4.0 / 3.0;
     if disabled {
-        [1.0, 1.0, 1.0, 1.0]
+        [width; 4]
     } else {
-        [1.0, 1.0, 0.0, 1.0]
+        [width, width, 0.0, width]
     }
 }
 
@@ -145,7 +160,6 @@ impl<S: 'static> TextControl<S> {
                 clear_press,
             ));
         }
-        let trailing_count = trailing.len() + self.trailing.len();
         trailing.extend(self.trailing);
 
         let mut input = text_input(&self.edit, typeface.body)
@@ -157,7 +171,7 @@ impl<S: 'static> TextControl<S> {
             .grow(1.0)
             .min_w(0.0)
             .pl(11.0)
-            .pr(if trailing_count == 0 { 11.0 } else { 4.0 })
+            .pr(7.0)
             .pt(5.0)
             .pb(6.0)
             .disabled(disabled)
@@ -257,7 +271,6 @@ impl<S: 'static> TextControl<S> {
                 }))
                 .w_full()
                 .radius(radii.control)
-                .fill(fill)
                 .clip_rounded(radii.control)
                 .hover_group(),
         );
@@ -265,21 +278,29 @@ impl<S: 'static> TextControl<S> {
             frame = frame.focus_within_ring(2.0, -2.0, theme.colors.control_aa_stroke_default);
         }
 
+        // XAML's `BackgroundSizing=InnerBorderEdge` keeps the translucent input
+        // fill out from under the border ring. That makes the ring composite
+        // directly over the card/page behind the control, which is visible in
+        // the native captures as darker/lighter edge colors than a CSS-style
+        // border-over-fill would produce.
+        let mut rest_fill = el().key(format!("{key}-fill")).fill(fill).a11y_hidden();
         if !disabled {
-            let focus_fill_inset = if high_contrast { 2.0 } else { 0.0 };
-            frame.push_child(
-                el().key(format!("{key}-focus-fill"))
-                    .pin(
-                        Some(focus_fill_inset),
-                        Some(focus_fill_inset),
-                        Some(focus_fill_inset),
-                        Some(focus_fill_inset),
-                    )
-                    .fill(theme.colors.control_fill_input_active)
-                    .group_focus_within(key.clone())
-                    .group_opacity(focus_opacity, 1.0)
-                    .a11y_hidden(),
-            );
+            rest_fill = rest_fill
+                .hover_fill(theme.colors.control_fill_secondary)
+                .press_fill(theme.colors.control_fill_secondary)
+                .group_focus_within(key.clone())
+                .group_opacity(1.0 - focus_opacity, 0.0);
+        }
+        frame.push_child(text_control_inset_fill(rest_fill, radii.control));
+
+        if !disabled {
+            let focus_fill = el()
+                .key(format!("{key}-focus-fill"))
+                .fill(theme.colors.control_fill_input_active)
+                .group_focus_within(key.clone())
+                .group_opacity(focus_opacity, 1.0)
+                .a11y_hidden();
+            frame.push_child(text_control_inset_fill(focus_fill, radii.control));
         }
 
         let mut content = control_micro_motion(
@@ -298,11 +319,6 @@ impl<S: 'static> TextControl<S> {
         } else {
             content.items_center()
         };
-        if !disabled && !focused {
-            content = content
-                .hover_fill(theme.colors.control_fill_secondary)
-                .press_fill(theme.colors.control_fill_secondary);
-        }
         content.push_child(input);
         for item in trailing {
             content.push_child(item);
@@ -329,7 +345,7 @@ impl<S: 'static> TextControl<S> {
                 frame.push_child(
                     el().key(format!("{key}-elevation-bottom"))
                         .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                        .h(metrics.text_control_border_thickness)
+                        .h(4.0 / 3.0)
                         .fill(theme.colors.control_strong_stroke_default)
                         .a11y_hidden(),
                 );

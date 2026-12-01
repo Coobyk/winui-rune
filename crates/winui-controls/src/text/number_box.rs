@@ -441,35 +441,33 @@ impl<S: 'static> NumberBox<S> {
         let down_enabled = enabled && can_spin(self.value, self.min, self.max, false);
         let up = self.action_callback(NumberAction::Increment);
         let down = self.action_callback(NumberAction::Decrement);
-        let divider = || {
-            el().w(1.0)
-                .h_full()
-                .fill(theme.colors.control_stroke_default)
-                .a11y_hidden()
-        };
         row()
             .key(format!("{base}-inline-spin"))
             .self_stretch()
-            .min_h(30.0)
-            .items_stretch()
-            .child(divider())
-            .child(inline_spin_button(
-                format!("{base}-increment"),
-                FluentIcon::ChevronUpMed,
-                theme,
-                up_enabled,
-                "Increase number",
-                up,
-            ))
-            .child(divider())
-            .child(inline_spin_button(
-                format!("{base}-decrement"),
-                FluentIcon::ChevronDownMed,
-                theme,
-                down_enabled,
-                "Decrease number",
-                down,
-            ))
+            .items_center()
+            .child(
+                inline_spin_button(
+                    format!("{base}-increment"),
+                    FluentIcon::ChevronUpMed,
+                    theme,
+                    up_enabled,
+                    "Increase number",
+                    up,
+                )
+                .ml(4.0)
+                .mr(4.0),
+            )
+            .child(
+                inline_spin_button(
+                    format!("{base}-decrement"),
+                    FluentIcon::ChevronDownMed,
+                    theme,
+                    down_enabled,
+                    "Decrease number",
+                    down,
+                )
+                .mr(4.0),
+            )
     }
 
     fn action_callback(&self, action: NumberAction) -> Option<TxCallback<S>> {
@@ -580,8 +578,7 @@ fn inline_spin_button<S: 'static>(
         .key(key)
         .role("button")
         .label(label)
-        .min_w(32.0)
-        .self_stretch()
+        .size(32.0, 24.0)
         .center()
         .radius(3.0)
         .fill(Color::TRANSPARENT)
