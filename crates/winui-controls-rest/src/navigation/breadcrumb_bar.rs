@@ -58,7 +58,8 @@ impl<S: 'static> BreadcrumbBar<S> {
                 bar.push_child(
                     el().size(17.0, 20.0)
                         .center()
-                        .child(FluentIcon::ChevronRight.el(10.0, self.theme.colors.text_secondary))
+                        .px(2.0)
+                        .child(FluentIcon::ChevronRight.el(12.0, self.theme.colors.text_primary))
                         .a11y_hidden(),
                 );
             }

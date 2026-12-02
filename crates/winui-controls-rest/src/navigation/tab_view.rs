@@ -2,9 +2,9 @@
 
 use rune::{Color, Cursor, El, col, el, row};
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMetrics, WinUiTheme};
+use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme};
 
-use winui_controls_core::{IconSource, divider_v, winui_text};
+use winui_controls_core::{IconSource, apply_elevation_shadow, divider_v, winui_text};
 
 use super::{IdCallback, PressCallback, interactive_fill, small_subtle_button};
 
@@ -146,7 +146,7 @@ impl<S: 'static> TabView<S> {
 
     pub fn build(self) -> El {
         let metrics = WinUiMetrics::default();
-        let item_h = metrics.tab_item_min_height - 2.0;
+        let item_h = metrics.tab_item_min_height;
         let theme = self.theme;
         let selected_id = self.selected_or_first().map(str::to_string);
 
@@ -210,7 +210,7 @@ impl<S: 'static> TabView<S> {
             )
             .ml(4.0)
             .mb(4.0)
-            .child(FluentIcon::Add.el(14.0, theme.colors.text_primary));
+            .child(FluentIcon::Add.el(12.0, theme.colors.text_primary));
             let add = if let Some(callback) = &self.on_add {
                 let callback = callback.clone();
                 add.on_press(move |s: &mut S| callback(s))
@@ -252,7 +252,7 @@ impl<S: 'static> TabView<S> {
 
     fn tab_element(&self, tab: &TabItem, selected: bool) -> El {
         let metrics = WinUiMetrics::default();
-        let item_h = metrics.tab_item_min_height - 2.0;
+        let item_h = metrics.tab_item_min_height;
         let theme = self.theme;
         let typography = theme.typeface();
         let fill = selected_tab_fill(&theme);
@@ -279,7 +279,7 @@ impl<S: 'static> TabView<S> {
             theme.colors.text_secondary
         };
         if let Some(icon) = tab.icon {
-            content.push_child(icon.el(12.0, header_ink));
+            content.push_child(icon.el(16.0, header_ink).mr(6.0));
         }
         content.push_child(
             winui_text(tab.header.clone(), header_style, header_ink)
@@ -339,6 +339,11 @@ impl<S: 'static> TabView<S> {
             true,
             if selected { fill } else { Color::TRANSPARENT },
         );
+        let chrome = if selected {
+            apply_elevation_shadow(chrome, &theme, ElevationLevel::Tooltip)
+        } else {
+            chrome
+        };
         let chrome = winui_controls_core::apply_focus_visual(chrome, &theme, 8.0);
         let chrome = if let Some(callback) = &self.on_select {
             let callback = callback.clone();

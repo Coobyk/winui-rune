@@ -160,7 +160,7 @@ impl<S: 'static> PipsPager<S> {
             &self.theme,
             !at_edge,
         )
-        .child(icon.el(10.0, ink));
+        .child(icon.el(8.0, ink));
         if at_edge {
             return button;
         }
@@ -197,6 +197,16 @@ impl<S: 'static> PipsPager<S> {
             .radius(diameter * 0.5)
             .fill(ink)
             .a11y_hidden();
+        let pip_hover = el()
+            .absolute(
+                (target_size.0 - diameter) * 0.5,
+                (target_size.1 - diameter) * 0.5,
+            )
+            .size(diameter, diameter)
+            .radius(diameter * 0.5)
+            .fill(self.theme.colors.text_secondary)
+            .group_opacity(0.0, 1.0)
+            .a11y_hidden();
         let button = el()
             .key(format!("{}-pip-{page}", self.key))
             .role("button")
@@ -210,7 +220,8 @@ impl<S: 'static> PipsPager<S> {
             .center()
             .radius(4.0)
             .hover_group()
-            .child(pip);
+            .child(pip)
+            .child(pip_hover);
         let button = interactive_fill(button, &self.theme, true, Color::TRANSPARENT);
         let button = winui_controls_core::apply_focus_visual(button, &self.theme, 4.0);
         if let Some(callback) = &self.on_page_changed {

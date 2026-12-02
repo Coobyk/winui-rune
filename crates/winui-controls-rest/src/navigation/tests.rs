@@ -422,8 +422,8 @@ fn tab_view_geometry_select_close_and_add_callbacks() {
     assert_color_close(element(&rt, "tabs-bottom-seam").fill, Color::TRANSPARENT);
     assert_eq!(element(&rt, "tabs-items").scroll_axes, [true, false]);
     let selected = rect(&rt, "tabs-tab-overview");
-    assert_eq!(selected[1], 10.0);
-    assert_size(selected, selected[2], 30.0);
+    assert_eq!(selected[1], 8.0);
+    assert_size(selected, selected[2], 32.0);
     assert!(selected[2] >= 100.0 && selected[2] <= 240.01);
     assert!(rt.presented("tabs-tab-tokens-close").is_none());
     assert_size(rect(&rt, "tabs-add"), 32.0, 24.0);
@@ -573,7 +573,7 @@ fn selector_bar_has_exact_pill_geometry_and_selects_enabled_items() {
         Env::new(true, 1.0),
     );
     rt.frame(0.0);
-    assert_size(rect(&rt, "selector-selection-pill"), 4.0, 3.0);
+    assert_size(rect(&rt, "selector-selection-pill"), 16.0, 3.0);
     assert_size(
         rect(&rt, "selector-item-recent"),
         rect(&rt, "selector-item-recent")[2],
@@ -585,7 +585,7 @@ fn selector_bar_has_exact_pill_geometry_and_selects_enabled_items() {
     assert_color_close(selected_text.text_color.unwrap(), theme.colors.text_primary);
     assert_color_close(
         text_element(&rt, "Shared").text_color.unwrap(),
-        theme.colors.text_secondary,
+        theme.colors.text_primary,
     );
 
     let shared = rect(&rt, "selector-item-shared");
@@ -597,7 +597,7 @@ fn selector_bar_has_exact_pill_geometry_and_selects_enabled_items() {
     );
     assert_color_close(
         text_element(&rt, "Shared").text_color.unwrap(),
-        theme.colors.text_primary,
+        theme.colors.text_secondary,
     );
 
     click(&mut rt, "selector-item-shared");
@@ -641,8 +641,10 @@ fn pivot_renders_subtitle_headers_underline_and_selected_content() {
         Env::new(true, 1.0),
     );
     rt.frame(0.0);
-    assert_size(rect(&rt, "pivot-headers"), 500.0, 40.0);
-    assert_size(rect(&rt, "pivot-selection-pill"), 24.0, 3.0);
+    assert_size(rect(&rt, "pivot-headers"), 500.0, 48.0);
+    let pill = rect(&rt, "pivot-selection-pill");
+    assert_eq!(pill[3], 3.0);
+    assert_eq!(pill[2], rect(&rt, "pivot-header-one")[2] - 24.0);
     assert!(rt.presented("pivot-content-one").is_some());
     assert!(rt.presented("pivot-page-one").is_some());
     assert!(rt.presented("pivot-page-two").is_none());
@@ -905,5 +907,5 @@ fn dynamic_accent_themes_construct_animated_selection_pills() {
         Env::new(true, 1.0),
     );
     rt.frame(0.0);
-    assert_size(rect(&rt, "accent-selector-selection-pill"), 4.0, 3.0);
+    assert_size(rect(&rt, "accent-selector-selection-pill"), 16.0, 3.0);
 }

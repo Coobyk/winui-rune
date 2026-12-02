@@ -113,10 +113,13 @@ impl<S: 'static> SelectorBar<S> {
         let typography = self.theme.typeface();
         let ink = if !item.enabled {
             self.theme.colors.text_disabled
-        } else if selected {
-            self.theme.colors.text_primary
         } else {
+            self.theme.colors.text_primary
+        };
+        let hover_ink = if item.enabled {
             self.theme.colors.text_secondary
+        } else {
+            self.theme.colors.text_disabled
         };
         let style = typography.body;
 
@@ -127,20 +130,14 @@ impl<S: 'static> SelectorBar<S> {
         if let Some(icon) = item.icon {
             content.push_child(
                 icon.el(16.0 * metrics.selector_bar_icon_scale, ink)
-                    .group_color(if item.enabled {
-                        self.theme.colors.text_primary
-                    } else {
-                        self.theme.colors.text_disabled
-                    }),
+                    .ml(-2.0)
+                    .mr(-2.0)
+                    .group_color(hover_ink),
             );
         }
         content.push_child(
             winui_text(item.text.clone(), style, ink)
-                .group_color(if item.enabled {
-                    self.theme.colors.text_primary
-                } else {
-                    self.theme.colors.text_disabled
-                })
+                .group_color(hover_ink)
                 .truncate(),
         );
         let content = el()
@@ -152,10 +149,10 @@ impl<S: 'static> SelectorBar<S> {
             .child(content);
 
         let pill = if selected {
-            selection_pill_horizontal(&self.theme, 4.0, Some(pill_id))
+            selection_pill_horizontal(&self.theme, 16.0, Some(pill_id))
                 .key(format!("{}-selection-pill", self.key))
         } else {
-            el().size(4.0, 3.0).a11y_hidden()
+            el().size(16.0, 3.0).a11y_hidden()
         };
 
         let button = col()

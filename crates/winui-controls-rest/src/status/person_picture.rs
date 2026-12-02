@@ -53,7 +53,7 @@ impl PersonPicture {
     pub fn new(key: impl Into<String>) -> Self {
         Self {
             key: key.into(),
-            size: 48.0,
+            size: 96.0,
             display_name: None,
             initials: None,
             profile_picture: None,
@@ -66,7 +66,7 @@ impl PersonPicture {
         self.size = if size.is_finite() {
             size.max(16.0)
         } else {
-            48.0
+            96.0
         };
         self
     }
@@ -152,9 +152,10 @@ impl PersonPicture {
         let circle = if let Some(picture) = self.profile_picture {
             circle.child(picture.w_full().h_full().center())
         } else if !initials.is_empty() {
-            let initials_font = TextStyle::new(size * 0.36, 600.0)
+            let glyph_size = 40.0_f32.min(size * 0.75).max(8.0);
+            let initials_font = TextStyle::new(glyph_size, 600.0)
                 .family(theme.fonts.sans_family())
-                .lh(size * 0.48);
+                .lh(glyph_size * 1.2);
             circle.child(
                 text(initials)
                     .font(initials_font)
@@ -167,7 +168,8 @@ impl PersonPicture {
             } else {
                 FluentIcon::Person
             };
-            circle.child(icon.el(size * 0.5, theme.colors.text_secondary))
+            let glyph_size = 40.0_f32.min(size * 0.75).max(8.0);
+            circle.child(icon.el(glyph_size, theme.colors.text_secondary))
         };
 
         let mut root = el()

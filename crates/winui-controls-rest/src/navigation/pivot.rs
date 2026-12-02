@@ -1,10 +1,10 @@
-//! WinUI 3 `Pivot`: optional title, 20 px subtitle headers, animated underline,
+//! WinUI 3 `Pivot`: optional title, 24 px SemiLight subtitle headers, animated underline,
 //! and the selected item's content body.
 
 use rune::{Color, Cursor, El, col, el, row};
-use winui_tokens::WinUiTheme;
+use winui_tokens::{WinUiMotion, WinUiTheme};
 
-use winui_controls_core::{selection_pill_horizontal, winui_text};
+use winui_controls_core::winui_text;
 
 use super::{IdCallback, interactive_fill};
 
@@ -89,19 +89,28 @@ impl<S: 'static> Pivot<S> {
 
         let mut root = col().key(self.key.clone()).w_full().h_full().min_h(0.0);
         if let Some(title) = &self.title {
-            root.push_child(el().w_full().pb(4.0).child(winui_text(
-                title.clone(),
-                typography.body_strong,
-                self.theme.colors.text_primary,
-            )));
+            let mut title_style = typography.body_strong;
+            title_style.weight = 700.0;
+            title_style.line_height = 20.0;
+            root.push_child(
+                el().key(format!("{}-title", self.key))
+                    .w_full()
+                    .ml(12.0)
+                    .mt(14.0)
+                    .mb(13.0)
+                    .child(winui_text(
+                        title.clone(),
+                        title_style,
+                        self.theme.colors.text_primary,
+                    )),
+            );
         }
 
         let mut headers = row()
             .key(format!("{}-headers", self.key))
             .w_full()
-            .h(40.0)
+            .h(48.0)
             .items_end()
-            .gap(4.0)
             .role("tablist");
         let mut selected_content = None;
         for item in &self.items {
@@ -146,11 +155,25 @@ impl<S: 'static> Pivot<S> {
         } else {
             self.theme.colors.text_secondary
         };
+        let mut header_style = typography.subtitle;
+        header_style.size = 24.0;
+        header_style.weight = 350.0;
+        header_style.line_height = 0.0;
+        header_style.tracking = -0.025 * header_style.size;
         let pill = if selected {
-            selection_pill_horizontal(&self.theme, 24.0, Some(pill_id))
+            el().w_full()
+                .h(3.0)
+                .radius(1.5)
+                .fill(self.theme.colors.accent_fill_default)
                 .key(format!("{}-selection-pill", self.key))
+                .matched(pill_id)
+                .lead(
+                    WinUiMotion::navigation_indicator_lead(),
+                    WinUiMotion::navigation_indicator_trail(),
+                )
+                .a11y_hidden()
         } else {
-            el().size(24.0, 3.0).a11y_hidden()
+            el().w_full().h(3.0).a11y_hidden()
         };
         let header = col()
             .key(format!("{}-header-{}", self.key, item.id))
@@ -161,15 +184,15 @@ impl<S: 'static> Pivot<S> {
             .press_on_return()
             .hit()
             .cursor(Cursor::Pointer)
-            .h(40.0)
-            .px(8.0)
+            .h(48.0)
+            .px(12.0)
+            .pb(2.0)
             .items_center()
-            .gap(4.0)
             .radius(4.0)
             .hover_group()
             .child(
-                el().h(28.0).center().child(
-                    winui_text(item.header.clone(), typography.subtitle, ink)
+                el().grow(1.0).w_full().center().child(
+                    winui_text(item.header.clone(), header_style, ink)
                         .group_color(self.theme.colors.text_primary)
                         .truncate(),
                 ),
