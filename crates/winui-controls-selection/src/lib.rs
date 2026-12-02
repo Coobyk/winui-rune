@@ -2,6 +2,8 @@
 
 //! WinUI 3 selection controls.
 
+mod paint;
+mod sel_fill;
 mod selection;
 mod toggle_switch;
 

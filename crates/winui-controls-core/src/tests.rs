@@ -783,6 +783,107 @@ fn window_shell_bounds_tall_scrollable_body_to_window_height() {
     );
 }
 
+fn tab_event() -> KeyEvent {
+    KeyEvent {
+        key: Key::Tab,
+        mods: Mods::default(),
+    }
+}
+
+fn focus_visual_view(_: &(), _: &mut Cx<()>) -> El {
+    let theme = WinUiTheme::dark();
+    col()
+        .child(apply_focus_visual(
+            el().key("fv-a")
+                .size(120.0, 36.0)
+                .focusable(true)
+                .role("button")
+                .hit(),
+            &theme,
+            4.0,
+        ))
+        .child(apply_focus_visual(
+            el().key("fv-b")
+                .size(120.0, 36.0)
+                .focusable(true)
+                .role("button")
+                .hit(),
+            &theme,
+            4.0,
+        ))
+}
+
+#[test]
+fn tab_moves_focus_between_controls_and_winui_focus_visual_draws_both_strokes() {
+    use rune::motion_gate::check::paint::{C_BORDER, S_BORDER};
+
+    let theme = WinUiTheme::dark();
+    let has_inner_stroke = |run: &Run<()>| {
+        let frame = run.rec.frames - 1;
+        run.rec
+            .tracks
+            .iter()
+            .filter_map(|track| track.paint_at(frame))
+            .any(|p| {
+                p.sizes[S_BORDER] > 0.0
+                    && approx_color(p.colors[C_BORDER], theme.colors.focus_stroke_inner)
+            })
+    };
+    let mut run = Run::new(
+        Runtime::new((), focus_visual_view, (300.0, 120.0), Env::new(true, 1.0)),
+        60.0,
+    );
+    run.step_n(30);
+
+    // Nothing focused: the secondary stroke stays transparent.
+    assert!(
+        !has_inner_stroke(&run),
+        "unfocused control must not paint the secondary stroke"
+    );
+
+    run.act("tab to first", |rt| rt.key(tab_event()));
+    run.play(0.5);
+    assert!(element(&run.rt, "fv-a").focused);
+    assert!(element(&run.rt, "fv-a").focus_visible);
+    assert!(!element(&run.rt, "fv-b").focused);
+
+    // Secondary stroke: the pinned overlay child's 1 px border takes FocusStrokeColorInner.
+    // (The 2 px primary stroke is Rune's own focus ring, covered by rune's paint tests; the
+    // headless --snap --script render verifies both strokes visually.)
+    assert!(
+        has_inner_stroke(&run),
+        "keyboard focus must paint the secondary stroke"
+    );
+
+    run.act("tab to second", |rt| rt.key(tab_event()));
+    run.play(0.5);
+    assert!(!element(&run.rt, "fv-a").focused);
+    assert!(element(&run.rt, "fv-b").focused);
+    assert!(element(&run.rt, "fv-b").focus_visible);
+    assert!(has_inner_stroke(&run));
+
+    // Pointer focus is not keyboard focus: clicking must not raise the strokes.
+    run.act("click first", |rt| {
+        let r = element(rt, "fv-a").rect;
+        let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+    });
+    run.play(0.5);
+    assert!(!element(&run.rt, "fv-a").focus_visible);
+    assert!(
+        !has_inner_stroke(&run),
+        "pointer focus must not paint the WinUI focus visual"
+    );
+}
+
+fn approx_color(actual: Color, expected: Color) -> bool {
+    (actual.r - expected.r).abs() < 0.015
+        && (actual.g - expected.g).abs() < 0.015
+        && (actual.b - expected.b).abs() < 0.015
+        && (actual.a - expected.a).abs() < 0.015
+}
+
 #[test]
 fn backwards_compatible_wave1_controls_still_construct_and_invoke() {
     #[derive(Default)]

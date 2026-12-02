@@ -4,6 +4,8 @@ use rune::{Align, El, Side, Transition, el};
 
 use winui_controls_core::OverlayLayer;
 
+use crate::menus::flyout_transition;
+
 use super::{Action, action, escape_dismiss, light_dismiss_layer};
 
 /// Where a low-level popup is positioned in the window.
@@ -54,6 +56,10 @@ impl<S: 'static> Popup<S> {
     }
 
     /// Creates an anchored popup. Placement flips and clamps through Rune's anchored-overlay logic.
+    ///
+    /// Anchored popups use WinUI's `PopupThemeTransition` by default: the directional
+    /// flyout reveal toward `side` with an 83 ms fade-out. Override with
+    /// [`Self::transition`] or remove with [`Self::no_transition`].
     pub fn anchored(
         content: El,
         anchor_key: impl Into<String>,
@@ -61,13 +67,15 @@ impl<S: 'static> Popup<S> {
         align: Align,
         gap: f32,
     ) -> Self {
-        Self::new(content).position(PopupPosition::Anchored {
-            anchor_key: anchor_key.into(),
-            side,
-            align,
-            gap,
-            fit: true,
-        })
+        Self::new(content)
+            .position(PopupPosition::Anchored {
+                anchor_key: anchor_key.into(),
+                side,
+                align,
+                gap,
+                fit: true,
+            })
+            .transition(flyout_transition(side))
     }
 
     pub fn key(mut self, key: impl Into<String>) -> Self {

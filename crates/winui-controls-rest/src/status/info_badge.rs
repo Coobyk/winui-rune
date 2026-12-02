@@ -156,7 +156,7 @@ impl InfoBadge {
             InfoBadgeKind::Value => {
                 let label = self.value_text();
                 let value_key = key_suffix(&self.key, "value-text");
-                let badge_font = TextStyle::new(11.0, 600.0)
+                let badge_font = TextStyle::new(11.0, 400.0)
                     .family(theme.fonts.sans_family())
                     .lh(12.0);
                 el().key(self.key)

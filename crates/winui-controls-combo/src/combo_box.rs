@@ -1,6 +1,9 @@
 use std::rc::Rc;
 
-use rune::{Align, Color, Cursor, El, Side, col, el, row};
+use rune::{
+    Align, Color, Cursor, Edge, Effect, El, Reveal, Side, Spring, SpringPair, Transition, col, el,
+    row,
+};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, control_elevation_border};
 
@@ -50,6 +53,37 @@ impl From<String> for ComboBoxItem {
 
 type Toggle<S> = Rc<dyn Fn(&mut S) + 'static>;
 type Select<S> = Rc<dyn Fn(&mut S, usize) + 'static>;
+
+/// `ComboBoxItem` slot pitch in dips, measured from Windows App SDK 1.8 captures
+/// (56 physical px at 150% scale): the 33.33 dip `LayoutRoot` plus the template's
+/// `Margin="5,2,5,2"` container margins.
+const COMBO_ITEM_PITCH: f32 = 37.333;
+/// `ComboBoxItem` `LayoutRoot` height in dips (50 physical px at 150% scale): the
+/// `11,5,11,7` content padding around the ~21.3 dip text line.
+const COMBO_ITEM_HEIGHT: f32 = 33.333;
+/// Effective distance from the popup's top edge to the first item's slot center
+/// offset, measured from captures: the 1 dip border, 4 dip presenter margin and
+/// 2 dip item margin net out to ~4 dip once border-box and margin interplay is
+/// accounted for.
+const COMBO_POPUP_CHROME_TOP: f32 = 4.0;
+/// WinUI's `SplitOpenThemeAnimation` reveal: the dropdown wipes open with its
+/// bottom edge traveling down over ~250 ms with a hard leading edge, then the
+/// items fade in over the already-visible surface.
+fn combo_popup_transition() -> Transition {
+    let reveal = Effect {
+        reveal: Some(Reveal {
+            edge: Edge::Top,
+            feather: 1.5,
+        }),
+        ..Effect::IDENTITY
+    };
+    Transition {
+        insertion: reveal,
+        removal: reveal,
+        pop_layout: true,
+        springs: SpringPair::new(Spring::new(0.25, 0.0), Spring::new(0.167, 0.0)),
+    }
+}
 
 /// WinUI `ComboBox`: a 32 px elevated trigger plus an anchored acrylic light-dismiss popup.
 ///
@@ -263,10 +297,23 @@ impl<S: 'static> ComboBox<S> {
                 1.0,
             );
         } else {
+            // generic.xaml resolves ComboBoxBorderBrushDisabled to a solid
+            // ControlStrokeColorDefaultBrush, replacing the elevation gradient.
+            let (rim, body) = if disabled {
+                (
+                    theme.colors.control_stroke_default,
+                    theme.colors.control_stroke_default,
+                )
+            } else {
+                (
+                    theme.colors.control_stroke_secondary,
+                    theme.colors.control_stroke_default,
+                )
+            };
             trigger = apply_elevation_ring(
                 trigger,
-                theme.colors.control_stroke_secondary,
-                theme.colors.control_stroke_default,
+                rim,
+                body,
                 4.0 / 3.0,
                 radii.control,
                 !theme.mode.is_dark(),
@@ -298,7 +345,14 @@ impl<S: 'static> ComboBox<S> {
                 scrim = scrim.on_press(move |s: &mut S| close(s));
             }
 
-            let mut list = col().key(key_suffix(&self.key, "items")).gap(1.0);
+            // WinUI wraps each item in a container with `Margin="5,2,5,2"`; the
+            // margins provide the inter-item spacing, so the column itself has none.
+            // The items fade in after the surface wipe, like the native
+            // `ContentThemeTransition`.
+            let mut list = col()
+                .key(key_suffix(&self.key, "items"))
+                .w_full()
+                .transition(Transition::opacity());
             let count = self.items.len();
             for (index, item) in self.items.iter().enumerate() {
                 let selected = self.selected == Some(index);
@@ -314,39 +368,51 @@ impl<S: 'static> ComboBox<S> {
                     .role("option")
                     .label(item.text.clone())
                     .position_in_set(index + 1, count)
-                    .min_h(32.0)
-                    .min_w(
-                        self.width
-                            .unwrap_or(0.0)
-                            .max(self.min_width)
-                            .max(metrics.combo_popup_min_width)
-                            - 8.0,
-                    )
-                    .center_y()
+                    .w_full()
+                    .min_h(COMBO_ITEM_HEIGHT)
+                    .mx(5.0)
+                    .mt(2.0)
+                    .mb(2.0)
                     .radius(radii.combo_item)
                     .hit()
                     .focusable(!item_disabled)
                     .press_on_return()
                     .cursor(Cursor::Pointer)
                     .pl(metrics.combo_item_padding.left)
-                    .px(metrics.combo_item_padding.right)
+                    .pr(metrics.combo_item_padding.right)
                     .pt(metrics.combo_item_padding.top)
                     .pb(metrics.combo_item_padding.bottom)
-                    .child(body_text(theme, item.text.clone(), color).a11y_hidden());
+                    .child(
+                        body_text(theme, item.text.clone(), color)
+                            .truncate()
+                            .min_w(0.0)
+                            .a11y_hidden(),
+                    );
                 row_el = if selected {
-                    row_el
-                        .fill(theme.colors.subtle_fill_secondary)
-                        .hover_fill(theme.colors.subtle_fill_tertiary)
-                        .press_fill(theme.colors.subtle_fill_tertiary)
-                        .child(
-                            selection_pill_vertical_with_radius(
-                                theme,
-                                metrics.combo_selection_pill_radius,
-                                None,
-                            )
-                            .key(format!("{}-item-{index}-pill", self.key))
-                            .absolute(1.0, 8.0),
+                    // Selected and pointer-over share SubtleFillColorSecondary;
+                    // selected + pointer-over steps up to Tertiary. Disabled
+                    // selections keep the secondary fill with disabled text.
+                    let row_el = row_el.fill(theme.colors.subtle_fill_secondary).child(
+                        selection_pill_vertical_with_radius(
+                            theme,
+                            metrics.combo_selection_pill_radius,
+                            None,
                         )
+                        .key(format!("{}-item-{index}-pill", self.key))
+                        .absolute(
+                            0.0,
+                            (COMBO_ITEM_HEIGHT - metrics.combo_selection_pill_height) * 0.5,
+                        ),
+                    );
+                    if item_disabled {
+                        row_el
+                    } else {
+                        row_el
+                            .hover_fill(theme.colors.subtle_fill_tertiary)
+                            .press_fill(theme.colors.subtle_fill_secondary)
+                    }
+                } else if item_disabled {
+                    row_el.fill(theme.colors.subtle_fill_disabled)
                 } else {
                     row_el
                         .hover_fill(theme.colors.subtle_fill_secondary)
@@ -369,15 +435,27 @@ impl<S: 'static> ComboBox<S> {
                 list = list.child(row_el);
             }
 
+            // WinUI keeps the selected item's slot centered on the trigger: the
+            // dropdown extends upward past the trigger as needed. `Side::Bottom`
+            // with a negative gap places the popup's top edge that far above the
+            // trigger's bottom edge; the anchor flips above the trigger only when
+            // the popup cannot fit below.
+            let selected_index = self.selected.unwrap_or(0).min(count.saturating_sub(1)) as f32;
+            let selected_center =
+                COMBO_POPUP_CHROME_TOP + selected_index * COMBO_ITEM_PITCH + COMBO_ITEM_PITCH * 0.5;
+            let gap = -metrics.combo_min_height * 0.5 - selected_center;
+
             let mut popup = surface_flyout(theme)
-                .max_h(504.0)
-                .min_w(80.0)
                 .key(key_suffix(&self.key, "popup"))
                 .role("listbox")
                 .min_w(self.min_width.max(metrics.combo_popup_min_width))
                 .max_h(metrics.combo_dropdown_max_height)
-                .padding(4.0)
-                .anchored_fit(trigger_key, Side::Bottom, Align::Start, 4.0)
+                // `ComboBoxDropdownContentMargin` is `0,4`: vertical inset only,
+                // the items' own margins provide the horizontal inset.
+                .pt(4.0)
+                .pb(4.0)
+                .transition(combo_popup_transition())
+                .anchored(trigger_key, Side::Bottom, Align::Start, gap)
                 .anchored_round()
                 .child(list);
             if let Some(width) = self.width {

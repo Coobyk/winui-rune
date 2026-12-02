@@ -8,5 +8,4 @@ license.workspace = true
 rune.workspace = true
 winui-controls-core.workspace = true
 winui-controls-buttons.workspace = true
-winui-icons.workspace = true
 winui-tokens.workspace = true

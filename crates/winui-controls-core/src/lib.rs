@@ -14,10 +14,12 @@ pub mod shared;
 
 pub use chrome::{ChromeStyle, TitleBar, WindowShell, title_bar, window_backdrop, window_shell};
 pub use primitives::{
+    FOCUS_VISUAL_MARGIN, FOCUS_VISUAL_PRIMARY_THICKNESS, FOCUS_VISUAL_SECONDARY_THICKNESS,
     apply_control_state, apply_elevation_border, apply_elevation_shadow, apply_focus_visual,
-    control_state_fill, divider_h, divider_v, focus_visual_wrapper, modal_host, modal_scrim,
-    selection_pill_horizontal, selection_pill_vertical, selection_pill_vertical_with_radius,
-    surface_card, surface_flyout, surface_layer, winui_text,
+    apply_focus_visual_margin, control_state_fill, divider_h, divider_v,
+    focus_visual_secondary_stroke, focus_visual_wrapper, focus_visual_wrapper_margin, modal_host,
+    modal_scrim, selection_pill_horizontal, selection_pill_vertical,
+    selection_pill_vertical_with_radius, surface_card, surface_flyout, surface_layer, winui_text,
 };
 pub use winui_icons::FluentIcon as WinUiFluentIcon;
 

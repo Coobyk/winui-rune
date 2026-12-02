@@ -5,6 +5,8 @@ use winui_tokens::{WinUiMetrics, WinUiTheme};
 
 use winui_controls_core::OverlayLayer;
 
+use crate::menus::flyout_transition;
+
 use super::{
     Action, action, escape_dismiss, light_dismiss_layer, pad_insets, surface_flyout_column,
 };
@@ -82,6 +84,7 @@ impl<S: 'static> Flyout<S> {
         let metrics = WinUiMetrics::default();
         let mut surface = surface_flyout_column(&self.theme)
             .key(self.key.clone())
+            .transition(flyout_transition(self.side))
             .hit()
             .on_press(|_: &mut S| {})
             .self_start()

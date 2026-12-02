@@ -197,10 +197,10 @@ fn navigation_view_left_expanded_layout_items_footer_and_callbacks() {
     assert_rect(rect(&rt, "nav"), [0.0, 0.0, 760.0, 500.0]);
     assert_rect(rect(&rt, "nav-pane"), [0.0, 0.0, 320.0, 500.0]);
     assert_rect(rect(&rt, "nav-content-host"), [320.0, 0.0, 440.0, 500.0]);
-    assert_rect(rect(&rt, "nav-pane-header"), [0.0, 3.0, 320.0, 40.0]);
-    assert_rect(rect(&rt, "nav-search-area"), [0.0, 43.0, 320.0, 40.0]);
-    assert_rect(rect(&rt, "nav-search-box"), [16.0, 47.0, 288.0, 32.0]);
-    assert_size(rect(&rt, "nav-item-home"), 312.0, 36.0);
+    assert_rect(rect(&rt, "nav-pane-header"), [0.0, 5.5, 320.0, 40.0]);
+    assert_rect(rect(&rt, "nav-search-area"), [0.0, 45.5, 320.0, 40.0]);
+    assert_rect(rect(&rt, "nav-search-box"), [16.0, 49.5, 288.0, 32.0]);
+    assert_size(rect(&rt, "nav-item-home"), 310.0, 36.0);
     assert_size(rect(&rt, "nav-selection-pill"), 3.0, 16.0);
     assert!(rt.presented("nav-item-favorite-recent").is_some());
     assert!(rect(&rt, "nav-item-help")[1] > 440.0);
@@ -422,10 +422,10 @@ fn tab_view_geometry_select_close_and_add_callbacks() {
     assert_color_close(element(&rt, "tabs-bottom-seam").fill, Color::TRANSPARENT);
     assert_eq!(element(&rt, "tabs-items").scroll_axes, [true, false]);
     let selected = rect(&rt, "tabs-tab-overview");
-    assert_eq!(selected[1], 8.0);
-    assert_size(selected, selected[2], 32.0);
+    assert_eq!(selected[1], 10.0);
+    assert_size(selected, selected[2], 30.0);
     assert!(selected[2] >= 100.0 && selected[2] <= 240.01);
-    assert_size(rect(&rt, "tabs-tab-tokens-close"), 32.0, 24.0);
+    assert!(rt.presented("tabs-tab-tokens-close").is_none());
     assert_size(rect(&rt, "tabs-add"), 32.0, 24.0);
     assert_rect(rect(&rt, "tabs-content-panel"), [0.0, 40.0, 640.0, 200.0]);
     assert!(rt.presented("tab-page").is_some());
@@ -433,7 +433,12 @@ fn tab_view_geometry_select_close_and_add_callbacks() {
 
     click(&mut rt, "tabs-tab-controls");
     assert_eq!(rt.state.selected, "controls");
+    assert!(rt.presented("tabs-tab-controls-close").is_some());
+    assert!(rt.presented("tabs-tab-tokens-close").is_none());
 
+    click(&mut rt, "tabs-tab-tokens");
+    assert_eq!(rt.state.selected, "tokens");
+    assert_size(rect(&rt, "tabs-tab-tokens-close"), 32.0, 24.0);
     click(&mut rt, "tabs-tab-tokens-close");
     assert_eq!(rt.state.closed, vec!["tokens"]);
 
@@ -568,7 +573,7 @@ fn selector_bar_has_exact_pill_geometry_and_selects_enabled_items() {
         Env::new(true, 1.0),
     );
     rt.frame(0.0);
-    assert_size(rect(&rt, "selector-selection-pill"), 16.0, 3.0);
+    assert_size(rect(&rt, "selector-selection-pill"), 4.0, 3.0);
     assert_size(
         rect(&rt, "selector-item-recent"),
         rect(&rt, "selector-item-recent")[2],
@@ -900,5 +905,5 @@ fn dynamic_accent_themes_construct_animated_selection_pills() {
         Env::new(true, 1.0),
     );
     rt.frame(0.0);
-    assert_size(rect(&rt, "accent-selector-selection-pill"), 16.0, 3.0);
+    assert_size(rect(&rt, "accent-selector-selection-pill"), 4.0, 3.0);
 }

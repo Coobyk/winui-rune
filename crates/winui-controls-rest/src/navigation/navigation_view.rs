@@ -1,9 +1,9 @@
 //! WinUI 3 `NavigationView`: left, compact, minimal, and top panes with hierarchical
 //! items, footer actions, an animated selection pill, and a rounded content host.
 
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer};
+use rune::{Color, Cursor, El, ScrollSpec, Spring, col, el, row, spacer};
 use winui_icons::FluentIcon;
-use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiMotion, WinUiTheme};
+use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme};
 
 use winui_controls_core::{
     apply_elevation_shadow, divider_h, divider_v, selection_pill_horizontal, winui_text,
@@ -25,6 +25,11 @@ pub enum PaneDisplayMode {
     /// Horizontal 48 px top navigation strip.
     Top,
 }
+
+/// Pane open/close uses SplitView's 200 ms pane animation
+/// (`SplitViewPaneAnimationOpenDuration`); measured native transitions run
+/// ~200-215 ms in both directions.
+const PANE_MOTION: Spring = Spring::new(0.2, 0.0);
 
 /// A WinUI 3 `NavigationView` builder.
 ///
@@ -223,7 +228,7 @@ impl<S: 'static> NavigationView<S> {
                 .w_full()
                 .h_full()
                 .fill(Color::TRANSPARENT)
-                .motion(WinUiMotion::fast_invoke())
+                .motion(PANE_MOTION)
                 .animate_layout();
 
             if overlay_open {
@@ -283,8 +288,8 @@ impl<S: 'static> NavigationView<S> {
             .h_full()
             .min_h(0.0)
             .fill(Color::TRANSPARENT)
-            .pt(3.0)
-            .motion(WinUiMotion::fast_invoke())
+            .pt(5.5)
+            .motion(PANE_MOTION)
             .animate_layout();
         if overlay {
             pane = pane.border_sides(

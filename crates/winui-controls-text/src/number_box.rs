@@ -584,7 +584,7 @@ fn inline_spin_button<S: 'static>(
         .fill(Color::TRANSPARENT)
         .focus_ring(2.0, 1.0, theme.colors.focus_stroke_outer)
         .focus_ring_radius(5.0)
-        .child(icon.el(12.0, ink));
+        .child(icon.el(14.0, ink));
     if enabled {
         button = button
             .hit()

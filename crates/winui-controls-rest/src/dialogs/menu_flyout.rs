@@ -4,7 +4,7 @@ use rune::{Align, Cursor, El, ScrollSpec, Shape, Side, canvas, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiTheme};
 
-use crate::menus::{MENU_LEADING_LANE, MenuLeading, menu_entry_lane_count};
+use crate::menus::{MENU_LEADING_LANE, MenuLeading, flyout_transition, menu_entry_lane_count};
 use winui_controls_core::{
     ControlState, IconSource, OverlayLayer, apply_control_state, apply_focus_visual,
 };
@@ -456,6 +456,7 @@ impl<S: 'static> MenuFlyout<S> {
             .unwrap_or(0);
         let surface = surface_flyout_column(&theme)
             .key(key.clone())
+            .transition(flyout_transition(self.side))
             .role("menu")
             .hit()
             .on_press(|_: &mut S| {})
@@ -632,7 +633,10 @@ impl<S: 'static> MenuFlyout<S> {
     }
 
     /// Mounts a right-click/context menu at absolute window coordinates.
-    pub fn mount_at(self, x: f32, y: f32, overlays: &mut OverlayLayer) {
+    pub fn mount_at(mut self, x: f32, y: f32, overlays: &mut OverlayLayer) {
+        // Context menus always open downward from the point; keep the entrance
+        // transition direction consistent with that placement.
+        self.side = Side::Bottom;
         let key = self.key.clone();
         let light_dismiss = self.light_dismiss;
         let on_dismiss = self.on_dismiss.clone();

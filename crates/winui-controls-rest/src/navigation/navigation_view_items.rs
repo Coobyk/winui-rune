@@ -222,7 +222,8 @@ fn left_item_row<S: 'static>(
 
     el().key(format!("{control_key}-item-slot-{path}-{id}"))
         .w_full()
-        .px(metrics.nav_item_button_margin_horizontal)
+        .pl(metrics.nav_item_button_margin_horizontal + if compact { 0.0 } else { 2.0 })
+        .pr(metrics.nav_item_button_margin_horizontal)
         .py(metrics.nav_item_button_margin_vertical)
         .child(button)
 }

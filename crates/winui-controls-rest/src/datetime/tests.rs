@@ -175,7 +175,7 @@ fn calendar_view_layout_selection_and_navigation() {
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
     assert_size(rect(&rt, "cal"), 300.0, 332.0);
-    assert_size(rect(&rt, "cal-day-2026-11-16"), 40.0, 40.0);
+    assert_size(rect(&rt, "cal-day-2026-11-16"), 38.0, 38.0);
     assert!(rt.presented("cal-day-2026-10-26").is_none());
     assert!(rt.presented("cal-day-2026-12-12").is_some());
 
@@ -375,7 +375,7 @@ fn date_picker_overlay_rows_normalize_pending_date_and_accept_closes() {
     assert_close(highlight[2], columns[2] - 8.0, "DatePicker highlight width");
     assert_close(
         highlight[1] - columns[1],
-        80.0,
+        90.0,
         "DatePicker highlight centered vertically",
     );
     assert_close(highlight[3], 40.0, "DatePicker highlight height");
@@ -457,7 +457,7 @@ fn time_picker_overlay_uses_increment_rows_and_accept_closes() {
     assert_close(highlight[2], columns[2] - 8.0, "TimePicker highlight width");
     assert_close(
         highlight[1] - columns[1],
-        80.0,
+        90.0,
         "TimePicker highlight centered vertically",
     );
     assert_close(highlight[3], 40.0, "TimePicker highlight height");

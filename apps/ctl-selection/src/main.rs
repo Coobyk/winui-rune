@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 
 use rune::{AppSpec, Cx, El, col, el, row, text};
+use winui_controls_core::shared::caption_text;
 use winui_controls_core::winui_root;
 use winui_controls_selection::{CheckBox, CheckState, RadioButton, ToggleSwitch};
+use winui_controls_sliders::{Slider, TickPlacement};
 use winui_tokens::{AccentPalette, FontPreference, ThemeMode, WinUiTheme, WinUiType};
 
 mod fonts {
@@ -19,6 +21,7 @@ struct State {
     check_checked: CheckState,
     check_indeterminate: CheckState,
     radio_selection: String,
+    slider_value: f32,
     switch_off_value: bool,
     switch_on_value: bool,
 }
@@ -34,6 +37,7 @@ fn initial_state() -> State {
         check_checked: CheckState::Checked,
         check_indeterminate: CheckState::Indeterminate,
         radio_selection: "on".into(),
+        slider_value: 60.0,
         switch_off_value: false,
         switch_on_value: true,
     }
@@ -106,7 +110,13 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                 .disabled(true)
                 .build(&theme),
         )
-        .child(el().h(1.0).w_full().fill(theme.colors.card_stroke_default))
+        // XAML Rectangle Margin="0,4" inside a Spacing=12 StackPanel: the wrapper's
+        // padding reproduces the 4 px air on both sides of the 1 px divider.
+        .child(
+            col()
+                .py(4.0)
+                .child(el().h(1.0).w_full().fill(theme.colors.card_stroke_default)),
+        )
         .child(
             col()
                 .role("radiogroup")
@@ -141,7 +151,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
 
     let switches = col()
         .gap(14.0)
-        .child(section_header(&theme, typeface, "ToggleSwitch"))
+        .child(section_header(&theme, typeface, "Switches and sliders"))
         .child(
             ToggleSwitch::<State>::new("ns-switch-off")
                 .header("ToggleSwitch off")
@@ -165,6 +175,27 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                 .header("ToggleSwitch disabled")
                 .on(true)
                 .disabled(true)
+                .build(&theme),
+        )
+        .child(
+            col()
+                .py(4.0)
+                .child(el().h(1.0).w_full().fill(theme.colors.card_stroke_default)),
+        )
+        .child(caption_text(
+            &theme,
+            "Horizontal slider with ticks",
+            theme.colors.text_secondary,
+        ))
+        .child(
+            Slider::<State>::new("ns-slider", state.slider_value)
+                .width(330.0)
+                .range(0.0, 100.0)
+                .tick_placement(TickPlacement::Outside)
+                .tick_frequency(20.0)
+                .on_change(|s: &mut State, value| {
+                    s.slider_value = value;
+                })
                 .build(&theme),
         );
 

@@ -4,14 +4,14 @@ use rune::{Color, Cursor, Curve, Easing, El, col, el, row};
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiTheme};
 
 use winui_controls_core::ControlState;
-use winui_controls_core::primitives::{
-    apply_control_state, apply_control_state_instant, apply_focus_visual,
-    centered_rounded_stroke_overlay,
-};
+use winui_controls_core::primitives::apply_focus_visual;
 
 use winui_controls_core::shared::{
     body_text, effective_state, is_disabled, key_suffix, normal_text_color,
 };
+
+use crate::paint::inset_rounded_stroke;
+use crate::sel_fill::{SelFillMode, bind_sel_fill, selection_fill, wire_sel_fill};
 
 /// ToggleSwitch's knob travel is a `RepositionThemeAnimation` on
 /// `ControlFastOutSlowInKeySpline` cubic-bezier(0,0,0,1) — a decelerating curve, not a spring.
@@ -181,32 +181,43 @@ impl<S: 'static> ToggleSwitch<S> {
                 .frame_motion(toggle_reposition_motion())
                 .a11y_hidden()
         };
+        // The off→on rest-colour flip eases over the 83 ms control micro-transition while
+        // hover/press tints snap, matching frame captures of the native track.
+        let sel_fill = if state == ControlState::Rest {
+            Some(selection_fill(
+                &key_suffix(&self.key, "track"),
+                rest,
+                hover,
+                pressed,
+                if self.on {
+                    SelFillMode::ToggleOn
+                } else {
+                    SelFillMode::Neutral
+                },
+            ))
+        } else {
+            None
+        };
         let mut track_el = el()
             .key(key_suffix(&self.key, "track"))
             .size(metrics.toggle_track_width, metrics.toggle_track_height)
             .radius(metrics.toggle_track_radius)
             .a11y_hidden();
         if stroke.a > 0.0 {
-            track_el = track_el.child(centered_rounded_stroke_overlay(
-                1.0,
-                metrics.toggle_track_radius,
-                stroke,
-            ));
+            track_el = track_el.child(
+                inset_rounded_stroke(1.0, metrics.toggle_track_radius, stroke)
+                    .size(metrics.toggle_track_width, metrics.toggle_track_height),
+            );
         }
         track_el = track_el.child(knob);
-        // Frame-verified against native WinUI 3: the on-state accent fills snap instantly
-        // (one shared brush's opacity), while the off-state neutral fills swap brush
-        // resources over the fast control transition.
-        let mut track = if self.on {
-            apply_control_state_instant(track_el, state, rest, hover, pressed, disabled_fill)
-        } else {
-            apply_control_state(track_el, state, rest, hover, pressed, disabled_fill)
+        let track = match state {
+            ControlState::Rest => {
+                bind_sel_fill(track_el.fill(rest), sel_fill.as_ref().expect("rest fill"))
+            }
+            ControlState::Hover => track_el.fill(hover),
+            ControlState::Pressed => track_el.fill(pressed),
+            ControlState::Disabled => track_el.fill(disabled_fill),
         };
-        if state == ControlState::Rest && !self.on {
-            track = track
-                .hover_motion(WinUiMotion::toggle_switch(), WinUiMotion::toggle_switch())
-                .press_motion(WinUiMotion::toggle_switch(), WinUiMotion::toggle_switch());
-        }
 
         let mut control_row = row()
             .key(key_suffix(&self.key, "control"))
@@ -246,6 +257,9 @@ impl<S: 'static> ToggleSwitch<S> {
         }
         root = root.child(control_row);
         root = apply_focus_visual(root, theme, metrics.toggle_track_radius);
+        if let Some(interaction) = sel_fill {
+            root = wire_sel_fill::<S>(root, interaction);
+        }
         if !disabled {
             if let Some(change) = self.on_change {
                 let next = !self.on;

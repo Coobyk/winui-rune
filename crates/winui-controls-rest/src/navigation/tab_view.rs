@@ -146,6 +146,7 @@ impl<S: 'static> TabView<S> {
 
     pub fn build(self) -> El {
         let metrics = WinUiMetrics::default();
+        let item_h = metrics.tab_item_min_height - 2.0;
         let theme = self.theme;
         let selected_id = self.selected_or_first().map(str::to_string);
 
@@ -165,19 +166,17 @@ impl<S: 'static> TabView<S> {
         );
 
         if let Some(leading) = self.leading.clone() {
-            strip.push_child(
-                el().h(metrics.tab_item_min_height)
-                    .center_y()
-                    .child(leading),
-            );
+            strip.push_child(el().h(item_h).center_y().child(leading));
         }
 
         let mut items = row()
             .key(format!("{}-items", self.key))
             .grow(1.0)
             .min_w(0.0)
-            .h(metrics.tab_item_min_height)
+            .h(item_h)
             .items_end()
+            .pl(9.0)
+            .pr(9.0)
             .scroll_x();
         for index in 0..self.tabs.len() {
             let tab = &self.tabs[index];
@@ -222,11 +221,7 @@ impl<S: 'static> TabView<S> {
         }
 
         if let Some(trailing) = self.trailing.clone() {
-            strip.push_child(
-                el().h(metrics.tab_item_min_height)
-                    .center_y()
-                    .child(trailing),
-            );
+            strip.push_child(el().h(item_h).center_y().child(trailing));
         }
 
         let content_panel = el()
@@ -257,6 +252,7 @@ impl<S: 'static> TabView<S> {
 
     fn tab_element(&self, tab: &TabItem, selected: bool) -> El {
         let metrics = WinUiMetrics::default();
+        let item_h = metrics.tab_item_min_height - 2.0;
         let theme = self.theme;
         let typography = theme.typeface();
         let fill = selected_tab_fill(&theme);
@@ -265,29 +261,37 @@ impl<S: 'static> TabView<S> {
 
         let mut content = row()
             .w_full()
-            .h(metrics.tab_item_min_height)
+            .h(item_h)
             .center_y()
             .gap(4.0)
             .pl(metrics.tab_header_padding.left)
-            .pr(if tab.closable {
-                3.0
-            } else {
+            .pr(if tab.closable && selected {
                 metrics.tab_header_padding.right
+            } else {
+                8.0
             });
 
-        if let Some(icon) = tab.icon {
-            content.push_child(icon.el(12.0, ink));
-        }
         let mut header_style = typography.caption;
         header_style.weight = if selected { 600.0 } else { 400.0 };
+        let header_ink = if selected {
+            ink
+        } else {
+            theme.colors.text_secondary
+        };
+        if let Some(icon) = tab.icon {
+            content.push_child(icon.el(12.0, header_ink));
+        }
         content.push_child(
-            winui_text(tab.header.clone(), header_style, ink)
+            winui_text(tab.header.clone(), header_style, header_ink)
                 .truncate()
                 .grow(1.0)
                 .shrink(),
         );
 
-        if tab.closable {
+        // WinUI's `CloseButtonOverlayMode.Auto` reveals the close glyph on unselected tabs
+        // only while hovered; selected tabs always show it. Rune builds the tree from app
+        // state, so unselected tabs omit the button until hover state is plumbed through.
+        if tab.closable && selected {
             let close = small_subtle_button(
                 format!("{}-tab-{}-close", self.key, tab.id),
                 format!("Close {}", tab.header),
@@ -321,7 +325,7 @@ impl<S: 'static> TabView<S> {
             .max_w(metrics.tab_item_max_width)
             .grow(1.0)
             .shrink()
-            .h(metrics.tab_item_min_height)
+            .h(item_h)
             .corners(if selected {
                 [8.0, 8.0, 0.0, 0.0]
             } else {

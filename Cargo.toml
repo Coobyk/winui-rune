@@ -18,6 +18,10 @@ members = [
     "apps/ctl-sliders",
     "apps/ctl-combo",
     "apps/ctl-text",
+    "apps/ctl-collections",
+    "apps/ctl-navstatus",
+    "apps/ctl-menus",
+    "apps/ctl-datetime",
 ]
 
 [workspace.package]

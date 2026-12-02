@@ -1,18 +1,17 @@
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, col, el, row};
-use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme};
 
 use winui_controls_core::ControlState;
-use winui_controls_core::primitives::{
-    apply_focus_visual, bind_interaction_fill, centered_rounded_stroke_overlay, interaction_fill,
-    wire_interaction_fill,
-};
+use winui_controls_core::primitives::apply_focus_visual;
 
 use winui_controls_core::shared::{
     body_text, effective_state, is_disabled, key_suffix, normal_text_color,
 };
+
+use crate::paint::{check_glyph, indeterminate_glyph, inset_rounded_stroke};
+use crate::sel_fill::{SelFillMode, bind_sel_fill, selection_fill, wire_sel_fill};
 
 /// The three-state value of a WinUI `CheckBox`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -173,20 +172,28 @@ impl<S: 'static> CheckBox<S> {
             (fill, stroke)
         };
 
-        let box_interaction = if state == ControlState::Rest {
-            let hover_fill = if checked {
-                checked_fill(theme, ControlState::Hover)
+        let sel_fill = if state == ControlState::Rest {
+            let (hover_fill, press_fill) = if checked {
+                (
+                    checked_fill(theme, ControlState::Hover),
+                    checked_fill(theme, ControlState::Pressed),
+                )
             } else {
-                unchecked_box_colors(theme, ControlState::Hover).0
+                (
+                    unchecked_box_colors(theme, ControlState::Hover).0,
+                    unchecked_box_colors(theme, ControlState::Pressed).0,
+                )
             };
-            let press_fill = if checked {
-                checked_fill(theme, ControlState::Pressed)
-            } else {
-                unchecked_box_colors(theme, ControlState::Pressed).0
-            };
-            Some((
-                interaction_fill(&key_suffix(&self.key, "box"), fill, hover_fill, press_fill),
-                checked,
+            Some(selection_fill(
+                &key_suffix(&self.key, "box"),
+                fill,
+                hover_fill,
+                press_fill,
+                if checked {
+                    SelFillMode::Accent
+                } else {
+                    SelFillMode::Neutral
+                },
             ))
         } else {
             None
@@ -198,26 +205,24 @@ impl<S: 'static> CheckBox<S> {
             .radius(radii.control)
             .center()
             .a11y_hidden();
-        if let Some((interaction, checked)) = &box_interaction {
-            box_el = bind_interaction_fill(box_el, interaction, *checked);
+        if let Some(interaction) = &sel_fill {
+            box_el = bind_sel_fill(box_el.fill(fill), interaction);
         } else {
             box_el = box_el.fill(fill);
         }
         if stroke.a > 0.0 {
-            box_el = box_el.child(centered_rounded_stroke_overlay(
-                metrics.checkbox_border_thickness,
-                radii.control,
-                stroke,
-            ));
+            box_el = box_el.child(
+                inset_rounded_stroke(metrics.checkbox_border_thickness, radii.control, stroke)
+                    .size(metrics.checkbox_size, metrics.checkbox_size),
+            );
         }
         if checked {
-            let icon = if self.state_value == CheckState::Indeterminate {
-                FluentIcon::IndeterminateDash
+            let glyph = if self.state_value == CheckState::Indeterminate {
+                indeterminate_glyph(on_accent_glyph(theme, state))
             } else {
-                FluentIcon::Checkmark
+                check_glyph(on_accent_glyph(theme, state))
             };
-            box_el =
-                box_el.child(icon.el(metrics.checkbox_glyph_size, on_accent_glyph(theme, state)));
+            box_el = box_el.child(glyph.size(metrics.checkbox_size, metrics.checkbox_size));
         }
 
         let mut root = row()
@@ -244,8 +249,8 @@ impl<S: 'static> CheckBox<S> {
                 root.child(body_text(theme, label, normal_text_color(theme, state)).a11y_hidden());
         }
         root = apply_focus_visual(root, theme, radii.control);
-        if let Some((interaction, _)) = box_interaction {
-            root = wire_interaction_fill::<S>(root, interaction);
+        if let Some(interaction) = sel_fill {
+            root = wire_sel_fill::<S>(root, interaction);
         }
         if !disabled {
             if let Some(change) = self.on_change {
@@ -330,25 +335,28 @@ impl<S: 'static> RadioButton<S> {
             (fill, stroke)
         };
 
-        let circle_interaction = if state == ControlState::Rest {
-            let hover_fill = if self.checked {
-                checked_fill(theme, ControlState::Hover)
+        let sel_fill = if state == ControlState::Rest {
+            let (hover_fill, press_fill) = if self.checked {
+                (
+                    checked_fill(theme, ControlState::Hover),
+                    checked_fill(theme, ControlState::Pressed),
+                )
             } else {
-                unchecked_box_colors(theme, ControlState::Hover).0
+                (
+                    unchecked_box_colors(theme, ControlState::Hover).0,
+                    unchecked_box_colors(theme, ControlState::Pressed).0,
+                )
             };
-            let press_fill = if self.checked {
-                checked_fill(theme, ControlState::Pressed)
-            } else {
-                unchecked_box_colors(theme, ControlState::Pressed).0
-            };
-            Some((
-                interaction_fill(
-                    &key_suffix(&self.key, "circle"),
-                    fill,
-                    hover_fill,
-                    press_fill,
-                ),
-                self.checked,
+            Some(selection_fill(
+                &key_suffix(&self.key, "circle"),
+                fill,
+                hover_fill,
+                press_fill,
+                if self.checked {
+                    SelFillMode::Accent
+                } else {
+                    SelFillMode::Neutral
+                },
             ))
         } else {
             None
@@ -359,40 +367,46 @@ impl<S: 'static> RadioButton<S> {
             .size(metrics.radio_size, metrics.radio_size)
             .radius(metrics.radio_size * 0.5)
             .a11y_hidden();
-        if let Some((interaction, checked)) = &circle_interaction {
-            circle = bind_interaction_fill(circle, interaction, *checked);
+        if let Some(interaction) = &sel_fill {
+            circle = bind_sel_fill(circle.fill(fill), interaction);
         } else {
             circle = circle.fill(fill);
         }
         if stroke.a > 0.0 {
-            circle = circle.child(centered_rounded_stroke_overlay(
-                metrics.radio_border_thickness,
-                metrics.radio_size * 0.5,
-                stroke,
-            ));
+            circle = circle.child(
+                inset_rounded_stroke(
+                    metrics.radio_border_thickness,
+                    metrics.radio_size * 0.5,
+                    stroke,
+                )
+                .size(metrics.radio_size, metrics.radio_size),
+            );
         }
         if self.checked {
             let fast = WinUiMotion::fast_invoke();
             let dot_fill = on_accent_glyph(theme, state);
-            let dot_size = metrics.radio_glyph_size;
+            // Native's inner dot measures ~10.5 dip across; `radio_glyph_size` is the
+            // 12 dip token the hover/press variants scale from.
+            let dot_size = metrics.radio_glyph_size * 0.875;
+            let hover_dot_size = dot_size + 2.0;
             let inset = (metrics.radio_size - dot_size) * 0.5;
             let rest_dot = el()
                 .key(key_suffix(&self.key, "dot-rest"))
-                .size(12.0, 12.0)
-                .radius(6.0)
+                .size(dot_size, dot_size)
+                .radius(dot_size * 0.5)
                 .fill(dot_fill)
                 .group_opacity(1.0, 0.0)
                 .group_motion(fast, fast)
                 .a11y_hidden();
             let hover_dot = el()
                 .key(key_suffix(&self.key, "dot-hover"))
-                .size(14.0, 14.0)
+                .size(hover_dot_size, hover_dot_size)
                 .absolute(-1.0, -1.0)
-                .radius(7.0)
+                .radius(hover_dot_size * 0.5)
                 .fill(dot_fill)
                 .group_opacity(0.0, 1.0)
                 .group_motion(fast, fast)
-                .press_scale(10.0 / 14.0)
+                .press_scale(dot_size / hover_dot_size)
                 .press_motion(fast, fast)
                 .a11y_hidden();
             circle = circle.child(
@@ -429,8 +443,8 @@ impl<S: 'static> RadioButton<S> {
                 root.child(body_text(theme, label, normal_text_color(theme, state)).a11y_hidden());
         }
         root = apply_focus_visual(root, theme, metrics.radio_size * 0.5);
-        if let Some((interaction, _)) = circle_interaction {
-            root = wire_interaction_fill::<S>(root, interaction);
+        if let Some(interaction) = sel_fill {
+            root = wire_sel_fill::<S>(root, interaction);
         }
         if !disabled {
             if let Some(change) = self.on_change {

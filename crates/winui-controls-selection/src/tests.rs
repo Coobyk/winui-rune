@@ -92,7 +92,7 @@ fn selection_controls_have_winui_geometry_across_light_dark_custom_accent_and_hi
         assert_size(rect(&rt, "check-box"), 20.0, 20.0);
         assert_size(rect(&rt, "mixed-box"), 20.0, 20.0);
         assert_size(rect(&rt, "radio-circle"), 20.0, 20.0);
-        assert_size(rect(&rt, "radio-dot"), 12.0, 12.0);
+        assert_size(rect(&rt, "radio-dot"), 10.5, 10.5);
         assert_size(rect(&rt, "switch-track"), 40.0, 20.0);
         assert_size(rect(&rt, "switch-knob"), 12.0, 12.0);
     }

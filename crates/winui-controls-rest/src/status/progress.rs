@@ -80,9 +80,22 @@ const FIRST_PULSE_END_PHASE: f32 =
     (INDETERMINATE_FIRST_PULSE_SECONDS / INDETERMINATE_CYCLE_SECONDS) as f32;
 const SECOND_PULSE_START_PHASE: f32 =
     (INDETERMINATE_SECOND_PULSE_DELAY_SECONDS / INDETERMINATE_CYCLE_SECONDS) as f32;
-const INDETERMINATE_PULSE_WIDTH: f32 = 0.35;
-const INDETERMINATE_START: f32 = -INDETERMINATE_PULSE_WIDTH;
-const INDETERMINATE_END: f32 = 1.0;
+// WinUI's indeterminate ProgressBar runs two rectangles whose widths are
+// fractions of the track (ProgressBar.cpp UpdateWidthBasedTemplateSettings):
+// pulse A is 40% wide and translates -100%..+300% of its own width while
+// pulse B is 60% wide and translates -150%..+166%. The values below are the
+// pulse widths and the translate range expressed as fractions of the track.
+const PULSE_A_WIDTH: f32 = 0.4;
+const PULSE_B_WIDTH: f32 = 0.6;
+const PULSE_A_FROM: f32 = -PULSE_A_WIDTH;
+const PULSE_A_TO: f32 = PULSE_A_WIDTH * 3.0;
+const PULSE_B_FROM: f32 = -PULSE_B_WIDTH * 1.5;
+const PULSE_B_TO: f32 = PULSE_B_WIDTH * 1.66;
+const INDETERMINATE_PULSE_WIDTHS: [f32; 2] = [PULSE_A_WIDTH, PULSE_B_WIDTH];
+// Fixed-arc approximation of the native ring's breathing sweep (see ring_shape).
+const INDETERMINATE_RING_SWEEP: f32 = 100.0;
+// 450 deg/s = 900 deg per 2 s Lottie loop.
+const INDETERMINATE_RING_ROTATION_SECONDS: f64 = 0.8;
 
 // Piecewise-linear samples of WinUI's cubic-bezier(0.4, 0, 0.6, 1) key spline.
 // The x coordinates are normalized over the 2 s cycle: the first pulse reaches
@@ -133,14 +146,15 @@ pub(crate) fn progressbar_track_opacity(state: ProgressState) -> f32 {
     if state.is_indeterminate() { 0.0 } else { 1.0 }
 }
 
-fn pulse_position(phase: f32, easing: Easing) -> f32 {
-    INDETERMINATE_START + (INDETERMINATE_END - INDETERMINATE_START) * easing.eval(phase)
+fn pulse_position(phase: f32, from: f32, to: f32, easing: Easing) -> f32 {
+    from + (to - from) * easing.eval(phase)
 }
 
+/// Indeterminate pulse left edges as fractions of the track width.
 pub(crate) fn pulse_positions(phase: f32) -> (f32, f32) {
     (
-        pulse_position(phase, FIRST_PULSE_EASING),
-        pulse_position(phase, SECOND_PULSE_EASING),
+        pulse_position(phase, PULSE_A_FROM, PULSE_A_TO, FIRST_PULSE_EASING),
+        pulse_position(phase, PULSE_B_FROM, PULSE_B_TO, SECOND_PULSE_EASING),
     )
 }
 
@@ -173,13 +187,12 @@ fn progress_bar_shape(
             );
         }
     } else {
-        let pulse_w = width * 0.35;
         let (a, b) = pulse_positions(phase);
-        for start in [a, b] {
+        for (start, pulse_w) in [a, b].into_iter().zip(INDETERMINATE_PULSE_WIDTHS) {
             let x = start * width;
             // Clip the soft end rectangles to the track's logical bounds. Rounded rectangles
             // outside the canvas are naturally clipped by the shape viewport.
-            shape = shape.rounded_rect([x, 0.0, pulse_w, height], 1.5, active_color);
+            shape = shape.rounded_rect([x, 0.0, pulse_w * width, height], 1.5, active_color);
         }
     }
     shape
@@ -296,19 +309,29 @@ impl ProgressBar {
 
         if use_live_loop {
             let active = state_color(theme, state);
-            // Width is 35% of the track, so offsets are expressed in pulse widths. The
-            // piecewise curves encode WinUI's 2 s cycle: pulse one travels for 1.5 s,
-            // while pulse two waits 0.75 s inside each cycle before its eased sweep.
-            let end = 1.0 / INDETERMINATE_PULSE_WIDTH;
-            let first = LoopSpec::slide(INDETERMINATE_CYCLE_SECONDS, [-1.0, 0.0], [end, 0.0])
-                .easing(FIRST_PULSE_EASING);
-            let second = LoopSpec::slide(INDETERMINATE_CYCLE_SECONDS, [-1.0, 0.0], [end, 0.0])
-                .easing(SECOND_PULSE_EASING);
-            for (suffix, spec) in [("pulse-a", first), ("pulse-b", second)] {
+            // Slide offsets are fractions of each pulse's own width, matching WinUI's
+            // template settings: pulse A (40% of track) runs -100%..+300% of its width,
+            // pulse B (60%) waits 0.75 s then runs -150%..+166%. The piecewise curves
+            // encode the 2 s cycle and WinUI's cubic-bezier(0.4, 0, 0.6, 1) key spline.
+            let specs = [
+                (
+                    "pulse-a",
+                    PULSE_A_WIDTH,
+                    LoopSpec::slide(INDETERMINATE_CYCLE_SECONDS, [-1.0, 0.0], [3.0, 0.0])
+                        .easing(FIRST_PULSE_EASING),
+                ),
+                (
+                    "pulse-b",
+                    PULSE_B_WIDTH,
+                    LoopSpec::slide(INDETERMINATE_CYCLE_SECONDS, [-1.5, 0.0], [1.66, 0.0])
+                        .easing(SECOND_PULSE_EASING),
+                ),
+            ];
+            for (suffix, width_frac, spec) in specs {
                 root = root.child(
                     el().key(key_suffix(&self.key, suffix))
                         .absolute(0.0, 0.0)
-                        .w_frac(0.35)
+                        .w_frac(width_frac)
                         .h_full()
                         .radius(1.5)
                         .fill(active)
@@ -397,12 +420,16 @@ fn ring_shape(
             }
         }
         ProgressState::Indeterminate => {
-            // WinUI's sweeping indeterminate arc is approximately 60 degrees. Live mode starts
-            // at twelve o'clock and rotates the whole arc; deterministic mode bakes the phase
-            // into the geometry so screenshots can assert it exactly.
+            // WinUI's indeterminate ring is a 2 s Lottie (ProgressRingIndeterminate)
+            // whose arc extent breathes roughly 15-190 degrees while the container
+            // rotates 900 degrees per loop. Rune's loop primitives cannot animate
+            // the sweep itself, so the arc uses the time-averaged extent (~100 deg)
+            // and the live loop matches the 450 deg/s rotation (0.8 s per turn).
+            // Deterministic mode bakes the phase into the geometry so screenshots
+            // can assert it exactly.
             let start = if live_loop { 0.0 } else { phase * 360.0 };
             shape = shape.stroke_svg(
-                &arc_path(extent, stroke_width, start, 60.0),
+                &arc_path(extent, stroke_width, start, INDETERMINATE_RING_SWEEP),
                 stroke_width,
                 LineCap::Round,
                 active,
@@ -528,7 +555,7 @@ impl ProgressRing {
             root = root.a11y_value(value_text);
         }
         if use_live_loop {
-            root = root.looping(LoopSpec::rotation(1.4));
+            root = root.looping(LoopSpec::rotation(INDETERMINATE_RING_ROTATION_SECONDS));
         }
         root
     }

@@ -114,10 +114,10 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
 
 fn main() {
     let spec = AppSpec::<State> {
-        min_size: Some((340.0, 210.0)),
+        min_size: Some((340.0, 260.0)),
         fonts: fonts::MEDEO_FONTS,
         families: (fonts::MEDEO_SANS_FAMILY, fonts::MEDEO_MONO_FAMILY),
-        ..AppSpec::new("ctl-combo", (340.0, 210.0), initial_state, view)
+        ..AppSpec::new("ctl-combo", (360.0, 300.0), initial_state, view)
     };
     rune::run(spec);
 }

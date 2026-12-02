@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -20,30 +20,65 @@ use winui_controls_core::shared::{
 /// Live drag visuals for one Slider thumb, kept across view rebuilds by tree path because
 /// `Slider::build` runs again on every value change during a drag.
 struct SliderDragLive {
-    thumb: Live<f32>,
-    tooltip: Live<f32>,
+    /// Inner-disc scale: 0.86 at rest, 1.167 hovered, 0.71 pressed/dragging.
+    /// WinUI animates the thumb's Scale transform between visual states, so a
+    /// single live scale reproduces the shrink/grow instead of crossfading
+    /// fixed-size layers.
+    scale: Live<f32>,
+    /// WinUI Slider state brush for the value fill and thumb disc:
+    /// AccentFillColorDefault -> Secondary (pointer over) -> Tertiary (pressed),
+    /// swapped discretely by the CommonStates visual state group.
+    fill: Live<Color>,
+    hovered: Cell<bool>,
+    pressed: Cell<bool>,
+    c_rest: Color,
+    c_hover: Color,
+    c_pressed: Color,
 }
 
 impl SliderDragLive {
-    fn new() -> Self {
+    fn new(rest: Color, hover: Color, pressed: Color) -> Self {
         Self {
-            thumb: Live::new(0.0),
-            tooltip: Live::new(0.0),
+            scale: Live::new(0.86),
+            fill: Live::new(rest),
+            hovered: Cell::new(false),
+            pressed: Cell::new(false),
+            c_rest: rest,
+            c_hover: hover,
+            c_pressed: pressed,
+        }
+    }
+
+    fn set_hovered(&self, inside: bool) {
+        self.hovered.set(inside);
+        if !self.pressed.get() {
+            self.scale.set(if inside { 1.167 } else { 0.86 });
+            self.fill
+                .set(if inside { self.c_hover } else { self.c_rest });
         }
     }
 
     fn press(&self) {
-        self.thumb.set(1.0);
+        self.pressed.set(true);
+        self.scale.set(0.71);
+        self.fill.set(self.c_pressed);
     }
 
     fn drag(&self) {
-        self.thumb.set(1.0);
-        self.tooltip.set(1.0);
+        self.pressed.set(true);
+        self.scale.set(0.71);
+        self.fill.set(self.c_pressed);
     }
 
     fn release(&self) {
-        self.thumb.set(0.0);
-        self.tooltip.set(0.0);
+        self.pressed.set(false);
+        self.scale
+            .set(if self.hovered.get() { 1.167 } else { 0.86 });
+        self.fill.set(if self.hovered.get() {
+            self.c_hover
+        } else {
+            self.c_rest
+        });
     }
 }
 
@@ -52,8 +87,13 @@ thread_local! {
         RefCell::new(HashMap::new());
 }
 
-fn kept_slider_drag_live(path: &str) -> Rc<SliderDragLive> {
-    let id = (rune::current_runtime_id(), path.to_owned());
+fn kept_slider_drag_live(
+    key: &str,
+    rest: Color,
+    hover: Color,
+    pressed: Color,
+) -> Rc<SliderDragLive> {
+    let id = (rune::current_runtime_id(), key.to_owned());
     SLIDER_DRAG_LIVE.with(|controls| {
         let mut controls = controls.borrow_mut();
         if controls.len() >= 512 && !controls.contains_key(&id) {
@@ -64,7 +104,7 @@ fn kept_slider_drag_live(path: &str) -> Rc<SliderDragLive> {
         }
         controls
             .entry(id)
-            .or_insert_with(|| Rc::new(SliderDragLive::new()))
+            .or_insert_with(|| Rc::new(SliderDragLive::new(rest, hover, pressed)))
             .clone()
     })
 }
@@ -269,11 +309,11 @@ pub(crate) fn slider_shape(
     let fraction = math.fraction(value);
     let thumb = metrics.slider_thumb_width;
     let track = metrics.slider_track_height;
-    let (track_color, active_color) = slider_track_active_colors(theme, state);
+    let (track_color, _active_color) = slider_track_active_colors(theme, state);
     let mut shape = Shape::new();
 
     let (width, height) = (size[0].max(0.0), size[1].max(0.0));
-    let (_center, travel, track_rect, active_rect) = match orientation {
+    let (_center, travel, track_rect, _active_rect) = match orientation {
         Orientation::Horizontal => {
             let track_y = (height - track) * 0.5;
             let travel = (width - thumb).max(0.0);
@@ -299,7 +339,9 @@ pub(crate) fn slider_shape(
     };
 
     shape = shape.rounded_rect(track_rect, radii.slider_track, track_color);
-    shape = shape.rounded_rect(active_rect, radii.slider_track, active_color);
+    // The accent value fill is NOT painted here: the `value-fill` element on top
+    // of this canvas owns it so its CommonStates color (default/secondary/
+    // tertiary) and live binding are not hidden under an opaque canvas copy.
 
     if let Some(frequency) = tick_frequency.filter(|f| f.is_finite() && *f > 0.0) {
         let mut tick_value = math.min;
@@ -336,13 +378,10 @@ fn slider_thumb(
     orientation: Orientation,
     center: f32,
     track_cross: f32,
-    value: f32,
     state: ControlState,
+    drag_live: Rc<SliderDragLive>,
     drag_live_slot: Rc<RefCell<Option<Rc<SliderDragLive>>>>,
 ) -> El {
-    use winui_tokens::WinUiMotion;
-    let fast = WinUiMotion::fast_invoke();
-    let theme_copy = *theme;
     // WinUI's thumb template scales a 12x12 inner ellipse: 0.86 at rest,
     // 1.167 on hover and 0.71 while pressed. The surrounding 22x22 solid
     // thumb does not scale. State entry is ControlNormalAnimationDuration
@@ -355,49 +394,6 @@ fn slider_thumb(
     let (x, y) = match orientation {
         Orientation::Horizontal => (center - 9.0, track_cross * 0.5 - 9.0),
         Orientation::Vertical => (track_cross * 0.5 - 9.0, center - 9.0),
-    };
-    let inner = apply_control_state_instant(
-        el().key(format!("{key}-inner-rest")),
-        state,
-        theme.colors.accent_fill_default,
-        theme.colors.accent_fill_secondary,
-        theme.colors.accent_fill_tertiary,
-        theme.colors.accent_fill_disabled,
-    )
-    .size(12.0, 12.0)
-    .absolute(3.0, 3.0)
-    .radius(6.0)
-    .scale(if state == ControlState::Disabled {
-        1.167
-    } else {
-        0.86
-    })
-    .group_opacity(1.0, 0.0)
-    .group_motion(enter, exit)
-    .a11y_hidden();
-    let inner_hover = apply_control_state_instant(
-        el().key(format!("{key}-inner-hover")),
-        state,
-        theme.colors.accent_fill_default,
-        theme.colors.accent_fill_secondary,
-        theme.colors.accent_fill_tertiary,
-        theme.colors.accent_fill_disabled,
-    )
-    .size(12.0, 12.0)
-    .absolute(3.0, 3.0)
-    .radius(6.0)
-    .scale(1.167)
-    .group_opacity(0.0, 1.0)
-    .group_motion(enter, exit)
-    // `press_scale` multiplies the hover scale, so divide out 1.167 to land
-    // on WinUI's absolute 0.71 transform of the 12 px ellipse.
-    .press_scale(0.71 / 1.167)
-    .press_motion(enter, exit)
-    .a11y_hidden();
-    let formatted = if (value.fract()).abs() < 0.001 {
-        format!("{value:.0}")
-    } else {
-        format!("{value:.1}")
     };
     let thumb_key = key.clone();
 
@@ -433,54 +429,37 @@ fn slider_thumb(
         .absolute(x, y)
         .a11y_hidden()
         .child(outer)
-        .child(inner)
-        .child(inner_hover)
-        .bind_path(move |path, patch| {
-            let live = kept_slider_drag_live(path);
+        .bind_path(move |_path, patch| {
+            let live = drag_live.clone();
             *drag_live_slot.borrow_mut() = Some(live.clone());
 
-            // While the pointer is captured by a drag, WinUI swaps the thumb's
-            // inner disc to its 0.71 pressed scale. Rune's press tracks stay on
-            // the press target rather than the drag target, so the drag
-            // callback drives this layer instead.
-            let pressed = apply_control_state_instant(
-                el().key(format!("{thumb_key}-inner-pressed")),
-                state,
-                theme_copy.colors.accent_fill_default,
-                theme_copy.colors.accent_fill_secondary,
-                theme_copy.colors.accent_fill_tertiary,
-                theme_copy.colors.accent_fill_disabled,
-            )
-            .size(12.0, 12.0)
-            .absolute(3.0, 3.0)
-            .radius(6.0)
-            .scale(0.71)
-            .live_opacity(live.thumb.smooth_with(enter).rest_with(exit))
-            .a11y_hidden();
+            // WinUI's visual states are exclusive and animate the thumb's Scale
+            // transform: 0.86 rest -> 1.167 hovered -> 0.71 pressed. One live
+            // scale reproduces that; upward moves (hover in, release) run the
+            // 250 ms enter curve and downward moves (press, hover out) the
+            // 167 ms exit curve, matching ControlNormal/FastAnimationDuration.
+            let scale = || live.scale.smooth_with(enter).rest_with(exit);
+            let inner = if state == ControlState::Disabled {
+                el().key(format!("{thumb_key}-inner"))
+                    .size(12.0, 12.0)
+                    .absolute(3.0, 3.0)
+                    .radius(6.0)
+                    .scale(1.167)
+                    .live_fill(&live.fill)
+                    .a11y_hidden()
+            } else {
+                el().key(format!("{thumb_key}-inner"))
+                    .size(12.0, 12.0)
+                    .absolute(3.0, 3.0)
+                    .radius(6.0)
+                    .live_scale(scale())
+                    .live_fill(&live.fill)
+                    .a11y_hidden()
+            };
 
-            // The value tooltip is a drag-only affordance in WinUI; hover must
-            // not reveal it, so it rides the same live drag signal.
-            let tooltip = el()
-                .key(format!("{thumb_key}-tooltip"))
-                .absolute(-13.0, -30.0)
-                .min_w(32.0)
-                .h(24.0)
-                .center()
-                .radius(4.0)
-                .fill(theme_copy.colors.acrylic_default_fallback)
-                .border(1.0, theme_copy.colors.surface_stroke_flyout)
-                .live_opacity(live.tooltip.smooth_with(fast).rest_with(fast))
-                .a11y_hidden()
-                .child(
-                    winui_controls_core::shared::caption_text(
-                        &theme_copy,
-                        formatted.clone(),
-                        theme_copy.colors.text_primary,
-                    )
-                    .a11y_hidden(),
-                );
-
-            patch.child(pressed).child(tooltip);
+            // Frame captures of WinUI3NorthStar show no thumb value tooltip on
+            // press or drag, so the thumb carries only the inner disc.
+            patch.child(inner);
         })
 }
 
@@ -677,6 +656,35 @@ impl<S: 'static> Slider<S> {
                 (visual_h - thumb_center).max(0.0),
             ),
         };
+        // WinUI's CommonStates group swaps AccentFillColorDefault -> Secondary on
+        // pointer-over and -> Tertiary while pressed, for both the value fill and
+        // the thumb disc, with a discrete (unanimated) color change. The same
+        // live object is shared by the fill, the thumb discs and the drag/hover
+        // handlers so every rebuild sees the current state.
+        let (c_rest, c_hover, c_pressed) = if is_disabled(state) {
+            (
+                theme.colors.accent_fill_disabled,
+                theme.colors.accent_fill_secondary,
+                theme.colors.accent_fill_tertiary,
+            )
+        } else {
+            (
+                theme.colors.accent_fill_default,
+                theme.colors.accent_fill_secondary,
+                theme.colors.accent_fill_tertiary,
+            )
+        };
+        let drag_live = kept_slider_drag_live(
+            &format!("{}::drag-live", self.key),
+            match state {
+                ControlState::Hover => c_hover,
+                ControlState::Pressed => c_pressed,
+                ControlState::Disabled => c_rest,
+                ControlState::Rest => c_rest,
+            },
+            c_hover,
+            c_pressed,
+        );
         // The value fill is accent-colored and therefore swaps instantly in the
         // native template. Keep it as an interactive element rather than baking
         // only its rest color into the vector track canvas.
@@ -694,6 +702,7 @@ impl<S: 'static> Slider<S> {
         .absolute(value_x, value_y)
         .size(value_w, value_h)
         .radius(WinUiRadii::default().slider_track)
+        .live_fill(&drag_live.fill)
         .a11y_hidden();
         let drag_live_slot: Rc<RefCell<Option<Rc<SliderDragLive>>>> = Rc::new(RefCell::new(None));
         let mut visual = visual
@@ -712,11 +721,16 @@ impl<S: 'static> Slider<S> {
                     Orientation::Horizontal => visual_h,
                     Orientation::Vertical => visual_w,
                 },
-                value,
                 state,
+                drag_live.clone(),
                 drag_live_slot.clone(),
             ));
         if !disabled {
+            let hover_live = drag_live.clone();
+            visual = visual.on_hover_change_any(move |inside, tx| {
+                hover_live.set_hovered(inside);
+                tx.live_only();
+            });
             if let Some(change) = self.on_change.clone() {
                 visual = visual.on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
                     let live = drag_live_slot.borrow().clone();

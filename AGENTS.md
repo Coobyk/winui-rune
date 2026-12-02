@@ -19,9 +19,26 @@ Cargo.toml                  workspace, pinned Rune dependency, patches, build pr
 assets/fonts/               bundled Medeo fonts and OFL 1.1 license
 crates/winui-tokens/        WinUI design tokens: spacing, radii, type sizes, hex colors
 crates/winui-icons/         icon catalog: Lucide-backed FluentIcon enum + LucideIcon API
-crates/winui-controls/      reusable WinUI-style controls built from Rune elements
+crates/winui-controls-core/ shared control primitives, chrome, state helpers, and overlay plumbing
+crates/winui-controls-buttons/
+                            Button, HyperlinkButton, ToggleButton, DropDownButton, SplitButton
+crates/winui-controls-selection/
+                            CheckBox, RadioButton, ToggleSwitch
+crates/winui-controls-sliders/
+                            Slider and RatingControl
+crates/winui-controls-combo/
+                            ComboBox
+crates/winui-controls-text/ TextBlock/RichTextBlock and textual input controls
+crates/winui-controls-rest/ collections, datetime, dialogs, layout, media, menus, navigation,
+                            status, and ColorPicker controls
+crates/winui-controls/      thin compatibility facade re-exporting all component control crates
 crates/winui-rune/          public facade: re-exports rune + tokens/icons/controls + embedded fonts
 apps/winui-gallery/         smoke-test gallery app and headless-render target
+apps/ctl-buttons/           minimal headless-capable Buttons control-card app
+apps/ctl-selection/         minimal headless-capable CheckBox/RadioButton/ToggleSwitch app
+apps/ctl-sliders/           minimal headless-capable Slider/RatingControl app
+apps/ctl-combo/             minimal headless-capable ComboBox app
+apps/ctl-text/              minimal headless-capable text-input control-card app
 tmp_renders/                local-only verification renders (gitignored)
 ```
 
@@ -30,9 +47,12 @@ Crate dependency direction:
 ```text
 winui-tokens -> rune
 winui-icons  -> (no dependencies yet)
-winui-controls -> rune + winui-tokens + winui-icons
+winui-controls-core -> rune + winui-tokens + winui-icons
+winui-controls-{buttons,selection,sliders,combo,text,rest} -> winui-controls-core
+winui-controls -> facade re-exporting all winui-controls-* component crates
 winui-rune   -> rune + winui-tokens + winui-icons + winui-controls
 winui-gallery -> winui-rune
+ctl-* apps   -> rune + winui-tokens + winui-icons + only their relevant control component crates
 ```
 
 Application code should normally import through `winui-rune`, not depend on `rune` directly:
@@ -41,6 +61,8 @@ Application code should normally import through `winui-rune`, not depend on `run
 use winui_rune::rune::{AppSpec, Cx, El, col, row, el, spacer, text};
 use winui_rune::{controls, icons, tokens};
 ```
+
+The `apps/ctl-*` binaries are the intentional exception: they exist to exercise the component crates with minimal dependency graphs.
 
 ## Build and verification commands
 

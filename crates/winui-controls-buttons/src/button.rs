@@ -93,6 +93,20 @@ fn apply_button_border(
 ) -> El {
     let high_contrast = theme.mode.is_high_contrast();
     match variant {
+        // generic.xaml resolves *BorderBrushDisabled to a solid
+        // ControlStrokeColorDefaultBrush for the standard family and to
+        // ControlFillColorTransparentBrush for the accent family, replacing the
+        // elevation gradient entirely.
+        ButtonVariant::Standard if !high_contrast && is_disabled(state) => apply_elevation_ring(
+            element,
+            theme.colors.control_stroke_default,
+            theme.colors.control_stroke_default,
+            4.0 / 3.0,
+            WinUiRadii::default().control,
+            !theme.mode.is_dark(),
+            None,
+        ),
+        ButtonVariant::Accent if !high_contrast && is_disabled(state) => element,
         ButtonVariant::Standard | ButtonVariant::Accent if !high_contrast => {
             let (rim, body, inverted) = button_ring_stops(theme, variant);
             let press = (state == ControlState::Rest).then_some(body);
@@ -660,10 +674,12 @@ impl<S: 'static> HyperlinkButton<S> {
             .focusable(!disabled)
             .press_on_return()
             .cursor(Cursor::Pointer)
+            .min_h(metrics.button_min_height)
             .center()
             .radius(WinUiRadii::default().control);
-        element =
-            winui_controls_core::shared::winui_padding(element, metrics.hyperlink_button_padding);
+        // generic.xaml binds HyperlinkButton.Padding to ButtonPadding (11,5,11,6);
+        // the HyperlinkButtonPadding resource is unused by the default style.
+        element = winui_controls_core::shared::winui_padding(element, metrics.button_padding);
         element = if let Some(width) = self.width {
             element.w(width)
         } else {

@@ -138,7 +138,7 @@ fn media_controls_construct_with_winui_geometry_across_all_theme_modes() {
         assert_size(rect(&rt, "transport"), 420.0, 99.0);
         assert_size(rect(&rt, "transport-seek"), 406.0, 32.0);
         assert_size(rect(&rt, "transport-play-pause"), 40.0, 40.0);
-        assert_size(rect(&rt, "transport-volume"), 100.0, 18.0);
+        assert_size(rect(&rt, "transport-volume"), 100.0, 32.0);
         assert_size(rect(&rt, "webview"), 420.0, 180.0);
         assert_size(rect(&rt, "webview-navigation-bar"), 420.0, 40.0);
         assert_size(rect(&rt, "webview-back"), 28.0, 28.0);

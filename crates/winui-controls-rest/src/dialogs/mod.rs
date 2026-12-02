@@ -11,7 +11,7 @@
 
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, Key, Mods, Transition, col, el};
+use rune::{Color, Cursor, El, Key, Mods, col, el};
 use winui_tokens::{
     EdgeInsets, ElevationLevel, WinUiMetrics, WinUiRadii, WinUiTheme,
     accent_control_elevation_border, control_elevation_border,
@@ -54,6 +54,8 @@ pub(crate) fn action<S: 'static>(f: impl Fn(&mut S) + 'static) -> Action<S> {
 /// Anchored-fit clamping can only shrink a vertical scroll viewport when the surface itself is a
 /// vertical flex container. The primitive in `crate::primitives` is a plain row-direction box, so
 /// dialogs compose the same WinUI material, stroke, elevation, and entrance chrome here instead.
+/// Entrance motion is applied by callers because the WinUI flyout transition direction depends
+/// on the placement side (`crate::menus::flyout_transition`).
 pub(crate) fn surface_flyout_column(theme: &WinUiTheme) -> El {
     let radii = WinUiRadii::default();
     let high_contrast = theme.mode.is_high_contrast();
@@ -68,8 +70,7 @@ pub(crate) fn surface_flyout_column(theme: &WinUiTheme) -> El {
     let surface = col()
         .radius(radii.overlay)
         .fill(fill)
-        .border(1.0, theme.colors.surface_stroke_flyout)
-        .transition(Transition::opacity().combined(Transition::scale(0.96)));
+        .border(1.0, theme.colors.surface_stroke_flyout);
     let surface = if high_contrast {
         surface
     } else {

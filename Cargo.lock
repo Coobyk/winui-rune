@@ -715,6 +715,107 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
+name = "ctl-buttons"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-buttons",
+ "winui-controls-core",
+ "winui-tokens",
+]
+
+[[package]]
+name = "ctl-collections"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-core",
+ "winui-controls-rest",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "ctl-combo"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-combo",
+ "winui-controls-core",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "ctl-datetime"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-core",
+ "winui-controls-rest",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "ctl-menus"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-buttons",
+ "winui-controls-core",
+ "winui-controls-rest",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "ctl-navstatus"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-core",
+ "winui-controls-rest",
+ "winui-controls-text",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "ctl-selection"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-core",
+ "winui-controls-selection",
+ "winui-controls-sliders",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "ctl-sliders"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-core",
+ "winui-controls-sliders",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "ctl-text"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-core",
+ "winui-controls-text",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4388,7 +4489,80 @@ dependencies = [
 name = "winui-controls"
 version = "0.1.0"
 dependencies = [
+ "winui-controls-buttons",
+ "winui-controls-combo",
+ "winui-controls-core",
+ "winui-controls-rest",
+ "winui-controls-selection",
+ "winui-controls-sliders",
+ "winui-controls-text",
+]
+
+[[package]]
+name = "winui-controls-buttons"
+version = "0.1.0"
+dependencies = [
  "rune",
+ "winui-controls-core",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "winui-controls-combo"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-core",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "winui-controls-core"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "winui-controls-rest"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-core",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "winui-controls-selection"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-core",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "winui-controls-sliders"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-core",
+ "winui-icons",
+ "winui-tokens",
+]
+
+[[package]]
+name = "winui-controls-text"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "winui-controls-core",
  "winui-icons",
  "winui-tokens",
 ]

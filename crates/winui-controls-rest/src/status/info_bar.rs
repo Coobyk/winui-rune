@@ -206,7 +206,7 @@ impl<S: 'static> InfoBar<S> {
                 text(message)
                     .key(key_suffix(&self.key, "message"))
                     .font(typography.body)
-                    .color(theme.colors.text_primary)
+                    .color(theme.colors.text_secondary)
                     .wrap(),
             );
         }
@@ -215,36 +215,7 @@ impl<S: 'static> InfoBar<S> {
             content = content.child(action);
         }
 
-        let mut root = row()
-            .key(self.key.clone())
-            .role(role)
-            .label(a11y_label)
-            .min_h(if self.is_open {
-                metrics.infobar_min_height + 2.5
-            } else {
-                0.0
-            })
-            .center_y()
-            .radius(radii.control)
-            .fill(surface)
-            .border(1.0, theme.colors.card_stroke_default)
-            .clip_rounded(radii.control)
-            .pl(metrics.infobar_content_root_padding.left)
-            .py(if self.is_open { 10.0 } else { 0.0 })
-            .transition(Transition::opacity().combined(Transition::scale(0.98)))
-            .animated_changes()
-            .animate_layout();
-        root = if let Some(width) = self.width {
-            root.w(width)
-        } else {
-            root.w_full()
-        };
-        if !self.is_open {
-            root = root.h(0.0).opacity(0.0).a11y_hidden();
-        }
-        root = root.child(content);
-
-        if self.closable {
+        let close = if self.closable {
             let mut close = el()
                 .key(key_suffix(&self.key, "close"))
                 .role("button")
@@ -275,7 +246,56 @@ impl<S: 'static> InfoBar<S> {
             if let Some(on_close) = self.on_close {
                 close = close.on_press(move |s: &mut S| on_close(s));
             }
-            root = root.child(close);
+            Some(close)
+        } else {
+            None
+        };
+
+        let mut surface = row()
+            .key(key_suffix(&self.key, "surface"))
+            .w_full()
+            .min_h(if self.is_open {
+                metrics.infobar_min_height
+            } else {
+                0.0
+            })
+            .center_y()
+            .radius(radii.control - 1.0)
+            .fill(surface)
+            .clip_rounded(radii.control - 1.0)
+            .pl(metrics.infobar_content_root_padding.left)
+            .py(if self.is_open { 10.0 } else { 0.0 })
+            .child(content);
+        if let Some(close) = close {
+            surface = surface.child(close);
+        }
+        let mut root = el()
+            .key(self.key.clone())
+            .role(role)
+            .label(a11y_label)
+            .min_h(if self.is_open {
+                metrics.infobar_min_height + 2.7
+            } else {
+                0.0
+            })
+            .radius(radii.control)
+            .clip_rounded(radii.control)
+            .transition(Transition::opacity().combined(Transition::scale(0.98)))
+            .animated_changes()
+            .animate_layout()
+            .child(surface);
+        if self.is_open {
+            root = root
+                .border_layout()
+                .border(1.0, theme.colors.card_stroke_default);
+        }
+        root = if let Some(width) = self.width {
+            root.w(width)
+        } else {
+            root.w_full()
+        };
+        if !self.is_open {
+            root = root.h(0.0).opacity(0.0).a11y_hidden();
         }
         root
     }

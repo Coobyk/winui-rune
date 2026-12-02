@@ -3,10 +3,13 @@ use std::sync::OnceLock;
 
 use rune::color::{srgb_decode, srgb_encode};
 use rune::{Color, Cursor, Drag, El, Pixels, TextEdit, col, el, row, text, text_input};
-use winui_tokens::{WinUiRadii, WinUiTheme};
+use winui_tokens::{WinUiRadii, WinUiTheme, circle_elevation_border};
 
 use winui_controls_core::ControlState;
-use winui_controls_core::primitives::apply_focus_visual;
+use winui_controls_core::primitives::{
+    ELEVATION_FILL_INSET, apply_elevation_border, apply_elevation_ring, apply_focus_visual,
+    elevation_inset_fill,
+};
 
 use winui_controls_core::shared::{
     body_text, clamp01, effective_state, is_disabled, key_suffix, normal_text_color,
@@ -194,70 +197,120 @@ fn spectrum_reticle(key: String, state: ColorPickerState, spectrum_size: f32) ->
         )
 }
 
-fn slider_thumb(key: String, cx: f32, h: f32, fill: Color) -> El {
+/// WinUI `ColorPickerSlider` thumb: an 18x18 `ControlSolidFillColorDefault` disc with the
+/// `SliderThumbCornerRadius` (10) corner radius and `ControlElevationBorderBrush` contour,
+/// holding a 10x10 `ColorPickerSliderInnerThumbWidth/Height` ellipse in the channel color.
+fn slider_thumb(
+    key: String,
+    cx: f32,
+    h: f32,
+    fill: Color,
+    theme: &WinUiTheme,
+    disabled: bool,
+) -> El {
     let cy = h * 0.5;
-    el().key(key)
-        .size(12.0, 12.0)
-        .absolute(cx - 6.0, cy - 6.0)
-        .radius(6.0)
-        .fill(Color::BLACK.alpha(0.78))
+    let solid = theme.colors.control_solid_fill_default;
+    let outer_fill =
+        elevation_inset_fill(el().fill(solid).a11y_hidden(), ELEVATION_FILL_INSET, 10.0);
+    let mut outer = el()
+        .size(18.0, 18.0)
+        .radius(10.0)
         .a11y_hidden()
+        .child(outer_fill);
+    outer = if theme.mode.is_high_contrast() {
+        apply_elevation_border(
+            outer,
+            circle_elevation_border(theme.mode, &theme.colors),
+            1.0,
+        )
+    } else {
+        apply_elevation_ring(
+            outer,
+            theme.colors.control_stroke_secondary,
+            theme.colors.control_stroke_default,
+            ELEVATION_FILL_INSET,
+            10.0,
+            !theme.mode.is_dark(),
+            None,
+        )
+    };
+    el().key(key)
+        .size(18.0, 18.0)
+        .absolute(cx - 9.0, cy - 9.0)
+        .a11y_hidden()
+        .child(outer)
         .child(
             el().size(10.0, 10.0)
-                .absolute(1.0, 1.0)
+                .absolute(4.0, 4.0)
                 .radius(5.0)
-                .fill(Color::WHITE)
-                .child(
-                    el().size(7.0, 7.0)
-                        .absolute(1.5, 1.5)
-                        .radius(3.5)
-                        .fill(fill),
-                ),
+                .fill(if disabled {
+                    theme.colors.control_strong_fill_disabled
+                } else {
+                    fill
+                }),
         )
+}
+
+/// Maps a pointer drag on the slider strip to a 0..=1 value the way WinUI's slider does:
+/// the thumb center travels between half a thumb width and `width - half`, so the value is
+/// the pointer position relative to that inset travel range.
+fn slider_drag_fraction(d: &Drag) -> f32 {
+    clamp01((d.x - 9.0) / (d.w - 18.0).max(1.0))
 }
 
 fn gradient_slider(
     key: String,
     width: f32,
     radius: f32,
-    stroke: Color,
     colors: (Color, Color),
     fraction: f32,
     thumb_fill: Color,
     checker: bool,
+    theme: &WinUiTheme,
+    disabled: bool,
 ) -> El {
-    let h = 12.0;
-    let mut surface = el()
-        .key(key.clone())
-        .w(width)
-        .h(h)
+    // ColorPickerSlider's template host is SliderHorizontalHeight (32) tall; the painted
+    // gradient track is a 12 px-tall ColorPickerSliderCornerRadius (6) rectangle centered
+    // inside it.
+    let h = 32.0;
+    let track_top = (h - 12.0) * 0.5;
+    let mut track = el()
+        .pin(Some(0.0), Some(track_top), Some(0.0), None)
+        .h(12.0)
         .radius(radius)
         .clip_rounded(radius)
-        .border(1.0, stroke)
-        .hit()
-        .cursor(Cursor::Pointer)
         .a11y_hidden();
     if checker {
-        surface = surface.child(
+        track = track.child(
             el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .pixels_tile(checker_pixels(), [8.0, 8.0])
                 .a11y_hidden(),
         );
     }
-    surface
-        .child(
-            el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .linear_gradient(
-                    std::f32::consts::FRAC_PI_2,
-                    &[(0.0, colors.0), (1.0, colors.1)],
-                )
-                .a11y_hidden(),
-        )
+    track = track.child(
+        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .linear_gradient(
+                std::f32::consts::FRAC_PI_2,
+                &[(0.0, colors.0), (1.0, colors.1)],
+            )
+            .a11y_hidden(),
+    );
+
+    let thumb_cx = 9.0 + clamp01(fraction) * (width - 18.0).max(0.0);
+    el().key(key.clone())
+        .w(width)
+        .h(h)
+        .hit()
+        .cursor(Cursor::Pointer)
+        .a11y_hidden()
+        .child(track)
         .child(slider_thumb(
             format!("{key}-thumb"),
-            clamp01(fraction) * width,
+            thumb_cx,
             h,
             thumb_fill,
+            theme,
+            disabled,
         ))
 }
 
@@ -303,8 +356,14 @@ impl<S: 'static> ColorPicker<S> {
         self
     }
 
+    /// WinUI clamps `ColorSpectrum` to 256..=336 effective pixels on both axes
+    /// (`MinWidth/MinHeight` 256, `MaxWidth/MaxHeight` 336).
     pub fn spectrum_size(mut self, size: f32) -> Self {
-        self.spectrum_size = size.max(96.0);
+        self.spectrum_size = if size.is_finite() {
+            size.clamp(256.0, 336.0)
+        } else {
+            256.0
+        };
         self
     }
 
@@ -353,6 +412,9 @@ impl<S: 'static> ColorPicker<S> {
             .pixels(spectrum_pixels())
             .radius(radii.control)
             .clip_rounded(radii.control)
+            // ColorPickerBorderStyle: ColorPickerBorderBrush (ControlStrokeColorDefault)
+            // at StrokeThickness 2.
+            .border(2.0, theme.colors.control_stroke_default)
             .hit()
             .cursor(Cursor::Pointer)
             .a11y_hidden()
@@ -388,7 +450,7 @@ impl<S: 'static> ColorPicker<S> {
             .pixels_tile(checker_pixels(), [8.0, 8.0])
             .radius(radii.control)
             .clip_rounded(radii.control)
-            .border(1.0, theme.colors.control_stroke_default)
+            .border(2.0, theme.colors.control_stroke_default)
             .a11y_hidden()
             .child(
                 el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -398,6 +460,8 @@ impl<S: 'static> ColorPicker<S> {
         let spectrum_row = row()
             .key(key_suffix(&self.key, "spectrum-row"))
             .gap(12.0)
+            // ColorSpectrumGrid Margin="0,0,0,16".
+            .mb(16.0)
             .child(spectrum)
             .child(preview);
 
@@ -407,12 +471,16 @@ impl<S: 'static> ColorPicker<S> {
             key_suffix(&self.key, "value-slider"),
             spectrum_size + 56.0,
             radii.color_picker_slider,
-            theme.colors.control_stroke_default,
             (Color::BLACK, full),
             value_fraction,
             full,
             false,
+            theme,
+            disabled,
         );
+        // ThirdDimensionSliderGrid Margin="0,0,0,6"; when the alpha slider is collapsed the
+        // entries panel's own spacing leaves a slightly larger gap before the hex field.
+        value_slider = value_slider.mb(if self.alpha_slider { 6.0 } else { 18.0 });
         if !disabled {
             if let Some(change) = self.on_change.clone() {
                 value_slider = value_slider.on_drag(move |s: &mut S, d: &mut Drag, _| {
@@ -424,7 +492,7 @@ impl<S: 'static> ColorPicker<S> {
                         ColorPickerState::new(
                             state.hue,
                             state.sat,
-                            drag_x_fraction(d),
+                            slider_drag_fraction(d),
                             state.alpha,
                         ),
                     );
@@ -434,7 +502,6 @@ impl<S: 'static> ColorPicker<S> {
 
         let mut root_col = col()
             .key(key_suffix(&self.key, "surface"))
-            .gap(8.0)
             .child(spectrum_row)
             .child(value_slider);
 
@@ -445,12 +512,15 @@ impl<S: 'static> ColorPicker<S> {
                 key_suffix(&self.key, "alpha-slider"),
                 spectrum_size + 56.0,
                 radii.color_picker_slider,
-                theme.colors.control_stroke_default,
                 (Color::TRANSPARENT, alpha_color),
                 alpha_fraction,
                 alpha_color,
                 true,
+                theme,
+                disabled,
             );
+            // AlphaSliderGrid Margin="0,0,0,16".
+            alpha = alpha.mb(16.0);
             if !disabled {
                 if let Some(change) = self.on_change.clone() {
                     alpha = alpha.on_drag(move |s: &mut S, d: &mut Drag, _| {
@@ -463,7 +533,7 @@ impl<S: 'static> ColorPicker<S> {
                                 state.hue,
                                 state.sat,
                                 state.val,
-                                drag_x_fraction(d),
+                                slider_drag_fraction(d),
                             ),
                         );
                     });
@@ -472,9 +542,18 @@ impl<S: 'static> ColorPicker<S> {
             root_col = root_col.child(alpha);
         }
 
+        // HexTextBox: Width 132 (MaxLength 7, or 9 when the alpha channel is enabled so the
+        // field reads "#RRGGBBAA"), HorizontalAlignment Right inside the entries grid, and a
+        // plain TextBox face — ContentControlThemeFontFamily at 14 px, TextControlThemePadding
+        // 10,5,6,6.
+        let hex_display = if self.alpha_slider {
+            state.hex_alpha()
+        } else {
+            state.hex()
+        };
         let hex_shell = el()
             .key(key_suffix(&self.key, "hex"))
-            .w(128.0)
+            .w(132.0)
             .h(32.0)
             .center()
             .radius(radii.control)
@@ -482,7 +561,7 @@ impl<S: 'static> ColorPicker<S> {
             .border(1.0, theme.colors.control_stroke_default);
         let hex = if let Some(edit) = self.hex_edit {
             let ink = normal_text_color(theme, visual_state);
-            let mut input = text_input(&edit, theme.typeface().mono)
+            let mut input = text_input(&edit, theme.typeface().body)
                 .key(key_suffix(&self.key, "hex-input"))
                 .single_line()
                 .color(ink)
@@ -490,8 +569,8 @@ impl<S: 'static> ColorPicker<S> {
                 .read_only(disabled)
                 .w_full()
                 .h_full()
-                .pl(11.0)
-                .pr(11.0)
+                .pl(10.0)
+                .pr(6.0)
                 .pt(5.0)
                 .pb(6.0)
                 .label("Hex color");
@@ -509,13 +588,21 @@ impl<S: 'static> ColorPicker<S> {
             hex_shell.child(input)
         } else {
             hex_shell.child(
-                text(state.hex())
-                    .font(theme.typeface().mono)
+                text(hex_display)
+                    .font(theme.typeface().body)
                     .color(normal_text_color(theme, visual_state))
                     .a11y_hidden(),
             )
         };
-        root_col = root_col.child(hex);
+        root_col = root_col.child(
+            row()
+                .key(key_suffix(&self.key, "hex-row"))
+                .w_full()
+                .justify_end()
+                // MoreEntriesPanel Margin="0,0,0,12".
+                .mb(12.0)
+                .child(hex),
+        );
 
         let accessible = self.header.clone().unwrap_or_else(|| "Color picker".into());
         let mut root = col()
@@ -524,6 +611,10 @@ impl<S: 'static> ColorPicker<S> {
             .label(accessible)
             .min_w(312.0)
             .min_h(312.0)
+            // RootGrid: MinWidth/MinHeight 312, MaxWidth/MaxHeight 392, Padding "0,4".
+            .max_w(392.0)
+            .max_h(392.0)
+            .py(4.0)
             .gap(8.0);
         if let Some(header) = self.header {
             root = root.child(

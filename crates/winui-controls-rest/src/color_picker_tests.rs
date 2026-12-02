@@ -23,7 +23,7 @@ struct ThemeCase {
 
 fn matrix_view(s: &ThemeCase, _: &mut Cx<ThemeCase>) -> El {
     ColorPicker::<ThemeCase>::new("color", ColorPickerState::new(210.0, 0.8, 0.9, 0.75))
-        .spectrum_size(160.0)
+        .spectrum_size(320.0)
         .alpha_slider(true)
         .build(&s.theme)
 }
@@ -50,11 +50,11 @@ fn color_picker_has_winui_geometry_across_light_dark_custom_accent_and_high_cont
             Env::new(theme.mode.is_dark(), 1.0),
         );
         rt.frame(0.0);
-        assert_size(rect(&rt, "color-spectrum"), 160.0, 160.0);
-        assert_size(rect(&rt, "color-preview"), 44.0, 160.0);
-        assert_size(rect(&rt, "color-value-slider"), 216.0, 12.0);
-        assert_size(rect(&rt, "color-alpha-slider"), 216.0, 12.0);
-        assert_size(rect(&rt, "color-hex"), 128.0, 32.0);
+        assert_size(rect(&rt, "color-spectrum"), 320.0, 320.0);
+        assert_size(rect(&rt, "color-preview"), 44.0, 320.0);
+        assert_size(rect(&rt, "color-value-slider"), 376.0, 32.0);
+        assert_size(rect(&rt, "color-alpha-slider"), 376.0, 32.0);
+        assert_size(rect(&rt, "color-hex"), 132.0, 32.0);
     }
 }
 
@@ -100,7 +100,6 @@ fn color_picker_drag_updates_hue_saturation_value_and_alpha() {
         let theme = WinUiTheme::dark();
         col().padding(10.0).child(
             ColorPicker::<S>::new("color", s.color)
-                .spectrum_size(100.0)
                 .alpha_slider(true)
                 .on_change(|s: &mut S, next| s.color = next)
                 .build(&theme),
@@ -111,26 +110,29 @@ fn color_picker_drag_updates_hue_saturation_value_and_alpha() {
             color: ColorPickerState::new(0.0, 0.0, 1.0, 1.0),
         },
         view,
-        (200.0, 300.0),
+        (400.0, 480.0),
         Env::new(true, 1.0),
     );
     rt.frame(0.0);
     let spectrum = rect(&rt, "color-spectrum");
-    rt.pointer_down(spectrum[0] + 50.0, spectrum[1] + 25.0);
-    rt.pointer_up(spectrum[0] + 50.0, spectrum[1] + 25.0);
+    // 256 px spectrum: x ≈ 127.5 -> hue ≈ 180, y ≈ 63.5 -> saturation ≈ 0.75.
+    rt.pointer_down(spectrum[0] + 127.0, spectrum[1] + 63.0);
+    rt.pointer_up(spectrum[0] + 127.0, spectrum[1] + 63.0);
     rt.frame(1.0 / 60.0);
     assert!((rt.state.color.hue - 180.0).abs() < 4.0);
     assert!((rt.state.color.sat - 0.75).abs() < 0.03);
 
+    // 312 px slider strip: thumb travel is inset by half the 18 px thumb, so the
+    // 0.5 position sits at x = 9 + 0.5 * (312 - 18) = 156.
     let value = rect(&rt, "color-value-slider");
-    rt.pointer_down(value[0] + 78.0, value[1] + 9.0);
-    rt.pointer_up(value[0] + 78.0, value[1] + 9.0);
+    rt.pointer_down(value[0] + 156.0, value[1] + 16.0);
+    rt.pointer_up(value[0] + 156.0, value[1] + 16.0);
     rt.frame(1.0 / 60.0);
     assert!((rt.state.color.val - 0.5).abs() < 0.03);
 
     let alpha = rect(&rt, "color-alpha-slider");
-    rt.pointer_down(alpha[0] + 39.0, alpha[1] + 9.0);
-    rt.pointer_up(alpha[0] + 39.0, alpha[1] + 9.0);
+    rt.pointer_down(alpha[0] + 82.0, alpha[1] + 16.0);
+    rt.pointer_up(alpha[0] + 82.0, alpha[1] + 16.0);
     rt.frame(1.0 / 60.0);
     assert!((rt.state.color.alpha - 0.25).abs() < 0.03);
 }
@@ -156,6 +158,7 @@ fn color_picker_hex_parsing_and_default_geometry() {
     rt.frame(0.0);
     assert_size(rect(&rt, "color-spectrum"), 256.0, 256.0);
     assert_size(rect(&rt, "color-preview"), 44.0, 256.0);
-    assert_size(rect(&rt, "color-value-slider"), 312.0, 12.0);
-    assert_size(rect(&rt, "color-alpha-slider"), 312.0, 12.0);
+    assert_size(rect(&rt, "color-value-slider"), 312.0, 32.0);
+    assert_size(rect(&rt, "color-alpha-slider"), 312.0, 32.0);
+    assert_size(rect(&rt, "color-hex"), 132.0, 32.0);
 }

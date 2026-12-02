@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use rune::{Cursor, El, col, row};
-use winui_icons::FluentIcon;
-use winui_tokens::{WinUiMetrics, WinUiTheme};
+use rune::{Color, Cursor, El, LineCap, Shape, canvas, col, row};
+use winui_icons::{FluentIcon, LucideIcon};
+use winui_tokens::WinUiTheme;
 
 use winui_controls_core::ControlState;
 use winui_controls_core::primitives::apply_focus_visual;
@@ -85,7 +85,6 @@ impl<S: 'static> RatingControl<S> {
     }
 
     pub fn build(self, theme: &WinUiTheme) -> El {
-        let metrics = WinUiMetrics::default();
         let state = effective_state(self.visual_state, self.disabled);
         let disabled = is_disabled(state);
         let interactive = !disabled && !self.read_only;
@@ -105,9 +104,25 @@ impl<S: 'static> RatingControl<S> {
             theme.colors.text_secondary
         };
         let interactive = interactive && self.on_change.is_some();
+        // WinUI's unfilled rating star is a hairline outline (~1 px at 150%),
+        // much thinner than Lucide's nominal 2-unit stroke scaled to 20 dips.
+        // Stroke the same contour at a reduced width to match native ink.
+        let empty_star = |size: f32, color: Color| {
+            canvas(Shape::new().view_box(24.0, 24.0).stroke_svg(
+                LucideIcon::Star.path_data(),
+                1.0,
+                LineCap::Round,
+                color,
+            ))
+            .size(size, size)
+            .a11y_hidden()
+        };
+        // Native RatingControl measures a 24-dip item pitch on screen (20-dip
+        // star + 4-dip gap at 150% scale = 36 physical px). `rating_item_spacing`
+        // is 8, which would overshoot; the painted pitch is what matters.
         let mut stars = row()
             .key(key_suffix(&self.key, "stars"))
-            .gap(metrics.rating_item_spacing)
+            .gap(4.0)
             .center_y();
         for index in 0..self.max_rating {
             let star_value = index as f32 + 1.0;
@@ -117,7 +132,7 @@ impl<S: 'static> RatingControl<S> {
                 row()
                     .size(20.0, 20.0)
                     .center()
-                    .child(FluentIcon::Star.el(20.0, empty).a11y_hidden())
+                    .child(empty_star(20.0, empty))
                     .child(
                         FluentIcon::StarHalf
                             .el(20.0, filled)
@@ -126,7 +141,7 @@ impl<S: 'static> RatingControl<S> {
                     )
                     .a11y_hidden()
             } else {
-                FluentIcon::Star.el(20.0, empty)
+                empty_star(20.0, empty)
             };
             let mut star = row()
                 .key(format!("{}-star-{index}", self.key))

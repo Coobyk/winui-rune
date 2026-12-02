@@ -162,15 +162,19 @@ impl<S: 'static> CalendarDatePicker<S> {
             .date
             .map(WinUiDate::format_long)
             .unwrap_or_else(|| self.placeholder.clone());
+        // CalendarDatePicker's DateText always uses TextFillColorPrimary — there is no
+        // placeholder-secondary state in the native style (unlike DatePicker's HasNoDate).
+        // The calendar glyph is the one element that dims: Selected state flips it to
+        // TextFillColorPrimary, otherwise it stays TextFillColorSecondary.
         let ink = if disabled {
             theme.colors.text_disabled
-        } else if self.date.is_none() {
-            theme.colors.text_secondary
         } else {
             theme.colors.text_primary
         };
         let icon_ink = if disabled {
             theme.colors.text_disabled
+        } else if self.date.is_some() {
+            theme.colors.text_primary
         } else {
             theme.colors.text_secondary
         };
@@ -184,6 +188,9 @@ impl<S: 'static> CalendarDatePicker<S> {
                     text(shown)
                         .font(theme.typeface().body)
                         .color(ink)
+                        // DateText Padding="12,0,0,2": the 2 px bottom inset lifts the
+                        // text 1 px above vertical center.
+                        .pb(2.0)
                         .a11y_hidden(),
                 ),
             )
@@ -229,6 +236,8 @@ impl<S: 'static> CalendarDatePicker<S> {
             theme.colors.control_stroke_default,
         );
         trigger = apply_focus_visual(trigger, theme, radii.control);
+        // CalendarDatePickerButtonForegroundPressed is TextFillColorSecondary.
+        trigger = trigger.press_color(theme.colors.text_secondary);
         if !disabled {
             if let Some(toggle) = self.on_toggle.clone() {
                 trigger = trigger.on_press(move |s: &mut S| toggle(s));

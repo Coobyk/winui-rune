@@ -1,6 +1,6 @@
 //! WinUI 3 `ContentDialog` with the two-zone content/command-bar anatomy.
 
-use rune::{Color, El, ScrollSpec, Transition, col, el, row};
+use rune::{Color, Effect, El, ScrollSpec, Spring, SpringPair, Transition, col, el, row};
 use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme};
 
 use winui_controls_core::{OverlayLayer, apply_elevation_shadow};
@@ -35,6 +35,40 @@ pub enum ContentDialogBody {
 }
 
 type DialogButton<S> = (String, Action<S>);
+
+/// WinUI 1.8 `ContentDialogOpenCloseThemeTransition` (generic.xaml `DialogShowing` /
+/// `DialogHidden` storyboards): on open the dialog scales 1.05 → 1.0 over
+/// `ControlNormalAnimationDuration` (250 ms) on the FastOutSlowIn spline while opacity
+/// fades 0 → 1 over `ControlFasterAnimationDuration` (83 ms); on hide the scale runs
+/// 1.0 → 1.05 over 167 ms and opacity fades back over 83 ms. Springs approximate the
+/// splines; `opacity_window` compresses each fade into its native duration.
+fn dialog_transition() -> Transition {
+    Transition {
+        insertion: Effect {
+            opacity: 0.0,
+            scale: 1.05,
+            opacity_window: (0.0, 0.33),
+            ..Effect::IDENTITY
+        },
+        removal: Effect {
+            opacity: 0.0,
+            scale: 1.05,
+            opacity_window: (0.5, 1.0),
+            ..Effect::IDENTITY
+        },
+        pop_layout: true,
+        springs: SpringPair::new(Spring::new(0.25, 0.0), Spring::new(0.167, 0.0)),
+    }
+}
+
+/// The smoke/dim layer fades with the dialog's opacity component (`s_OpacityChangeDuration`,
+/// 83 ms linear both ways in the native `ContentDialogOpenCloseThemeTransition`).
+fn smoke_transition() -> Transition {
+    Transition::opacity().springs(SpringPair::new(
+        Spring::new(0.083, 0.0),
+        Spring::new(0.083, 0.0),
+    ))
+}
 
 /// Pixel-faithful WinUI 3 ContentDialog builder.
 ///
@@ -244,7 +278,7 @@ impl<S: 'static> ContentDialog<S> {
             .fill(theme.colors.solid_bg_base)
             .border(1.0, theme.colors.surface_stroke_default)
             .hit()
-            .transition(Transition::opacity().combined(Transition::scale(0.96)));
+            .transition(dialog_transition());
         shell = apply_elevation_shadow(shell, &theme, ElevationLevel::Dialog);
         shell.push_child(content_zone);
 
@@ -341,6 +375,7 @@ impl<S: 'static> ContentDialog<S> {
             .w_full()
             .h_full()
             .fill(theme.colors.smoke_fill_default)
+            .transition(smoke_transition())
             .hit()
             .a11y_hidden();
         if light_dismiss && let Some(dismiss) = on_dismiss.clone() {

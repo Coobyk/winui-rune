@@ -390,7 +390,7 @@ fn tree_view_has_exact_hierarchy_geometry_selection_and_expand_callbacks() {
     assert!(rt.presented("tree-item-spec").is_some());
     let parent_x = rect(&rt, "tree-item-work-disclosure")[0];
     let child_x = rect(&rt, "tree-item-spec-leaf-spacer")[0];
-    assert_close(child_x - parent_x, 15.0, "depth indentation");
+    assert_close(child_x - parent_x, 16.0, "depth indentation");
     assert_eq!(element(&rt, "tree-item-spec").level, Some(2));
 
     click(&mut rt, "tree-item-work-disclosure");

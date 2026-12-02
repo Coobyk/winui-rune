@@ -2,7 +2,9 @@
 
 use rune::{AppSpec, Cx, El, TextEdit, col, el, row, text};
 use winui_controls_core::{OverlayLayer, winui_root};
-use winui_controls_text::{AutoSuggestBox, NumberBox, NumberBoxState, PasswordBox, TextBox};
+use winui_controls_text::{
+    AutoSuggestBox, NumberBox, NumberBoxState, PasswordBox, PasswordRevealMode, TextBox,
+};
 use winui_tokens::{AccentPalette, FontPreference, ThemeMode, WinUiTheme, WinUiType};
 
 mod fonts {
@@ -36,11 +38,12 @@ struct State {
     filled: TextEdit,
     multiline: TextEdit,
     password: TextEdit,
-    password_revealed: bool,
     number: NumberBoxState,
     suggest: TextEdit,
     suggest_open: bool,
     suggest_highlight: Option<usize>,
+    focus_target: TextEdit,
+    described: TextEdit,
 }
 
 fn initial_state() -> State {
@@ -54,11 +57,12 @@ fn initial_state() -> State {
         filled: TextEdit::new("WinUI 3 text input"),
         multiline: TextEdit::new("First line\nSecond line"),
         password: TextEdit::new("correct horse battery staple"),
-        password_revealed: false,
         number: NumberBoxState::new(42.0),
         suggest: TextEdit::new("But"),
         suggest_open: false,
         suggest_highlight: None,
+        focus_target: TextEdit::new(""),
+        described: TextEdit::new(""),
     }
 }
 
@@ -105,7 +109,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
         .shrink()
         .min_w(0.0)
         .gap(14.0)
-        .items_center()
+        .items_start()
         .child(section_header(&theme, typeface, "TextBox").w_full())
         .child(
             TextBox::<State>::new("ns-tb-placeholder", &state.placeholder)
@@ -149,18 +153,16 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
         .shrink()
         .min_w(0.0)
         .gap(14.0)
-        .items_center()
+        .items_start()
+        .ml(20.0)
         .child(section_header(&theme, typeface, "Specialized input").w_full())
         .child(
             PasswordBox::<State>::new("ns-password", &state.password)
                 .fonts(font_preference)
                 .header("PasswordBox")
-                .revealed(state.password_revealed)
+                .reveal_mode(PasswordRevealMode::Hidden)
                 .width(330.0)
                 .on_edit(|s: &mut State| &mut s.password)
-                .on_reveal_change(|s: &mut State, revealed, _| {
-                    s.password_revealed = revealed;
-                })
                 .build(&theme),
         )
         .child(
@@ -175,6 +177,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
             AutoSuggestBox::<State>::new("ns-suggest", &state.suggest)
                 .fonts(font_preference)
                 .header("AutoSuggestBox")
+                .placeholder("Search controls")
                 .suggestions(suggestions)
                 .open(state.suggest_open)
                 .highlighted_index(state.suggest_highlight)
@@ -186,13 +189,8 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                         (!control_suggestions(&s.suggest.text).is_empty()).then_some(0);
                 })
                 .on_focus_within_change(|s: &mut State, within, _| {
-                    s.suggest_open = within;
-                    if within {
-                        if s.suggest_highlight.is_none() {
-                            s.suggest_highlight =
-                                (!control_suggestions(&s.suggest.text).is_empty()).then_some(0);
-                        }
-                    } else {
+                    if !within {
+                        s.suggest_open = false;
                         s.suggest_highlight = None;
                     }
                 })
@@ -211,20 +209,73 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
         );
 
     let inputs = row().w_full().children(vec![boxes, specialized]);
-    let card = sheet_card(&theme, "ns-inputs-card", 760.0, 404.0, inputs);
+    let inputs_card = sheet_card(&theme, "ns-inputs-card", 760.0, 404.0, inputs);
+
+    let anatomy_note = text("The input surfaces use the native control fill, stroke, elevation border, corner radius, caret, selection, placeholder, header, and disabled treatments supplied by WinUI.")
+        .font(typeface.body)
+        .color(theme.colors.text_secondary)
+        .wrap()
+        .w_full();
+    let anatomy_left = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .gap(10.0)
+        .items_start()
+        .child(section_header(&theme, typeface, "Input anatomy").w_full())
+        .child(anatomy_note);
+    let anatomy_right = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .gap(10.0)
+        .items_start()
+        .ml(20.0)
+        .child(
+            TextBox::<State>::new("ns-tb-focus-target", &state.focus_target)
+                .fonts(font_preference)
+                .header("Focus visual target")
+                .placeholder("Click or tab into this field")
+                .width(330.0)
+                .on_edit(|s: &mut State| &mut s.focus_target)
+                .build(&theme),
+        )
+        .child(
+            TextBox::<State>::new("ns-tb-described", &state.described)
+                .fonts(font_preference)
+                .header("With description")
+                .placeholder("Additional input")
+                .width(330.0)
+                .on_edit(|s: &mut State| &mut s.described)
+                .build(&theme),
+        )
+        .child(
+            text("Placeholder, filled, disabled, and multiline states are all represented above.")
+                .font(typeface.caption)
+                .color(theme.colors.text_secondary),
+        );
+    let anatomy_inputs = row().w_full().children(vec![anatomy_left, anatomy_right]);
+    let anatomy_card = sheet_card(&theme, "ns-anatomy-card", 760.0, 215.0, anatomy_inputs);
+
+    let page = col()
+        .w_full()
+        .h_full()
+        .gap(8.0)
+        .child(inputs_card)
+        .child(anatomy_card);
     winui_root(
         &theme,
-        el().w_full().h_full().padding(20.0).child(card),
+        el().w_full().h_full().padding(20.0).child(page),
         overlays,
     )
 }
 
 fn main() {
     let spec = AppSpec::<State> {
-        min_size: Some((800.0, 444.0)),
+        min_size: Some((800.0, 680.0)),
         fonts: fonts::MEDEO_FONTS,
         families: (fonts::MEDEO_SANS_FAMILY, fonts::MEDEO_MONO_FAMILY),
-        ..AppSpec::new("ctl-text", (800.0, 444.0), initial_state, view)
+        ..AppSpec::new("ctl-text", (800.0, 680.0), initial_state, view)
     };
     rune::run(spec);
 }

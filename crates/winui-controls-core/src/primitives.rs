@@ -232,15 +232,68 @@ fn apply_control_state_impl(
     }
 }
 
+/// WinUI system focus-visual stroke metrics.
+///
+/// With `UseSystemFocusVisuals` (the default for Fluent controls) Windows draws the keyboard
+/// focus rectangle itself: a [`FOCUS_VISUAL_PRIMARY_THICKNESS`]-wide primary stroke forming the
+/// outer band and a [`FOCUS_VISUAL_SECONDARY_THICKNESS`]-wide secondary stroke against the
+/// control's edge, inside the band that `FocusVisualMargin` expands beyond the control's border
+/// box. Colors come from `FocusStrokeColorOuter`/`FocusStrokeColorInner` (see
+/// [`WinUiTheme::colors`]).
+pub const FOCUS_VISUAL_PRIMARY_THICKNESS: f32 = 2.0;
+pub const FOCUS_VISUAL_SECONDARY_THICKNESS: f32 = 1.0;
+/// The `FocusVisualMargin` magnitude most WinUI controls use (`-3` in XAML): the whole
+/// two-stroke band sits this far outside the control's border box.
+pub const FOCUS_VISUAL_MARGIN: f32 = 3.0;
+
+/// The secondary (inner) stroke of WinUI's keyboard focus visual as a pinned overlay child.
+///
+/// WinUI draws the focus rectangle outside the control bounds: the primary stroke forms the
+/// outer band and this 1 px secondary stroke sits against the control's edge. The element
+/// carries a transparent 1 px border so [`El::focus_border`] can swap in the secondary colour
+/// only while keyboard focus is on it or an ancestor-or-self — the same gate as
+/// [`El::focus_ring`], so pointer focus never paints it. It is out of flow, unhittable and
+/// hidden from assistive technology; add it as the last child of the element that owns the
+/// focus visual so it paints above the control's content.
+///
+/// `margin` is the outward distance of the outer stroke's edge (the `FocusVisualMargin`
+/// magnitude, e.g. [`FOCUS_VISUAL_MARGIN`]); the secondary stroke lands one primary thickness
+/// inside it. `radius` is the control's corner radius; the stroke's corners stay concentric.
+pub fn focus_visual_secondary_stroke(theme: &WinUiTheme, radius: f32, margin: f32) -> El {
+    let inset = (margin - FOCUS_VISUAL_PRIMARY_THICKNESS).max(0.0);
+    el().pin(Some(-inset), Some(-inset), Some(-inset), Some(-inset))
+        .radius(radius + inset)
+        .border(FOCUS_VISUAL_SECONDARY_THICKNESS, Color::TRANSPARENT)
+        .focus_border(theme.colors.focus_stroke_inner)
+        .a11y_hidden()
+}
+
 /// Applies WinUI's keyboard focus visual to a focusable control.
 ///
-/// The 2 px outer stroke uses Rune's focus ring. The 1 px inner stroke is applied through
-/// `focus_border`, so bordered controls get the complete dual-stroke WinUI visual while keyboard
-/// focused; borderless preview controls should use [`focus_visual_wrapper`].
+/// The outer 2 px primary stroke uses Rune's `focus_ring` with the default
+/// [`FOCUS_VISUAL_MARGIN`] band; the inner 1 px secondary stroke is a pinned overlay child
+/// driven by `focus_border`, so both strokes appear only for keyboard focus. `radius` is the
+/// control's corner radius.
+///
+/// Per-side `FocusVisualMargin` values (e.g. CheckBox's `-7,-3,-7,-3`) are not expressible
+/// through Rune's uniform ring offset; use [`focus_visual_wrapper_margin`] for those. Controls
+/// whose focused element is a descendant rather than the element this is applied to should
+/// apply it to that descendant (or a non-focusable visual parent of it) instead.
 pub fn apply_focus_visual(el: El, theme: &WinUiTheme, radius: f32) -> El {
-    el.focus_ring(2.0, 1.0, theme.colors.focus_stroke_outer)
-        .focus_ring_radius(radius + 3.0)
-        .focus_border(theme.colors.focus_stroke_inner)
+    apply_focus_visual_margin(el, theme, radius, FOCUS_VISUAL_MARGIN)
+}
+
+/// [`apply_focus_visual`] with an explicit `FocusVisualMargin` magnitude: the outward
+/// distance in points from the control's border box to the outer edge of the primary stroke.
+pub fn apply_focus_visual_margin(el: El, theme: &WinUiTheme, radius: f32, margin: f32) -> El {
+    let margin = margin.max(0.0);
+    el.focus_ring(
+        FOCUS_VISUAL_PRIMARY_THICKNESS,
+        margin - FOCUS_VISUAL_PRIMARY_THICKNESS,
+        theme.colors.focus_stroke_outer,
+    )
+    .focus_ring_radius(radius + margin)
+    .child(focus_visual_secondary_stroke(theme, radius, margin))
 }
 
 /// Wraps a control with an explicit dual-stroke focus indicator for previews, high-contrast
@@ -250,19 +303,41 @@ pub fn apply_focus_visual(el: El, theme: &WinUiTheme, radius: f32) -> El {
 /// The rings are out-of-flow and do not alter the child's layout. The outer stroke is 2 px and
 /// the inner stroke is 1 px, matching WinUI's high-visibility keyboard focus visual.
 pub fn focus_visual_wrapper(child: El, theme: &WinUiTheme, radius: f32, focused: bool) -> El {
+    focus_visual_wrapper_margin(child, theme, radius, FOCUS_VISUAL_MARGIN, focused)
+}
+
+/// [`focus_visual_wrapper`] with an explicit `FocusVisualMargin` magnitude.
+///
+/// Unlike [`apply_focus_visual_margin`] the strokes are painted unconditionally while
+/// `focused` is true — this is a static preview aid, not wired to Rune's focus state.
+pub fn focus_visual_wrapper_margin(
+    child: El,
+    theme: &WinUiTheme,
+    radius: f32,
+    margin: f32,
+    focused: bool,
+) -> El {
+    let margin = margin.max(0.0);
+    let inset = (margin - FOCUS_VISUAL_PRIMARY_THICKNESS).max(0.0);
     let mut wrapper = el().child(child);
     if focused {
         wrapper = wrapper
             .child(
-                el().pin(Some(-3.0), Some(-3.0), Some(-3.0), Some(-3.0))
-                    .radius(radius + 3.0)
-                    .border(2.0, theme.colors.focus_stroke_outer)
+                el().pin(Some(-margin), Some(-margin), Some(-margin), Some(-margin))
+                    .radius(radius + margin)
+                    .border(
+                        FOCUS_VISUAL_PRIMARY_THICKNESS,
+                        theme.colors.focus_stroke_outer,
+                    )
                     .a11y_hidden(),
             )
             .child(
-                el().pin(Some(-1.0), Some(-1.0), Some(-1.0), Some(-1.0))
-                    .radius(radius + 1.0)
-                    .border(1.0, theme.colors.focus_stroke_inner)
+                el().pin(Some(-inset), Some(-inset), Some(-inset), Some(-inset))
+                    .radius(radius + inset)
+                    .border(
+                        FOCUS_VISUAL_SECONDARY_THICKNESS,
+                        theme.colors.focus_stroke_inner,
+                    )
                     .a11y_hidden(),
             );
     }

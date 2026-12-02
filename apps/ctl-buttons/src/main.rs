@@ -4,7 +4,7 @@ use rune::{AppSpec, Cx, El, col, el, row, text};
 use winui_controls_buttons::{
     Button, ButtonVariant, DropDownButton, HyperlinkButton, SplitButton, ToggleButton,
 };
-use winui_controls_core::winui_root;
+use winui_controls_core::{OverlayLayer, primitives::surface_flyout, winui_root};
 use winui_tokens::{AccentPalette, FontPreference, ThemeMode, WinUiTheme, WinUiType};
 
 mod fonts {
@@ -64,12 +64,101 @@ fn sheet_card(theme: &WinUiTheme, key: &'static str, width: f32, height: f32, co
     col()
         .key(key)
         .w(width)
-        .h(height)
+        .min_h(height)
+        .grow(1.0)
         .padding(16.0)
         .radius(8.0)
         .fill(theme.colors.card_bg_default)
         .border(1.0, theme.colors.card_stroke_default)
         .child(content.w_full().min_w(0.0))
+}
+
+/// WinUI `MenuFlyoutItem`: 11,9,11,10 padding, subtle hover/press fills, 32 px min height.
+fn menu_item(theme: &WinUiTheme, typeface: WinUiType, label: &str, enabled: bool) -> El {
+    let mut item = el()
+        .role("menuitem")
+        .label(label.to_string())
+        .min_h(32.0)
+        .w_full()
+        .hit()
+        .px(11.0)
+        .pt(9.0)
+        .pb(10.0)
+        .center_y()
+        .child(
+            text(label)
+                .font(typeface.body)
+                .color(if enabled {
+                    theme.colors.text_primary
+                } else {
+                    theme.colors.text_disabled
+                })
+                .a11y_hidden(),
+        );
+    if enabled {
+        item = item
+            .hover_fill(theme.colors.subtle_fill_secondary)
+            .press_fill(theme.colors.subtle_fill_tertiary)
+            .radius(4.0);
+    } else {
+        item = item.disabled(true);
+    }
+    item
+}
+
+/// WinUI `MenuFlyout` surface anchored below `anchor`, plus the light-dismiss scrim.
+fn menu_flyout<S: 'static>(
+    theme: &WinUiTheme,
+    typeface: WinUiType,
+    key: &str,
+    anchor: &str,
+    items: Vec<(&str, bool)>,
+    side: rune::Side,
+    align: rune::Align,
+    on_pick: impl Fn(&mut S) + 'static,
+    on_dismiss: impl Fn(&mut S) + 'static,
+) -> Vec<El> {
+    let pick = std::rc::Rc::new(on_pick);
+    let mut list = col().w_fit().min_w(96.0);
+    for (i, (label, enabled)) in items.iter().enumerate() {
+        if i > 0 && *label == "-" {
+            list = list.child(
+                el().h(1.0)
+                    .w_full()
+                    .mx(12.0)
+                    .my(4.0)
+                    .fill(theme.colors.divider_stroke_default)
+                    .a11y_hidden(),
+            );
+            continue;
+        }
+        let mut item = menu_item(theme, typeface, label, *enabled);
+        if *enabled {
+            let pick = pick.clone();
+            item = item.on_press(move |s: &mut S| pick(s));
+        }
+        list = list.child(item);
+    }
+    let flyout = surface_flyout(theme)
+        .key(format!("{key}-flyout"))
+        .hit()
+        .on_press(|_: &mut S| {})
+        .padding(1.0)
+        .anchored_fit(anchor, side, align, 4.0)
+        .anchored_round()
+        .child(list);
+    // WinUI MenuFlyout light-dismiss does not dim the background; the layer only
+    // catches clicks outside the flyout.
+    let scrim = el()
+        .key(format!("{key}-scrim"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(rune::Color::TRANSPARENT)
+        .hit()
+        .a11y_hidden()
+        .on_press(on_dismiss);
+    vec![scrim, flyout]
 }
 
 fn view(state: &State, _: &mut Cx<State>) -> El {
@@ -136,19 +225,57 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
         );
 
     let card = sheet_card(&theme, "ns-buttons-card", 560.0, 311.0, buttons);
+    let mut overlays = OverlayLayer::new();
+    if state.dropdown_open {
+        for el in menu_flyout(
+            &theme,
+            typeface,
+            "ns-drop",
+            "ns-drop",
+            vec![
+                ("First action", true),
+                ("Second action", true),
+                ("-", true),
+                ("Disabled action", false),
+            ],
+            // Native auto-placement opens this taller menu above the button, centered.
+            rune::Side::Top,
+            rune::Align::Center,
+            |s: &mut State| s.dropdown_open = false,
+            |s: &mut State| s.dropdown_open = false,
+        ) {
+            overlays.push(el);
+        }
+    }
+    if state.split_dropdown_open {
+        for el in menu_flyout(
+            &theme,
+            typeface,
+            "ns-split",
+            "ns-split",
+            vec![("Save copy", true), ("Save as template", true)],
+            rune::Side::Bottom,
+            rune::Align::Start,
+            |s: &mut State| s.split_dropdown_open = false,
+            |s: &mut State| s.split_dropdown_open = false,
+        ) {
+            overlays.push(el);
+        }
+    }
     winui_root(
         &theme,
-        el().w_full().h_full().padding(20.0).child(card),
-        Default::default(),
+        col().w_full().h_full().padding(20.0).child(card),
+        overlays,
     )
 }
 
 fn main() {
     let spec = AppSpec::<State> {
-        min_size: Some((600.0, 351.0)),
+        // Taller than the card so DropDownButton/SplitButton flyouts stay inside the window.
+        min_size: Some((600.0, 580.0)),
         fonts: fonts::MEDEO_FONTS,
         families: (fonts::MEDEO_SANS_FAMILY, fonts::MEDEO_MONO_FAMILY),
-        ..AppSpec::new("ctl-buttons", (600.0, 351.0), initial_state, view)
+        ..AppSpec::new("ctl-buttons", (600.0, 580.0), initial_state, view)
     };
     rune::run(spec);
 }

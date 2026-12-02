@@ -169,7 +169,7 @@ impl<S: 'static> TreeView<S> {
             key,
             nodes: Vec::new(),
             selection_mode: SelectionMode::Single,
-            indentation: 15.0,
+            indentation: 16.0,
             scrollable: true,
             width: None,
             height: None,

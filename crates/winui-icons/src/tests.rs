@@ -326,7 +326,12 @@ fn caption_icons_render_crisply_at_ten_points() {
         FluentIcon::ChromeClose,
     ] {
         let spec = icon.spec();
-        assert_eq!(spec.view_box, 24.0, "{} must use the Lucide view box", icon.name());
+        assert_eq!(
+            spec.view_box,
+            24.0,
+            "{} must use the Lucide view box",
+            icon.name()
+        );
         let shape = icon.shape(10.0, Color::WHITE);
         let widths = stroke_widths(&shape);
         assert!(!widths.is_empty(), "{} has no strokes", icon.name());
@@ -403,7 +408,11 @@ fn chevron_size_variants_share_the_lucide_chevron() {
         FluentIcon::ChevronRightMed,
     ] {
         assert!(FluentIcon::ALL.contains(&icon));
-        assert!(icon.lucide().is_some(), "{} must be Lucide-backed", icon.name());
+        assert!(
+            icon.lucide().is_some(),
+            "{} must be Lucide-backed",
+            icon.name()
+        );
         assert!(
             !icon.shape(12.0, Color::WHITE).is_empty(),
             "{} produces an empty shape",
@@ -550,11 +559,28 @@ fn lucide_catalog_is_complete_and_well_formed() {
     assert!(LucideIcon::ALL.len() >= 100);
     let mut names = HashSet::new();
     for icon in LucideIcon::ALL {
-        assert!(names.insert(icon.name()), "duplicate lucide name {}", icon.name());
+        assert!(
+            names.insert(icon.name()),
+            "duplicate lucide name {}",
+            icon.name()
+        );
         let spec = icon.spec();
-        assert_eq!(spec.view_box, 24.0, "{} must use the 24x24 Lucide view box", icon.name());
-        assert!(!spec.primitives.is_empty(), "{} has no primitives", icon.name());
-        assert!(!icon.path_data().is_empty(), "{} has no path data", icon.name());
+        assert_eq!(
+            spec.view_box,
+            24.0,
+            "{} must use the 24x24 Lucide view box",
+            icon.name()
+        );
+        assert!(
+            !spec.primitives.is_empty(),
+            "{} has no primitives",
+            icon.name()
+        );
+        assert!(
+            !icon.path_data().is_empty(),
+            "{} has no path data",
+            icon.name()
+        );
 
         for primitive in spec.primitives {
             let (d, stroked) = primitive_path(primitive);
@@ -628,12 +654,24 @@ fn lucide_icons_produce_non_empty_shapes_at_control_sizes() {
 fn lucide_stroke_scales_with_size() {
     // Nominal width 2 on a 24 view box: at 24 px the stroke is 2.0 pt, at 12 px it is 1.0 pt.
     let large = LucideIcon::Check.shape(24.0, Color::WHITE);
-    assert!(stroke_widths(&large).iter().all(|w| (*w - 2.0).abs() < 0.001));
+    assert!(
+        stroke_widths(&large)
+            .iter()
+            .all(|w| (*w - 2.0).abs() < 0.001)
+    );
     let small = LucideIcon::Check.shape(12.0, Color::WHITE);
-    assert!(stroke_widths(&small).iter().all(|w| (*w - 1.0).abs() < 0.001));
+    assert!(
+        stroke_widths(&small)
+            .iter()
+            .all(|w| (*w - 1.0).abs() < 0.001)
+    );
     // Below the 8 px floor boundary the raw scale applies.
     let tiny = LucideIcon::Check.shape(6.0, Color::WHITE);
-    assert!(stroke_widths(&tiny).iter().all(|w| (*w - 0.5).abs() < 0.001));
+    assert!(
+        stroke_widths(&tiny)
+            .iter()
+            .all(|w| (*w - 0.5).abs() < 0.001)
+    );
 }
 
 #[test]
@@ -660,7 +698,11 @@ fn fluent_lucide_mapping_is_consistent() {
     ];
     for icon in FluentIcon::ALL {
         if BESPOKE.contains(icon) {
-            assert!(icon.lucide().is_none(), "{} should stay bespoke", icon.name());
+            assert!(
+                icon.lucide().is_none(),
+                "{} should stay bespoke",
+                icon.name()
+            );
         } else {
             let lucide = icon
                 .lucide()

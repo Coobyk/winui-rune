@@ -10,8 +10,8 @@ use winui_controls_core::{
 };
 
 use super::{
-    MenuAction, MenuLeading, checkmark_leading, compose_menu_invoke, light_dismiss_layer,
-    menu_entry_lane_count, menu_row, menu_separator, radio_dot,
+    MenuAction, MenuLeading, checkmark_leading, compose_menu_invoke, flyout_transition,
+    light_dismiss_layer, menu_entry_lane_count, menu_row, menu_separator, radio_dot,
 };
 
 type IndexCallback<S> = Rc<dyn Fn(&mut S, usize) + 'static>;
@@ -301,6 +301,7 @@ fn dropdown_surface<S: 'static>(
     surface_flyout(theme)
         .key(menu_key)
         .role("menu")
+        .transition(flyout_transition(Side::Bottom))
         .hit()
         .min_w(metrics.flyout_min_width)
         .max_w(metrics.flyout_max_width)

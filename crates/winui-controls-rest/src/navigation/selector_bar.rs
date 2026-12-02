@@ -1,4 +1,4 @@
-//! WinUI 3 `SelectorBar` with the animated 16 x 3 accent selection pill.
+//! WinUI 3 `SelectorBar` with the animated 4 x 3 accent selection pill.
 
 use rune::{Cursor, El, col, el, row};
 use winui_tokens::{WinUiMetrics, WinUiTheme};
@@ -152,10 +152,10 @@ impl<S: 'static> SelectorBar<S> {
             .child(content);
 
         let pill = if selected {
-            selection_pill_horizontal(&self.theme, 16.0, Some(pill_id))
+            selection_pill_horizontal(&self.theme, 4.0, Some(pill_id))
                 .key(format!("{}-selection-pill", self.key))
         } else {
-            el().size(16.0, 3.0).a11y_hidden()
+            el().size(4.0, 3.0).a11y_hidden()
         };
 
         let button = col()

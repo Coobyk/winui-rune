@@ -40,18 +40,14 @@ fn day_style(theme: &WinUiTheme) -> TextStyle {
     style
 }
 
+/// CalendarView surface chrome: `ControlFillColorInputActive` fill with a
+/// `ControlStrokeColorDefault` 1 px border and `ControlCornerRadius` (4 px) — the native
+/// style does not use the card/elevation surface for the inline calendar.
 fn inline_surface_colors(theme: &WinUiTheme) -> (Color, Color) {
-    if theme.mode.is_dark() || theme.mode.is_high_contrast() {
-        (
-            theme.colors.solid_bg_tertiary,
-            theme.colors.surface_stroke_flyout,
-        )
-    } else {
-        (
-            theme.colors.card_bg_default,
-            theme.colors.card_stroke_default,
-        )
-    }
+    (
+        theme.colors.control_fill_input_active,
+        theme.colors.control_stroke_default,
+    )
 }
 
 /// WinUI 3 `CalendarView` in month display mode.
@@ -247,7 +243,7 @@ impl<S: 'static> CalendarView<S> {
             .center_y()
             .pl(4.0)
             .pr(6.0)
-            .border_sides([0.0, 0.0, 1.0, 0.0], colors.divider_stroke_default)
+            .border_sides([0.0, 0.0, 1.0, 0.0], theme.colors.control_stroke_default)
             .child(header_button)
             .child(spacer())
             .child(up)
@@ -274,7 +270,7 @@ impl<S: 'static> CalendarView<S> {
             .fill(colors.subtle_fill_transparent)
             .hover_fill(colors.subtle_fill_secondary)
             .press_fill(colors.subtle_fill_tertiary)
-            .child(icon.el(12.0, color));
+            .child(icon.el(10.0, color));
         if self.is_disabled() {
             button = button.disabled(true).focusable(false);
         } else {
@@ -388,17 +384,30 @@ impl<S: 'static> CalendarView<S> {
             .color(text_color)
             .align(Align::Center)
             .a11y_hidden();
-        let mut content = col().center().a11y_hidden();
+        let mut content = col().center().pb(4.0).a11y_hidden();
         if let Some(label) = label {
             content = content.child(label);
         }
         content = content.child(number);
 
         let mut children: Vec<El> = Vec::new();
-        if selected && !today {
+        if today && selected {
+            // CalendarViewTodaySelectedInnerBorderBrush: a thin on-accent ring inside the
+            // filled today circle when the selected date is also today.
             children.push(
-                el().size(36.0, 36.0)
-                    .radius(18.0)
+                el().size(28.0, 28.0)
+                    .radius(14.0)
+                    .border(1.0, colors.text_on_accent_primary)
+                    .absolute(5.0, 5.0)
+                    .a11y_hidden(),
+            );
+        } else if selected {
+            // CalendarViewSelectedBorderBrush is a 1.5 px-ish accent ring (CalendarItem
+            // border thickness is 1; the day ring reads slightly heavier) around the day
+            // number, not a filled disc.
+            children.push(
+                el().size(34.0, 34.0)
+                    .radius(17.0)
                     .border(1.5, colors.accent_fill_default)
                     .absolute(2.0, 2.0)
                     .a11y_hidden(),
@@ -420,15 +429,17 @@ impl<S: 'static> CalendarView<S> {
             );
         }
 
+        // CalendarViewDayItem: MinWidth/MinHeight 40 with Margin 1, so the interactive
+        // day disc is a 38 px circle centered in the 40 px slot.
         let mut cell = el()
             .key(key)
             .role("button")
             .label(date.format_long())
             .checked(selected)
             .position_in_set(index + 1, 42)
-            .size(40.0, 40.0)
+            .size(38.0, 38.0)
             .center()
-            .radius(20.0)
+            .radius(19.0)
             .fill(fill)
             .children(children);
         if disabled {
@@ -447,7 +458,7 @@ impl<S: 'static> CalendarView<S> {
                     .hover_motion(Anim::INSTANT, Anim::INSTANT)
                     .press_motion(Anim::INSTANT, Anim::INSTANT);
             }
-            cell = apply_focus_visual(cell, theme, 20.0);
+            cell = apply_focus_visual(cell, theme, 19.0);
             if let Some(select) = self.on_select_date.clone() {
                 cell = cell.on_press(move |s: &mut S| select(s, date));
             }
@@ -458,7 +469,7 @@ impl<S: 'static> CalendarView<S> {
     fn month_grid(&self, theme: &WinUiTheme) -> El {
         let grid = WinUiDate::month_grid(self.display_year, self.display_month);
         let rows = (0..6).map(|week| {
-            row().h(40.0).children((0..7).map(|day| {
+            row().h(40.0).items_center().children((0..7).map(|day| {
                 let index = week * 7 + day;
                 self.day_cell(theme, grid[index], index)
             }))
@@ -488,16 +499,28 @@ impl<S: 'static> CalendarView<S> {
         let radii = WinUiRadii::default();
         let content = self.content(theme);
         let surface = if self.popup {
-            surface_flyout(theme)
+            // Inside a CalendarDatePicker flyout the CalendarView keeps its own
+            // ControlFillColorInputActive panel and ControlStrokeColorDefault border over
+            // the flyout's acrylic presenter (CornerRadius overridden to OverlayCornerRadius).
+            surface_flyout(theme).child(
+                el().w_full()
+                    .h_fit()
+                    .radius(radii.overlay)
+                    .fill(theme.colors.control_fill_input_active)
+                    .border(1.0, theme.colors.control_stroke_default)
+                    .clip_rounded(radii.overlay)
+                    .child(content),
+            )
         } else {
             let (fill, stroke) = inline_surface_colors(theme);
-            el().radius(radii.overlay).fill(fill).border(1.0, stroke)
+            el().w_full()
+                .h_fit()
+                .radius(radii.control)
+                .fill(fill)
+                .border(1.0, stroke)
+                .clip_rounded(radii.control)
+                .child(content)
         };
-        surface
-            .h_fit()
-            .key(self.key)
-            .w(width)
-            .clip_rounded(radii.overlay)
-            .child(content)
+        surface.h_fit().key(self.key).w(width)
     }
 }

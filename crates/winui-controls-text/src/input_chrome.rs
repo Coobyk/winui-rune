@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use rune::{
-    Autofill, Color, Cursor, El, InputMode, Key, RichStyle, TextEdit, Tx, col, el, row, text,
+    Anim, Autofill, Color, Cursor, El, InputMode, Key, RichStyle, TextEdit, Tx, col, el, row, text,
     text_input,
 };
 use winui_icons::FluentIcon;
@@ -301,7 +301,9 @@ impl<S: 'static> TextControl<S> {
                     .press_fill(theme.colors.control_fill_secondary)
                     .hover_group_shared(format!("{key}-input-hover"))
                     .group_focus_within(key.clone())
-                    .group_opacity(1.0 - focus_opacity, 0.0),
+                    .group_opacity(1.0 - focus_opacity, 0.0)
+                    .opacity_motion(Anim::INSTANT)
+                    .group_motion(Anim::INSTANT, Anim::INSTANT),
             );
         }
         frame.push_child(text_control_inset_fill(rest_fill, radii.control));
@@ -312,6 +314,8 @@ impl<S: 'static> TextControl<S> {
                 .fill(theme.colors.control_fill_input_active)
                 .group_focus_within(key.clone())
                 .group_opacity(focus_opacity, 1.0)
+                .opacity_motion(Anim::INSTANT)
+                .group_motion(Anim::INSTANT, Anim::INSTANT)
                 .a11y_hidden();
             frame.push_child(text_control_inset_fill(focus_fill, radii.control));
         }
@@ -369,6 +373,8 @@ impl<S: 'static> TextControl<S> {
                         .fill(theme.colors.accent_fill_default)
                         .group_focus_within(key.clone())
                         .group_opacity(focus_opacity, 1.0)
+                        .opacity_motion(Anim::INSTANT)
+                        .group_motion(Anim::INSTANT, Anim::INSTANT)
                         .a11y_hidden(),
                 );
             }

@@ -249,8 +249,8 @@ fn status_controls_have_winui_geometry_across_light_dark_custom_accent_and_high_
         ] {
             assert_size(rect(&rt, key), 200.0, 3.0);
         }
-        assert_size(rect(&rt, "progress-indeterminate-pulse-a"), 70.0, 3.0);
-        assert_size(rect(&rt, "progress-indeterminate-pulse-b"), 70.0, 3.0);
+        assert_size(rect(&rt, "progress-indeterminate-pulse-a"), 80.0, 3.0);
+        assert_size(rect(&rt, "progress-indeterminate-pulse-b"), 120.0, 3.0);
         assert_size(rect(&rt, "ring-determinate"), 32.0, 32.0);
         assert_size(rect(&rt, "ring-indeterminate"), 32.0, 32.0);
         assert_size(rect(&rt, "person-initials"), 72.0, 72.0);
@@ -261,22 +261,25 @@ fn status_controls_have_winui_geometry_across_light_dark_custom_accent_and_high_
 
         let informational = element(&rt, "info-informational");
         assert_eq!(informational.role, "status");
-        assert_color_close(informational.fill, theme.colors.system_attention_bg);
+        assert_color_close(
+            element(&rt, "info-informational-surface").fill,
+            theme.colors.system_attention_bg,
+        );
         assert_color_close(
             informational.border_color.unwrap_or(Color::TRANSPARENT),
             theme.colors.card_stroke_default,
         );
         assert_eq!(element(&rt, "info-error").role, "alert");
         assert_color_close(
-            element(&rt, "info-success").fill,
+            element(&rt, "info-success-surface").fill,
             theme.colors.system_success_bg,
         );
         assert_color_close(
-            element(&rt, "info-warning").fill,
+            element(&rt, "info-warning-surface").fill,
             theme.colors.system_caution_bg,
         );
         assert_color_close(
-            element(&rt, "info-error").fill,
+            element(&rt, "info-error-surface").fill,
             theme.colors.system_critical_bg,
         );
         let close = element(&rt, "info-informational-close");
@@ -290,7 +293,7 @@ fn status_controls_have_winui_geometry_across_light_dark_custom_accent_and_high_
         let close_rect = rect(&rt, "info-informational-close");
         assert_near(
             severity_icon_rect[0],
-            bar_rect[0] + 16.0,
+            bar_rect[0] + 17.0,
             "InfoBar left padding",
         );
         assert_near(
@@ -305,7 +308,7 @@ fn status_controls_have_winui_geometry_across_light_dark_custom_accent_and_high_
         );
         assert_near(
             close_rect[0] + close_rect[2],
-            bar_rect[0] + bar_rect[2],
+            bar_rect[0] + bar_rect[2] - 1.0,
             "InfoBar close trailing edge",
         );
         let title_rect = rect(&rt, "info-informational-title");
@@ -372,7 +375,7 @@ fn status_controls_have_winui_geometry_across_light_dark_custom_accent_and_high_
             .text_style
             .expect("badge value typography");
         assert_eq!(value_style.size, 11.0);
-        assert_eq!(value_style.weight, 600.0);
+        assert_eq!(value_style.weight, 400.0);
         assert_eq!(element(&rt, "progress-determinate").role, "progressbar");
         assert_eq!(element(&rt, "ring-determinate").role, "progressbar");
         assert_eq!(element(&rt, "person-initials").role, "image");
@@ -455,24 +458,27 @@ fn progressbar_indeterminate_hides_track_and_uses_winui_cycle_timing() {
     assert_eq!(progressbar_track_opacity(ProgressState::Paused(0.5)), 1.0);
     assert_eq!(progressbar_track_opacity(ProgressState::Error(0.5)), 1.0);
 
+    // WinUI's template settings: pulse A is 40% of the track translating
+    // -100%..+300% of its own width (-0.4..+1.2 track fractions); pulse B is
+    // 60% translating -150%..+166% (-0.9..+0.996 track fractions).
     let (first_start, second_start) = pulse_positions(0.0);
-    assert_eq!(first_start, -0.35);
-    assert_eq!(second_start, -0.35);
+    assert_eq!(first_start, -0.4);
+    assert_near(second_start, -0.9, "second pulse start");
 
     // At 0.75 s the first pulse is halfway through its eased 1.5 s travel,
     // while the second pulse is still waiting at its offscreen start.
     let (first_mid, second_waiting) = pulse_positions(0.375);
-    assert_near(first_mid, 0.325, "first pulse midpoint");
-    assert_eq!(second_waiting, -0.35);
+    assert_near(first_mid, 0.4, "first pulse midpoint");
+    assert_near(second_waiting, -0.9, "second pulse waiting");
 
     // At 1.5 s the first pulse has reached the end and holds there; the second
     // is partway through its own eased sweep. Both finish together at 2.0 s.
     let (first_end, second_moving) = pulse_positions(0.75);
-    assert_near(first_end, 1.0, "first pulse end");
-    assert!(second_moving > -0.35 && second_moving < 1.0);
+    assert_near(first_end, 1.2, "first pulse end");
+    assert!(second_moving > -0.9 && second_moving < 1.0);
     let (first_done, second_done) = pulse_positions(1.0);
-    assert_near(first_done, 1.0, "first pulse cycle end");
-    assert_near(second_done, 1.0, "second pulse cycle end");
+    assert_near(first_done, 1.2, "first pulse cycle end");
+    assert_near(second_done, 0.996, "second pulse cycle end");
 }
 
 #[test]

@@ -50,14 +50,13 @@ impl<S: 'static> BreadcrumbBar<S> {
             .key(self.key.clone())
             .h(26.0)
             .center_y()
-            .gap(2.0)
             .role("navigation");
 
         for (index, item) in self.items.iter().enumerate() {
             let current = index + 1 == self.items.len();
             if index > 0 {
                 bar.push_child(
-                    el().size(16.0, 20.0)
+                    el().size(17.0, 20.0)
                         .center()
                         .child(FluentIcon::ChevronRight.el(10.0, self.theme.colors.text_secondary))
                         .a11y_hidden(),

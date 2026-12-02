@@ -7,8 +7,9 @@ use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, control_elevation_border};
 
 use winui_controls_core::primitives::{
-    apply_control_state, apply_control_state_instant, apply_focus_visual,
-    apply_interactive_elevation_border, control_micro_motion, surface_flyout,
+    apply_control_state, apply_focus_visual, apply_interactive_elevation_border,
+    bind_interaction_fill, control_micro_motion, interaction_fill, surface_flyout,
+    wire_interaction_fill,
 };
 use winui_controls_core::{ControlState, OverlayLayer};
 
@@ -60,39 +61,44 @@ fn selector_row<S: 'static>(
     } else {
         c.text_primary
     };
+    // LoopingSelectorItem: the 40 px item slot is inset by the 4,2,4,2 item margin, and the
+    // state fill lives on the inner Root grid (inset another 4,2). Selected items keep
+    // SubtleFillColorSecondary as their base fill — the accent highlight band and the
+    // on-accent text tint are a separate overlay, not the item state. All native state
+    // changes here are discrete ObjectAnimationUsingKeyFrames, so they are instant.
+    let interaction = interaction_fill(
+        &format!("{key}-bg"),
+        if selected {
+            c.subtle_fill_secondary
+        } else {
+            c.subtle_fill_transparent
+        },
+        c.subtle_fill_secondary,
+        c.subtle_fill_tertiary,
+    );
     let mut row = el()
         .key(key)
         .role("option")
         .label(label.clone())
         .checked(selected)
-        .w_full()
         .h(40.0)
+        .mx(4.0)
+        .my(2.0)
         .center()
-        .radius(4.0)
         .hit()
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
+        .press_color(c.text_secondary)
+        .child(bind_interaction_fill(
+            el().pin(Some(4.0), Some(2.0), Some(4.0), Some(2.0))
+                .radius(4.0)
+                .a11y_hidden(),
+            &interaction,
+            true,
+        ))
         .child(row_text(label, ink, theme));
-    row = if selected {
-        apply_control_state_instant(
-            row,
-            ControlState::Rest,
-            c.subtle_fill_transparent,
-            c.accent_aa_fill_secondary,
-            c.accent_aa_fill_tertiary,
-            c.subtle_fill_transparent,
-        )
-    } else {
-        apply_control_state(
-            row,
-            ControlState::Rest,
-            c.subtle_fill_transparent,
-            c.subtle_fill_secondary,
-            c.subtle_fill_tertiary,
-            c.subtle_fill_transparent,
-        )
-    };
+    row = wire_interaction_fill::<S>(row, interaction);
     row = apply_focus_visual(row, theme, 4.0);
     row.on_press(move |s: &mut S| press(s))
 }
@@ -105,7 +111,9 @@ struct SelectorOption<S> {
 
 fn highlight_band(key: String, theme: &WinUiTheme) -> El {
     el().key(key)
-        .pin(Some(4.0), Some(80.0), Some(4.0), None)
+        // Selector columns are 220 px tall (5 items at the 44 px LoopingSelectorItem
+        // pitch), so the 40 px band centers at y = 90.
+        .pin(Some(4.0), Some(90.0), Some(4.0), None)
         .h(40.0)
         .radius(4.0)
         .fill(theme.colors.accent_aa_fill_default)
@@ -133,8 +141,9 @@ fn looping_selector_column<S: 'static>(
         if (index == selected_index && offset != 0) || used_indices.contains(&index) {
             rows.push(
                 el().key(format!("{key}-empty-{position}"))
-                    .w_full()
                     .h(40.0)
+                    .mx(4.0)
+                    .my(2.0)
                     .a11y_hidden(),
             );
         } else {
@@ -150,11 +159,15 @@ fn looping_selector_column<S: 'static>(
         }
     }
 
+    // LoopingSelectorItem pitch is ItemHeight(40) + Margin(4,2,4,2) = 44 px; five visible
+    // slots make the 220 px selector area. The 4,2,4,2 item margin lives on each row so
+    // the column keeps its exact star width (132*:78*:78* in the flyout presenter).
     col()
         .key(key)
         .grow(weight)
         .min_w(0.0)
-        .h(200.0)
+        .h(220.0)
+        .items_stretch()
         .children(rows)
 }
 
@@ -327,7 +340,16 @@ impl<S: 'static> DatePicker<S> {
         segment.child(content)
     }
 
+    /// Trigger spacer rectangles use `ControlStrokeColorDefault`; the flyout's use
+    /// `DividerStrokeColorDefault` (DatePickerSpacerFill vs DatePickerFlyoutPresenterSpacerFill).
     fn divider(theme: &WinUiTheme) -> El {
+        el().w(1.0)
+            .h_full()
+            .fill(theme.colors.control_stroke_default)
+            .a11y_hidden()
+    }
+
+    fn popup_divider(theme: &WinUiTheme) -> El {
         el().w(1.0)
             .h_full()
             .fill(theme.colors.divider_stroke_default)
@@ -403,13 +425,13 @@ impl<S: 'static> DatePicker<S> {
         row()
             .key(key_suffix(&self.key, "selector-columns"))
             .w_full()
-            .h(200.0)
+            .h(220.0)
             .children([
                 highlight_band(key_suffix(&self.key, "highlight-band"), theme),
                 month,
-                Self::divider(theme),
+                Self::popup_divider(theme),
                 day,
-                Self::divider(theme),
+                Self::popup_divider(theme),
                 year,
             ])
     }
@@ -543,6 +565,9 @@ impl<S: 'static> DatePicker<S> {
             theme.colors.control_stroke_default,
         );
         trigger = apply_focus_visual(trigger, theme, radii.control);
+        // DatePickerButtonForegroundPressed is TextFillColorSecondary: pressed trigger text
+        // dims even though the resting text is already primary.
+        trigger = trigger.press_color(theme.colors.text_secondary);
         if !disabled {
             if let Some(toggle) = self.on_toggle.clone() {
                 trigger = trigger.on_press(move |s: &mut S| toggle(s));

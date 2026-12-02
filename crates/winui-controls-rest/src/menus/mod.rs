@@ -10,7 +10,10 @@
 
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, Shape, canvas, el, row};
+use rune::{
+    Color, Cursor, Edge, Effect, El, Reveal, Shape, Side, Spring, SpringPair, Transition, Vec2,
+    canvas, el, row,
+};
 use winui_icons::FluentIcon;
 use winui_tokens::{EdgeInsets, WinUiMetrics, WinUiTheme};
 
@@ -74,6 +77,51 @@ pub(crate) fn light_dismiss_layer<S: 'static>(
         layer = layer.on_press(move |s: &mut S| on_dismiss(s));
     }
     layer
+}
+
+/// WinUI 1.8 flyout-family entrance (`MenuPopupThemeTransition` / `PopupThemeTransition`).
+///
+/// On open the surface wipes out from the anchor edge: the content translates `ClosedRatio`
+/// of its own size toward the anchor while a soft clip window reveals it, producing a 250 ms
+/// `cubic-bezier(0,0,0,1)` grow — `ClosedRatio` is 0.5 for vertical placements and 0.67 for
+/// horizontal submenu flights. The light-dismiss overlay fades over the first ~83 ms. On close
+/// there is no travel — the whole surface fades out over 83 ms. `side` is the edge the surface
+/// is placed on; the reveal hides behind the anchor edge and grows toward `side`.
+pub(crate) fn flyout_transition(side: Side) -> Transition {
+    let (edge, toward_anchor) = match side {
+        Side::Top => (Edge::Bottom, Vec2::new(0.0, 0.5)),
+        Side::Bottom => (Edge::Top, Vec2::new(0.0, -0.5)),
+        Side::Left => (Edge::Trailing, Vec2::new(0.67, 0.0)),
+        Side::Right => (Edge::Leading, Vec2::new(-0.67, 0.0)),
+    };
+    let wipe = Effect {
+        reveal: Some(Reveal { edge, feather: 1.5 }),
+        offset_fraction: toward_anchor,
+        ..Effect::IDENTITY
+    };
+    Transition {
+        insertion: Effect {
+            opacity: 0.0,
+            opacity_window: (0.0, 0.33),
+            ..wipe
+        },
+        removal: Effect {
+            opacity: 0.0,
+            ..Effect::IDENTITY
+        },
+        pop_layout: true,
+        springs: SpringPair::new(Spring::new(0.25, 0.0), Spring::new(0.083, 0.0)),
+    }
+}
+
+/// Fast opacity-only transition for surfaces whose WinUI template animates just the
+/// `OpeningOpacityStoryboard`/`ClosingOpacityStoryboard` (e.g. `CommandBarFlyout`'s expanded
+/// secondary section): 83 ms both ways, no travel.
+pub(crate) fn opacity_transition_83ms() -> Transition {
+    Transition::opacity().springs(SpringPair::new(
+        Spring::new(0.083, 0.0),
+        Spring::new(0.083, 0.0),
+    ))
 }
 
 fn pad_insets(element: El, insets: EdgeInsets) -> El {

@@ -11,7 +11,8 @@ use winui_controls_core::{ControlState, IconSource, OverlayLayer, surface_flyout
 use super::app_bar::{AppBarButton, AppBarSeparator, AppBarToggleButton, LabelPosition};
 use super::{
     MenuAction, MenuLeading, MenuToggleAction, checkmark_leading, compose_menu_invoke,
-    light_dismiss_layer, menu_entry_lane_count, menu_row, menu_separator,
+    flyout_transition, light_dismiss_layer, menu_entry_lane_count, menu_row, menu_separator,
+    opacity_transition_83ms,
 };
 
 /// One command hosted by a [`CommandBar`] or [`CommandBarFlyout`].
@@ -329,6 +330,7 @@ fn overflow_menu_surface<S: 'static>(
     surface_flyout(theme)
         .key(menu_key)
         .role("menu")
+        .transition(flyout_transition(Side::Bottom))
         .hit()
         .min_w(160.0)
         .max_w(metrics.flyout_max_width)
@@ -644,6 +646,7 @@ impl<S: 'static> CommandBarFlyout<S> {
             primary_commands,
             secondary_commands,
             expanded,
+            side,
             close_on_invoke,
             on_expand_toggle,
             on_dismiss,
@@ -709,7 +712,10 @@ impl<S: 'static> CommandBarFlyout<S> {
                 .map(command_leading_lanes)
                 .max()
                 .unwrap_or(0);
-            let mut secondary_list = col().key(format!("{menu_key}-items")).w_full();
+            let mut secondary_list = col()
+                .key(format!("{menu_key}-items"))
+                .w_full()
+                .transition(opacity_transition_83ms());
             for (index, command) in secondary_commands.into_iter().enumerate() {
                 secondary_list.push_child(overflow_entry(
                     command,
@@ -727,6 +733,7 @@ impl<S: 'static> CommandBarFlyout<S> {
         surface_flyout(&theme)
             .key(key)
             .role("toolbar")
+            .transition(flyout_transition(side))
             .hit()
             .py(2.0)
             .child(content)

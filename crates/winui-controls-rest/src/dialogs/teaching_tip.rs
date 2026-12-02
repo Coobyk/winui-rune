@@ -1,6 +1,9 @@
 //! WinUI 3 TeachingTip with hero content, close affordance, actions, and directional tail.
 
-use rune::{Align, Cursor, El, LineCap, ScrollSpec, Shape, Side, Transition, canvas, col, el, row};
+use rune::{
+    Align, Cursor, El, LineCap, ScrollSpec, Shape, Side, Spring, SpringPair, Transition, canvas,
+    col, el, row,
+};
 use winui_icons::FluentIcon;
 use winui_tokens::{ElevationLevel, WinUiMetrics, WinUiTheme};
 
@@ -229,7 +232,14 @@ impl<S: 'static> TeachingTip<S> {
             .border(1.0, theme.colors.surface_stroke_default)
             .hit()
             .on_press(|_: &mut S| {})
-            .transition(Transition::opacity().combined(Transition::scale(0.96)));
+            .transition(
+                Transition::opacity()
+                    .combined(Transition::scale(0.96))
+                    .springs(SpringPair::new(
+                        Spring::new(0.25, 0.0),
+                        Spring::new(0.167, 0.0),
+                    )),
+            );
         card = apply_elevation_shadow(card, &theme, ElevationLevel::Flyout);
 
         if let Some(hero) = self.hero_content {

@@ -7,8 +7,9 @@ use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, control_elevation_border};
 
 use winui_controls_core::primitives::{
-    apply_control_state, apply_control_state_instant, apply_focus_visual,
-    apply_interactive_elevation_border, control_micro_motion, surface_flyout,
+    apply_control_state, apply_focus_visual, apply_interactive_elevation_border,
+    bind_interaction_fill, control_micro_motion, interaction_fill, surface_flyout,
+    wire_interaction_fill,
 };
 use winui_controls_core::{ControlState, OverlayLayer};
 
@@ -47,49 +48,54 @@ fn selector_row<S: 'static>(
     press: Act<S>,
 ) -> El {
     let c = &theme.colors;
+    let ink = if selected {
+        c.text_on_accent_aa_primary
+    } else {
+        c.text_primary
+    };
+    // LoopingSelectorItem: the 40 px item slot is inset by the 4,2,4,2 item margin, and the
+    // state fill lives on the inner Root grid. Selected items keep SubtleFillColorSecondary
+    // as their base fill — the accent band and on-accent text tint are a separate overlay.
+    // Native state changes are discrete keyframes, so they apply instantly.
+    let interaction = interaction_fill(
+        &format!("{key}-bg"),
+        if selected {
+            c.subtle_fill_secondary
+        } else {
+            c.subtle_fill_transparent
+        },
+        c.subtle_fill_secondary,
+        c.subtle_fill_tertiary,
+    );
     let mut row = el()
         .key(key)
         .role("option")
         .label(label.clone())
         .checked(selected)
-        .w_full()
         .h(40.0)
+        .mx(4.0)
+        .my(2.0)
         .center()
-        .radius(4.0)
         .hit()
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
+        .press_color(c.text_secondary)
+        .child(bind_interaction_fill(
+            el().pin(Some(4.0), Some(2.0), Some(4.0), Some(2.0))
+                .radius(4.0)
+                .a11y_hidden(),
+            &interaction,
+            true,
+        ))
         .child(
             text(label)
                 .font(theme.typeface().body)
-                .color(if selected {
-                    c.text_on_accent_aa_primary
-                } else {
-                    c.text_primary
-                })
+                .color(ink)
                 .align(Align::Center)
                 .a11y_hidden(),
         );
-    row = if selected {
-        apply_control_state_instant(
-            row,
-            ControlState::Rest,
-            c.subtle_fill_transparent,
-            c.accent_aa_fill_secondary,
-            c.accent_aa_fill_tertiary,
-            c.subtle_fill_transparent,
-        )
-    } else {
-        apply_control_state(
-            row,
-            ControlState::Rest,
-            c.subtle_fill_transparent,
-            c.subtle_fill_secondary,
-            c.subtle_fill_tertiary,
-            c.subtle_fill_transparent,
-        )
-    };
+    row = wire_interaction_fill::<S>(row, interaction);
     row = apply_focus_visual(row, theme, 4.0);
     row.on_press(move |s: &mut S| press(s))
 }
@@ -102,7 +108,9 @@ struct SelectorOption<S> {
 
 fn highlight_band(key: String, theme: &WinUiTheme) -> El {
     el().key(key)
-        .pin(Some(4.0), Some(80.0), Some(4.0), None)
+        // Selector columns are 220 px tall (5 items at the 44 px LoopingSelectorItem
+        // pitch), so the 40 px band centers at y = 90.
+        .pin(Some(4.0), Some(90.0), Some(4.0), None)
         .h(40.0)
         .radius(4.0)
         .fill(theme.colors.accent_aa_fill_default)
@@ -130,8 +138,9 @@ fn looping_selector_column<S: 'static>(
         if (index == selected_index && offset != 0) || used_indices.contains(&index) {
             rows.push(
                 el().key(format!("{key}-empty-{position}"))
-                    .w_full()
                     .h(40.0)
+                    .mx(4.0)
+                    .my(2.0)
                     .a11y_hidden(),
             );
         } else {
@@ -147,11 +156,15 @@ fn looping_selector_column<S: 'static>(
         }
     }
 
+    // LoopingSelectorItem pitch is ItemHeight(40) + Margin(4,2,4,2) = 44 px; five visible
+    // slots make the 220 px selector area. The item margin lives on each row so the
+    // column keeps its exact star width.
     col()
         .key(key)
         .grow(weight)
         .min_w(0.0)
-        .h(200.0)
+        .h(220.0)
+        .items_stretch()
         .children(rows)
 }
 
@@ -331,7 +344,16 @@ impl<S: 'static> TimePicker<S> {
         )
     }
 
+    /// Trigger spacer rectangles use `ControlStrokeColorDefault`; the flyout's use
+    /// `DividerStrokeColorDefault` (TimePickerSpacerFill vs TimePickerFlyoutPresenterSpacerFill).
     fn divider(theme: &WinUiTheme) -> El {
+        el().w(1.0)
+            .h_full()
+            .fill(theme.colors.control_stroke_default)
+            .a11y_hidden()
+    }
+
+    fn popup_divider(theme: &WinUiTheme) -> El {
         el().w(1.0)
             .h_full()
             .fill(theme.colors.divider_stroke_default)
@@ -399,15 +421,15 @@ impl<S: 'static> TimePicker<S> {
         let mut columns = vec![
             highlight_band(key_suffix(&self.key, "highlight-band"), theme),
             hour,
-            Self::divider(theme),
+            Self::popup_divider(theme),
             minute,
         ];
 
         if !self.use_24_hour {
-            columns.push(Self::divider(theme));
+            columns.push(Self::popup_divider(theme));
             columns.push(looping_selector_column::<S>(
                 key_suffix(&self.key, "period-scroll"),
-                0.8,
+                1.0,
                 2,
                 if pending.is_pm() { 1 } else { 0 },
                 theme,
@@ -425,7 +447,7 @@ impl<S: 'static> TimePicker<S> {
         row()
             .key(key_suffix(&self.key, "selector-columns"))
             .w_full()
-            .h(200.0)
+            .h(220.0)
             .children(columns)
     }
 
@@ -503,7 +525,9 @@ impl<S: 'static> TimePicker<S> {
         let period = time
             .map(|t| if t.is_pm() { "PM" } else { "AM" }.into())
             .unwrap_or_default();
-        let weight = if self.use_24_hour { 1.0 } else { 0.85 };
+        // The trigger's three columns are all Width="*" in the native template, so hour,
+        // minute, and AM/PM share the width equally in both 12- and 24-hour modes.
+        let weight = 1.0;
         let mut parts = vec![
             Self::segment(
                 hour,
@@ -533,7 +557,7 @@ impl<S: 'static> TimePicker<S> {
                 period,
                 "AM",
                 time.is_some(),
-                0.8,
+                1.0,
                 false,
                 theme,
                 disabled,
@@ -575,6 +599,8 @@ impl<S: 'static> TimePicker<S> {
             theme.colors.control_stroke_default,
         );
         trigger = apply_focus_visual(trigger, theme, radii.control);
+        // TimePickerButtonForegroundPressed is TextFillColorSecondary.
+        trigger = trigger.press_color(theme.colors.text_secondary);
         if !disabled {
             if let Some(toggle) = self.on_toggle.clone() {
                 trigger = trigger.on_press(move |s: &mut S| toggle(s));

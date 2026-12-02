@@ -4,14 +4,14 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Drag, El, Key, KeyEvent, Phase, Shape, Tx, canvas_with, col, el, row, spacer,
-    text,
+    Align, Color, Cursor, Drag, El, Key, KeyEvent, Phase, Shape, Side, Tx, canvas_with, col, el,
+    row, spacer, text,
 };
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiRadii, WinUiTheme};
+use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme};
 
-use winui_controls_core::ControlState;
 use winui_controls_core::primitives::{apply_control_state, apply_focus_visual, surface_flyout};
+use winui_controls_core::{ControlState, OverlayLayer};
 
 type Press<S> = Rc<dyn Fn(&mut S) + 'static>;
 type ValueChanged<S> = Rc<dyn Fn(&mut S, f32) + 'static>;
@@ -79,6 +79,11 @@ fn timeline_accent(theme: &WinUiTheme) -> Color {
     }
 }
 
+/// MediaSlider metrics match the Slider control: a 4 px `ControlStrongFillColorDefault`
+/// track (radius 2) with an `AccentFillColorDefault` played segment, and a thumb whose
+/// layout box is 18 px wide — a 22 px solid circle carrying a ~10 px accent inner disc
+/// (the Slider's 12 px ellipse at its 0.86 rest scale). The thumb's hover/pressed inner
+/// scale animation is a documented gap: the canvas cannot observe interaction state.
 fn seek_shape(
     size: [f32; 2],
     theme: &WinUiTheme,
@@ -86,10 +91,12 @@ fn seek_shape(
     buffered: f32,
     enabled: bool,
 ) -> Shape {
+    let metrics = WinUiMetrics::default();
     let width = size[0].max(0.0);
     let height = size[1].max(0.0);
-    let thumb = 12.0;
-    let track_height = 3.0;
+    let thumb = metrics.slider_thumb_width;
+    let track_height = metrics.slider_track_height;
+    let track_radius = track_height * 0.5;
     let track_y = (height - track_height) * 0.5;
     let travel = (width - thumb).max(0.0);
     let played_x = thumb * 0.5 + clamp01(played) * travel;
@@ -102,8 +109,10 @@ fn seek_shape(
     let base = if theme.mode.is_high_contrast() {
         theme.colors.control_strong_fill_default.alpha(0.45)
     } else {
-        theme.colors.control_alt_fill_quarternary
+        theme.colors.control_strong_fill_default
     };
+    // Buffered media has no Slider analog; keep it as a stronger tint of the resting
+    // track so played/buffered/base stay distinguishable.
     let buffered_color = if enabled {
         theme.colors.control_strong_fill_default.alpha(0.55)
     } else {
@@ -112,13 +121,13 @@ fn seek_shape(
     let center_y = height * 0.5;
 
     let mut shape = Shape::new()
-        .rounded_rect([0.0, track_y, width, track_height], 1.5, base)
+        .rounded_rect([0.0, track_y, width, track_height], track_radius, base)
         .rounded_rect(
             [0.0, track_y, buffered_x, track_height],
-            1.5,
+            track_radius,
             buffered_color,
         )
-        .rounded_rect([0.0, track_y, played_x, track_height], 1.5, accent);
+        .rounded_rect([0.0, track_y, played_x, track_height], track_radius, accent);
 
     let thumb_fill = if enabled {
         theme.colors.control_solid_fill_default
@@ -127,24 +136,25 @@ fn seek_shape(
     };
     shape = shape
         .rounded_rect(
-            [played_x - thumb * 0.5, center_y - thumb * 0.5, thumb, thumb],
-            thumb * 0.5,
+            [played_x - 11.0, center_y - 11.0, 22.0, 22.0],
+            11.0,
             theme.colors.control_stroke_default,
         )
         .rounded_rect(
-            [played_x - 5.0, center_y - 5.0, 10.0, 10.0],
-            5.0,
+            [played_x - 11.0, center_y - 11.0, 22.0, 22.0],
+            10.0,
             thumb_fill,
         )
-        .rounded_rect([played_x - 3.0, center_y - 3.0, 6.0, 6.0], 3.0, accent);
+        .rounded_rect([played_x - 5.15, center_y - 5.15, 10.3, 10.3], 5.15, accent);
     shape
 }
 
 fn volume_shape(size: [f32; 2], theme: &WinUiTheme, volume: f32, enabled: bool) -> Shape {
+    let metrics = WinUiMetrics::default();
     let width = size[0].max(0.0);
     let height = size[1].max(0.0);
-    let thumb = 10.0;
-    let track_height = 2.0;
+    let thumb = metrics.slider_thumb_width;
+    let track_height = metrics.slider_track_height;
     let y = (height - track_height) * 0.5;
     let travel = (width - thumb).max(0.0);
     let center_x = thumb * 0.5 + clamp01(volume) * travel;
@@ -155,23 +165,29 @@ fn volume_shape(size: [f32; 2], theme: &WinUiTheme, volume: f32, enabled: bool) 
         theme.colors.accent_fill_disabled
     };
     let track = if enabled {
-        theme.colors.control_strong_fill_default.alpha(0.45)
+        theme.colors.control_strong_fill_default
     } else {
         theme.colors.control_strong_fill_disabled
     };
+    let thumb_fill = if enabled {
+        theme.colors.control_solid_fill_default
+    } else {
+        theme.colors.control_fill_disabled
+    };
     Shape::new()
-        .rounded_rect([0.0, y, width, track_height], 1.0, track)
-        .rounded_rect([0.0, y, center_x, track_height], 1.0, accent)
+        .rounded_rect([0.0, y, width, track_height], track_height * 0.5, track)
+        .rounded_rect([0.0, y, center_x, track_height], track_height * 0.5, accent)
         .rounded_rect(
-            [center_x - thumb * 0.5, center_y - thumb * 0.5, thumb, thumb],
-            thumb * 0.5,
-            if enabled {
-                theme.colors.control_solid_fill_default
-            } else {
-                theme.colors.control_fill_disabled
-            },
+            [center_x - 11.0, center_y - 11.0, 22.0, 22.0],
+            11.0,
+            theme.colors.control_stroke_default,
         )
-        .rounded_rect([center_x - 3.0, center_y - 3.0, 6.0, 6.0], 3.0, accent)
+        .rounded_rect(
+            [center_x - 11.0, center_y - 11.0, 22.0, 22.0],
+            10.0,
+            thumb_fill,
+        )
+        .rounded_rect([center_x - 5.15, center_y - 5.15, 10.3, 10.3], 5.15, accent)
 }
 
 fn transport_button<S: 'static>(
@@ -235,9 +251,27 @@ fn transport_button<S: 'static>(
     button
 }
 
-fn drag_fraction(d: &Drag, thumb: f32) -> f32 {
+/// Slider-parity drag math: on press-down the grab offset between the pointer and the
+/// thumb center is stored in `d.data`; when the press lands inside the thumb's hit half,
+/// the value does not jump — the thumb just follows the pointer delta.
+fn fraction_from_drag(d: &Drag, thumb: f32) -> f32 {
     let travel = (d.w - thumb).max(1.0);
-    clamp01((d.x - thumb * 0.5) / travel)
+    clamp01((d.x - d.data - thumb * 0.5) / travel)
+}
+
+fn thumb_center_x(d: &Drag, thumb: f32, fraction: f32) -> f32 {
+    thumb * 0.5 + fraction * (d.w - thumb).max(0.0)
+}
+
+fn prepare_drag_grab(d: &mut Drag, thumb: f32, fraction: f32) -> bool {
+    let center = thumb_center_x(d, thumb, fraction);
+    if (d.x - center).abs() <= thumb * 0.5 {
+        d.data = d.x - center;
+        false
+    } else {
+        d.data = 0.0;
+        true
+    }
 }
 
 fn seek_control<S: 'static>(
@@ -275,12 +309,19 @@ fn seek_control<S: 'static>(
 
     if enabled {
         if let Some(seek) = on_seek.clone() {
+            let played_now = played;
             control = control.on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
-                if d.phase == Phase::Up && d.cancelled() {
+                if d.cancelled() {
                     return;
                 }
+                if d.phase == Phase::Down {
+                    if !prepare_drag_grab(d, 18.0, played_now) {
+                        tx.live_only();
+                        return;
+                    }
+                }
                 tx.instant();
-                seek(s, drag_fraction(d, 12.0) * duration);
+                seek(s, fraction_from_drag(d, 18.0) * duration);
             });
         }
         if let Some(seek) = on_seek.clone() {
@@ -330,23 +371,26 @@ fn volume_control<S: 'static>(
     theme: &WinUiTheme,
     volume: f32,
     enabled: bool,
+    size: Option<(f32, f32)>,
     on_change: Option<ValueChanged<S>>,
 ) -> El {
     let volume = clamp01(volume);
     let theme_copy = *theme;
-    let visual = canvas_with(move |size, _scale| volume_shape(size, &theme_copy, volume, enabled))
-        .key(key_suffix(&key, "visual"))
-        .w_full()
-        .h_full()
-        .a11y_hidden();
+    let visual =
+        canvas_with(move |size_px, _scale| volume_shape(size_px, &theme_copy, volume, enabled))
+            .key(key_suffix(&key, "visual"))
+            .w_full()
+            .h_full()
+            .a11y_hidden();
 
+    let (w, h) = size.unwrap_or((100.0, 32.0));
     let mut control = el()
         .key(key)
         .role("slider")
         .label("Volume")
         .range_value(f64::from(volume), 0.0, 1.0)
         .range_step(0.05)
-        .size(100.0, 18.0)
+        .size(w, h)
         .hit()
         .focusable(enabled)
         .cursor(Cursor::Pointer)
@@ -355,12 +399,17 @@ fn volume_control<S: 'static>(
 
     if enabled {
         if let Some(change) = on_change.clone() {
+            let volume_now = volume;
             control = control.on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
-                if d.phase == Phase::Up && d.cancelled() {
+                if d.cancelled() {
+                    return;
+                }
+                if d.phase == Phase::Down && !prepare_drag_grab(d, 18.0, volume_now) {
+                    tx.live_only();
                     return;
                 }
                 tx.instant();
-                change(s, drag_fraction(d, 10.0));
+                change(s, fraction_from_drag(d, 18.0));
             });
         }
         if let Some(change) = on_change.clone() {
@@ -421,6 +470,7 @@ pub struct MediaTransportControls<S> {
     disabled: bool,
     show_volume: bool,
     show_stop: bool,
+    volume_open: bool,
     on_play_pause: Option<Press<S>>,
     on_previous: Option<Press<S>>,
     on_next: Option<Press<S>>,
@@ -430,6 +480,7 @@ pub struct MediaTransportControls<S> {
     on_seek: Option<ValueChanged<S>>,
     on_fullscreen: Option<Press<S>>,
     on_more: Option<Press<S>>,
+    on_toggle_volume_flyout: Option<Press<S>>,
 }
 
 impl<S: 'static> MediaTransportControls<S> {
@@ -448,6 +499,7 @@ impl<S: 'static> MediaTransportControls<S> {
             disabled: false,
             show_volume: true,
             show_stop: true,
+            volume_open: false,
             on_play_pause: None,
             on_previous: None,
             on_next: None,
@@ -457,6 +509,7 @@ impl<S: 'static> MediaTransportControls<S> {
             on_seek: None,
             on_fullscreen: None,
             on_more: None,
+            on_toggle_volume_flyout: None,
         }
     }
 
@@ -540,6 +593,13 @@ impl<S: 'static> MediaTransportControls<S> {
         self
     }
 
+    /// Whether the native volume flyout (anchored above the mute button) is open. Only
+    /// takes effect in [`Self::build_with_overlays`]; `build` has no overlay layer.
+    pub fn volume_open(mut self, open: bool) -> Self {
+        self.volume_open = open;
+        self
+    }
+
     pub fn on_play_pause(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_play_pause = Some(Rc::new(f));
         self
@@ -585,7 +645,27 @@ impl<S: 'static> MediaTransportControls<S> {
         self
     }
 
+    /// Called when the mute/volume button is pressed in overlay mode — the native
+    /// `VolumeMuteButton` opens `VolumeFlyout` rather than toggling mute directly.
+    pub fn on_toggle_volume_flyout(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.on_toggle_volume_flyout = Some(Rc::new(f));
+        self
+    }
+
+    /// Builds without an overlay layer: the volume slider renders inline as a fallback.
+    /// Prefer [`Self::build_with_overlays`] for the native volume-flyout interaction.
     pub fn build(self, theme: &WinUiTheme) -> El {
+        self.build_inner(theme, None)
+    }
+
+    /// Builds with the native `VolumeFlyout`: the command bar shows only the mute button,
+    /// and pressing it opens an acrylic flyout with a mute toggle, a 190x32 slider, and a
+    /// percentage readout (MediaTransportControlsSliderWidth/Height, VolumeValue TextBlock).
+    pub fn build_with_overlays(self, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> El {
+        self.build_inner(theme, Some(overlays))
+    }
+
+    fn build_inner(self, theme: &WinUiTheme, overlays: Option<&mut OverlayLayer>) -> El {
         let duration = finite_nonnegative(self.duration);
         let elapsed = finite_nonnegative(self.elapsed);
         let elapsed = if duration > f32::EPSILON {
@@ -648,24 +728,31 @@ impl<S: 'static> MediaTransportControls<S> {
         } else {
             FluentIcon::Volume
         };
+        // In the native template the VolumeMuteButton's press opens VolumeFlyout (mute is
+        // toggled by the AudioMuteButton inside the flyout). Without an overlay layer we
+        // keep the previous inline-volume fallback where the button toggles mute directly.
+        let mut mute_press = self.on_toggle_mute.clone();
+        if overlays.is_some() {
+            mute_press = self.on_toggle_volume_flyout.clone().or(mute_press);
+        }
         let mute = transport_button(
             key_suffix(&self.key, "mute"),
             if self.muted { "Unmute" } else { "Mute" },
             mute_icon,
             theme,
             enabled,
-            self.on_toggle_mute.clone(),
+            mute_press,
         );
         // Native order inside MediaControlsCommandBar's PrimaryCommands: the mute/volume
-        // button leads, then Stop/Previous/PlayPause/Next in template order. The volume
-        // slider stays inline because `build` has no OverlayLayer for the native flyout.
+        // button leads, then Stop/Previous/PlayPause/Next in template order.
         let mut command_children = vec![mute];
-        if self.show_volume {
+        if self.show_volume && overlays.is_none() {
             command_children.push(volume_control(
                 key_suffix(&self.key, "volume"),
                 theme,
                 self.volume,
                 enabled,
+                None,
                 self.on_volume_change.clone(),
             ));
         }
@@ -742,8 +829,9 @@ impl<S: 'static> MediaTransportControls<S> {
             .child(seek_row)
             .child(time_row)
             .child(command_bar);
+        let mute_key = key_suffix(&self.key, "mute");
         let mut root = surface_flyout(theme)
-            .key(self.key)
+            .key(self.key.clone())
             .role("group")
             .label("Media transport controls")
             .child(panel);
@@ -751,6 +839,82 @@ impl<S: 'static> MediaTransportControls<S> {
             root = root.w(width);
         } else {
             root = root.w_full().min_w(296.0).max_w(720.0);
+        }
+
+        // VolumeFlyout: acrylic presenter (OverlayCornerRadius, no padding) holding a
+        // horizontal StackPanel with Padding="3,11" — AudioMuteButton, the 190x32
+        // VolumeSlider (Margin 12,0,8,0), and the 24 px VolumeValue caption
+        // (Margin 8,0,16,0, TextFillColorPrimary, right-aligned).
+        if self.volume_open
+            && self.show_volume
+            && !self.disabled
+            && let Some(layer) = overlays
+        {
+            if let Some(toggle) = self.on_toggle_volume_flyout.clone() {
+                layer.push(
+                    el().key(key_suffix(&self.key, "volume-dismiss"))
+                        .absolute(0.0, 0.0)
+                        .w_full()
+                        .h_full()
+                        .fill(Color::TRANSPARENT)
+                        .hit()
+                        .press_focuses_below()
+                        .hover_passes_below()
+                        .wheel_dismiss_below(true)
+                        .a11y_hidden()
+                        .on_press(move |s: &mut S| toggle(s)),
+                );
+            }
+            let audio_mute = transport_button(
+                key_suffix(&self.key, "audio-mute"),
+                if self.muted { "Unmute" } else { "Mute" },
+                mute_icon,
+                theme,
+                enabled,
+                self.on_toggle_mute.clone(),
+            );
+            let slider = volume_control(
+                key_suffix(&self.key, "volume-flyout-slider"),
+                theme,
+                self.volume,
+                enabled,
+                Some((190.0, 32.0)),
+                self.on_volume_change.clone(),
+            )
+            .ml(12.0)
+            .mr(8.0);
+            let percent = (clamp01(self.volume) * 100.0).round() as u32;
+            let value = text(percent.to_string())
+                .font(theme.typeface().caption)
+                .color(if enabled {
+                    theme.colors.text_primary
+                } else {
+                    theme.colors.text_disabled
+                })
+                .align(Align::End)
+                .w(24.0)
+                .ml(8.0)
+                .mr(16.0)
+                .a11y_hidden();
+            layer.push(
+                surface_flyout(theme)
+                    .key(key_suffix(&self.key, "volume-flyout"))
+                    .hit()
+                    .on_press(|_: &mut S| {})
+                    .child(
+                        row()
+                            .pt(11.0)
+                            .pb(11.0)
+                            .pl(3.0)
+                            .pr(3.0)
+                            .center_y()
+                            .child(audio_mute)
+                            .child(slider)
+                            .child(value),
+                    )
+                    .anchored_fit(mute_key, Side::Top, Align::Start, 0.0)
+                    .anchored_round(),
+            );
         }
         root.disabled(self.disabled)
     }
