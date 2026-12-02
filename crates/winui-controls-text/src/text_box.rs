@@ -56,6 +56,14 @@ impl<S: 'static> TextBox<S> {
         self
     }
 
+    /// Hides Rune's caret so the application can draw its own — pair with
+    /// [`crate::blinking_caret`] for WinUI's ~530 ms blink. The caret position is
+    /// read from [`rune::Cx::caret`] keyed by this control's key.
+    pub fn external_caret(mut self, external: bool) -> Self {
+        self.control.external_caret = external;
+        self
+    }
+
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.control.disabled = disabled;
         self

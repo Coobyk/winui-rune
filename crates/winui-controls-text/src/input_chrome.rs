@@ -9,8 +9,12 @@ use rune::{
 use winui_icons::FluentIcon;
 use winui_tokens::{FontPreference, WinUiMetrics, WinUiRadii, WinUiTheme};
 
-use winui_controls_core::primitives::{ELEVATION_FILL_INSET, control_micro_motion};
+use winui_controls_core::primitives::{
+    ELEVATION_FILL_INSET, FOCUS_VISUAL_MARGIN, FOCUS_VISUAL_PRIMARY_THICKNESS,
+    FOCUS_VISUAL_SECONDARY_THICKNESS, control_micro_motion,
+};
 
+use super::caret::caret_ink;
 use super::resolve_typeface;
 
 pub(crate) type EditAccess<S> = Rc<dyn for<'a> Fn(&'a mut S) -> &'a mut TextEdit>;
@@ -75,6 +79,7 @@ pub(crate) struct TextControl<S: 'static> {
     pub on_clear: Option<TxCallback<S>>,
     pub a11y_label: Option<String>,
     pub active_descendant: Option<String>,
+    pub external_caret: bool,
 }
 
 impl<S: 'static> TextControl<S> {
@@ -112,6 +117,7 @@ impl<S: 'static> TextControl<S> {
             on_clear: None,
             a11y_label: None,
             active_descendant: None,
+            external_caret: false,
         }
     }
 
@@ -162,10 +168,16 @@ impl<S: 'static> TextControl<S> {
         }
         trailing.extend(self.trailing);
 
+        let caret_color = if self.external_caret {
+            Color::TRANSPARENT
+        } else {
+            caret_ink(theme)
+        };
+
         let mut input = text_input(&self.edit, typeface.body)
             .key(format!("{key}-input"))
             .color(text_color)
-            .caret(text_color, selection_color)
+            .caret(caret_color, selection_color)
             .read_only(disabled || self.read_only)
             .input_mode(self.input_mode)
             .grow(1.0)
@@ -396,6 +408,45 @@ impl<S: 'static> TextControl<S> {
             });
         }
 
+        // WinUI's keyboard focus visual is a two-stroke band outside the control's
+        // border box: a 2 px primary stroke outboard and a 1 px secondary stroke
+        // against the edge, inside the `FocusVisualMargin` band. Focus lands on the
+        // inner input element, so the strokes gate on its key (`focus_ring_for`)
+        // rather than on focus-within, and they live on an unclipped wrapper
+        // because `frame`'s `clip_rounded` would cut the out-of-bounds band.
+        // Pointer focus shows no band, matching WinUI's Reveal focus visuals; the
+        // accent bottom bar below still appears on any focus.
+        let mut chrome = el()
+            .key(format!("{key}-chrome"))
+            .role("none")
+            .w_full()
+            .min_w(self.min_width)
+            .child(frame);
+        if !disabled && !high_contrast {
+            let input_key = format!("{key}-input");
+            let inset = FOCUS_VISUAL_MARGIN - FOCUS_VISUAL_PRIMARY_THICKNESS;
+            chrome = chrome
+                .focus_ring_for(
+                    input_key.clone(),
+                    FOCUS_VISUAL_PRIMARY_THICKNESS,
+                    inset,
+                    theme.colors.focus_stroke_outer,
+                )
+                .focus_ring_radius(radii.control + FOCUS_VISUAL_MARGIN);
+            chrome.push_child(
+                el().key(format!("{key}-focus-inner"))
+                    .pin(Some(-inset), Some(-inset), Some(-inset), Some(-inset))
+                    .focus_ring_for(
+                        input_key,
+                        FOCUS_VISUAL_SECONDARY_THICKNESS,
+                        -FOCUS_VISUAL_SECONDARY_THICKNESS,
+                        theme.colors.focus_stroke_inner,
+                    )
+                    .focus_ring_radius(radii.control + inset)
+                    .a11y_hidden(),
+            );
+        }
+
         let mut root = col().key(format!("{key}-root"));
         root = if let Some(width) = self.width {
             root.w(width)
@@ -415,7 +466,7 @@ impl<S: 'static> TextControl<S> {
                     .mb(metrics.text_control_header_bottom_margin),
             );
         }
-        root.push_child(frame);
+        root.push_child(chrome);
         if let Some(description) = self.description {
             root.push_child(
                 text(description)

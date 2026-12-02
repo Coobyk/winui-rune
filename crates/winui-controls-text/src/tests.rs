@@ -370,6 +370,52 @@ fn textbox_focus_chrome_is_intrinsic_and_hover_alone_does_not_reveal_it() {
 }
 
 #[test]
+fn textbox_keyboard_focus_visual_wraps_the_frame() {
+    let mut rt = Runtime::new(
+        FocusChromeState::default(),
+        focus_chrome_view,
+        (400.0, 100.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    key_press(&mut rt, Key::Tab);
+    assert!(rt.state.edit.focused, "Tab focused the bound text edit");
+    pump(&mut rt, 5);
+
+    // The secondary stroke is a pinned sibling of the frame, one point outside
+    // its border box on every side; the primary stroke is the chrome wrapper's
+    // own ring, three points out.
+    let frame = rect(&rt, "intrinsic");
+    let chrome = rect(&rt, "intrinsic-chrome");
+    assert_eq!(chrome, frame, "the unclipped chrome wrapper hugs the frame");
+    let inner = rect(&rt, "intrinsic-focus-inner");
+    for axis in 0..2 {
+        assert!(
+            (inner[axis] - (frame[axis] - 1.0)).abs() < 0.01,
+            "secondary stroke sits 1 pt outside the frame"
+        );
+        assert!(
+            (inner[axis + 2] - (frame[axis + 2] + 2.0)).abs() < 0.01,
+            "secondary stroke is 1 pt wider than the frame plus its inset"
+        );
+    }
+}
+
+#[test]
+fn caret_ink_inverts_the_focused_input_fill() {
+    let dark = winui_tokens::color::channels8(caret_ink(&WinUiTheme::dark()));
+    assert!(
+        (190..=230).contains(&dark[0]) && dark[0] == dark[1] && dark[1] == dark[2],
+        "dark caret ink is a dimmed grey near #CECECE, got {dark:?}"
+    );
+    let light = winui_tokens::color::channels8(caret_ink(&WinUiTheme::light()));
+    assert!(
+        light[0] < 30 && light[1] < 30 && light[2] < 30,
+        "light caret ink inverts the white focused fill to near-black, got {light:?}"
+    );
+}
+
+#[test]
 fn textbox_high_contrast_uses_border_not_elevation_bar() {
     fn view(_: &(), _: &mut Cx<()>) -> El {
         let theme = WinUiTheme::high_contrast(HighContrastScheme::Aquatic);

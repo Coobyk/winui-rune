@@ -4,6 +4,7 @@ use rune::{AppSpec, Cx, El, TextEdit, col, el, row, text};
 use winui_controls_core::{OverlayLayer, winui_root};
 use winui_controls_text::{
     AutoSuggestBox, NumberBox, NumberBoxState, PasswordBox, PasswordRevealMode, TextBox,
+    blinking_caret,
 };
 use winui_tokens::{AccentPalette, FontPreference, ThemeMode, WinUiTheme, WinUiType};
 
@@ -97,7 +98,7 @@ fn sheet_card(theme: &WinUiTheme, key: &'static str, width: f32, height: f32, co
         .child(content.w_full().min_w(0.0))
 }
 
-fn view(state: &State, _: &mut Cx<State>) -> El {
+fn view(state: &State, cx: &mut Cx<State>) -> El {
     let theme = theme(state);
     let typeface = theme.typeface();
     let font_preference = FontPreference::Medeo;
@@ -118,6 +119,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                 .placeholder("Enter text here")
                 .width(330.0)
                 .on_edit(|s: &mut State| &mut s.placeholder)
+                .external_caret(true)
                 .build(&theme),
         )
         .child(
@@ -126,6 +128,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                 .header("Filled")
                 .width(330.0)
                 .on_edit(|s: &mut State| &mut s.filled)
+                .external_caret(true)
                 .build(&theme),
         )
         .child(
@@ -144,6 +147,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                 .width(330.0)
                 .min_height(78.0)
                 .on_edit(|s: &mut State| &mut s.multiline)
+                .external_caret(true)
                 .build(&theme),
         );
 
@@ -163,6 +167,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                 .reveal_mode(PasswordRevealMode::Hidden)
                 .width(330.0)
                 .on_edit(|s: &mut State| &mut s.password)
+                .external_caret(true)
                 .build(&theme),
         )
         .child(
@@ -171,6 +176,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                 .header("NumberBox with inline spin buttons")
                 .width(330.0)
                 .state_access(|s: &mut State| &mut s.number)
+                .external_caret(true)
                 .build(&theme),
         )
         .child(
@@ -205,6 +211,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                     s.suggest_open = false;
                     s.suggest_highlight = None;
                 })
+                .external_caret(true)
                 .build_with_overlay(&theme, &mut overlays),
         );
 
@@ -238,6 +245,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                 .placeholder("Click or tab into this field")
                 .width(330.0)
                 .on_edit(|s: &mut State| &mut s.focus_target)
+                .external_caret(true)
                 .build(&theme),
         )
         .child(
@@ -247,6 +255,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                 .placeholder("Additional input")
                 .width(330.0)
                 .on_edit(|s: &mut State| &mut s.described)
+                .external_caret(true)
                 .build(&theme),
         )
         .child(
@@ -263,6 +272,24 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
         .gap(8.0)
         .child(inputs_card)
         .child(anatomy_card);
+    // WinUI's caret blinks (~530 ms on, ~530 ms off); Rune's built-in caret is
+    // steady, so each enabled input hides it (`.external_caret`) and this overlay
+    // redraws it at `Cx::caret`'s position on a `Cycle` opacity loop. Only the
+    // focused field returns a rect, and a non-empty selection suppresses it.
+    for (key, edit) in [
+        ("ns-tb-placeholder", &state.placeholder),
+        ("ns-tb-filled", &state.filled),
+        ("ns-tb-multiline", &state.multiline),
+        ("ns-password", &state.password),
+        ("ns-number", &state.number.edit),
+        ("ns-suggest", &state.suggest),
+        ("ns-tb-focus-target", &state.focus_target),
+        ("ns-tb-described", &state.described),
+    ] {
+        if let Some(caret) = blinking_caret(cx, key, edit, &theme) {
+            overlays.push(caret);
+        }
+    }
     winui_root(
         &theme,
         el().w_full().h_full().padding(20.0).child(page),
