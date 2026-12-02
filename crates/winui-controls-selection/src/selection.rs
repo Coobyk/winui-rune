@@ -10,7 +10,7 @@ use winui_controls_core::shared::{
     body_text, effective_state, is_disabled, key_suffix, normal_text_color,
 };
 
-use crate::paint::{check_glyph, indeterminate_glyph, inset_rounded_stroke};
+use crate::paint::{centered_stroke, check_glyph, indeterminate_glyph};
 use crate::sel_fill::{SelFillMode, bind_sel_fill, selection_fill, wire_sel_fill};
 
 /// The three-state value of a WinUI `CheckBox`.
@@ -212,9 +212,11 @@ impl<S: 'static> CheckBox<S> {
             box_el = box_el.fill(fill);
         }
         if stroke.a > 0.0 {
+            let t = metrics.checkbox_border_thickness;
             box_el = box_el.child(
-                inset_rounded_stroke(metrics.checkbox_border_thickness, radii.control, stroke)
-                    .size(metrics.checkbox_size, metrics.checkbox_size),
+                centered_stroke(t, radii.control, stroke)
+                    .size(metrics.checkbox_size + t, metrics.checkbox_size + t)
+                    .absolute(-t * 0.5, -t * 0.5),
             );
         }
         if checked {
@@ -374,13 +376,11 @@ impl<S: 'static> RadioButton<S> {
             circle = circle.fill(fill);
         }
         if stroke.a > 0.0 {
+            let t = metrics.radio_border_thickness;
             circle = circle.child(
-                inset_rounded_stroke(
-                    metrics.radio_border_thickness,
-                    metrics.radio_size * 0.5,
-                    stroke,
-                )
-                .size(metrics.radio_size, metrics.radio_size),
+                centered_stroke(t, metrics.radio_size * 0.5, stroke)
+                    .size(metrics.radio_size + t, metrics.radio_size + t)
+                    .absolute(-t * 0.5, -t * 0.5),
             );
         }
         if self.checked {

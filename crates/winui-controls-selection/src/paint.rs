@@ -29,30 +29,28 @@ fn rounded_rect(path: Path, x: f32, y: f32, w: f32, h: f32, r: f32) -> Path {
         .close()
 }
 
-/// A stroke ring centred on the element's edge, matching XAML `Rectangle.Stroke` /
-/// `Border.BorderBrush`: half the `thickness` dips paint inside the bounds over the
-/// fill, half paint outside over whatever is behind the control. Frame captures show
-/// the outer half compositing over the card (e.g. `#8a8a8a` on `#fbfbfb` for the
-/// unchecked box, `#b0b0b0` on `#fbfbfb` for the disabled checked box), which a fully
-/// inset ring cannot reproduce.
-pub(crate) fn inset_rounded_stroke(thickness: f32, radius: f32, color: Color) -> El {
+/// A stroke ring centred on a `box`-sized rounded rectangle, matching XAML
+/// `Rectangle.Stroke` / `Border.BorderBrush`: half the `thickness` dips paint inside
+/// the box over its fill, half paint outside over whatever is behind the control.
+/// Frame captures show the outer half compositing over the card (e.g. `#8a8a8a` on
+/// `#fbfbfb` for the unchecked box, `#b0b0b0` on `#fbfbfb` for the disabled checked
+/// box), which a fully inset ring cannot reproduce.
+///
+/// The returned element must be sized `box + thickness` and offset by `-thickness/2`
+/// so its surface covers the stroke's outer half — Rune clips each element's paint
+/// to its own bounds, so the ring cannot bleed past a same-sized host.
+pub(crate) fn centered_stroke(thickness: f32, radius: f32, color: Color) -> El {
     canvas_with(move |size, _scale| {
         let half = thickness * 0.5;
-        let outer = rounded_rect(
-            Path::new(),
-            -half,
-            -half,
-            size[0] + thickness,
-            size[1] + thickness,
-            radius + half,
-        );
+        // The host box edge sits `half` inside this element's surface on every side.
+        let outer = rounded_rect(Path::new(), 0.0, 0.0, size[0], size[1], radius + half);
         let inner_w = size[0] - thickness;
         let inner_h = size[1] - thickness;
         let path = if inner_w > 0.0 && inner_h > 0.0 {
             rounded_rect(
                 outer,
-                half,
-                half,
+                thickness,
+                thickness,
                 inner_w,
                 inner_h,
                 (radius - half).max(0.0),

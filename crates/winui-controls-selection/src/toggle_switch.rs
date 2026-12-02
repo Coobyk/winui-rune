@@ -10,7 +10,7 @@ use winui_controls_core::shared::{
     body_text, effective_state, is_disabled, key_suffix, normal_text_color,
 };
 
-use crate::paint::inset_rounded_stroke;
+use crate::paint::centered_stroke;
 use crate::sel_fill::{SelFillMode, bind_sel_fill, selection_fill, wire_sel_fill};
 
 /// ToggleSwitch's knob travel is a `RepositionThemeAnimation` on
@@ -204,9 +204,14 @@ impl<S: 'static> ToggleSwitch<S> {
             .radius(metrics.toggle_track_radius)
             .a11y_hidden();
         if stroke.a > 0.0 {
+            let t = 1.0;
             track_el = track_el.child(
-                inset_rounded_stroke(1.0, metrics.toggle_track_radius, stroke)
-                    .size(metrics.toggle_track_width, metrics.toggle_track_height),
+                centered_stroke(t, metrics.toggle_track_radius, stroke)
+                    .size(
+                        metrics.toggle_track_width + t,
+                        metrics.toggle_track_height + t,
+                    )
+                    .absolute(-t * 0.5, -t * 0.5),
             );
         }
         track_el = track_el.child(knob);
