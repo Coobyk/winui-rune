@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use rune::{Align, El, Side, col, row, spacer};
+use rune::{Align, Color, El, Side, col, row, spacer};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiTheme};
 
@@ -327,11 +327,14 @@ fn overflow_menu_surface<S: 'static>(
         ));
     }
 
+    // CommandBarOverflowPresenterBorderBrush is SystemControlTransientBorderBrush
+    // (#000000 at 36% opacity), not SurfaceStrokeColorFlyout like MenuFlyoutPresenter.
     surface_flyout(theme)
         .key(menu_key)
         .role("menu")
         .transition(flyout_transition(Side::Bottom))
         .hit()
+        .border(1.0, Color::BLACK.alpha(0.36))
         .min_w(160.0)
         .max_w(metrics.flyout_max_width)
         .max_h(metrics.flyout_max_height)

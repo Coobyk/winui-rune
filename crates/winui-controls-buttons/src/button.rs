@@ -109,7 +109,13 @@ fn apply_button_border(
         ButtonVariant::Accent if !high_contrast && is_disabled(state) => element,
         ButtonVariant::Standard | ButtonVariant::Accent if !high_contrast => {
             let (rim, body, inverted) = button_ring_stops(theme, variant);
-            let press = (state == ControlState::Rest).then_some(body);
+            // Pressed contour per generic.xaml: the standard family flattens to
+            // ControlStrokeColorDefaultBrush, the accent family to
+            // ControlFillColorTransparentBrush.
+            let press = (state == ControlState::Rest).then(|| match variant {
+                ButtonVariant::Accent => Color::TRANSPARENT,
+                _ => body,
+            });
             // XAML pixel-rounds the one-dip border: two device px at 150% scale. Rune's
             // CSS-like border width floors to whole device px, so a plain 1.0 loses the
             // second row/column there. Four-thirds dips rasterizes as the same one or two

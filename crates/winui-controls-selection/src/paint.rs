@@ -1,11 +1,9 @@
 //! Vector paint helpers measured against native WinUI 3 selection controls.
 //!
-//! Rune's element borders are inset CSS-like borders, while XAML `Rectangle.Stroke` is
-//! centred on the geometry edge. `winui_controls_core::centered_rounded_stroke_overlay`
-//! reproduces the centred stroke — but frame captures show the native CheckBox,
-//! RadioButton and off-state ToggleSwitch keep their outer bounds at exactly the
-//! control's 20/40 dip size, so the visible stroke sits fully inside the geometry.
-//! These helpers draw that inside ring directly.
+//! Rune's element borders are inset CSS-like borders, while XAML `Rectangle.Stroke`
+//! and `Border.BorderBrush` are centred on the geometry edge. `inset_rounded_stroke`
+//! reproduces that centred ring directly: half the stroke composites over the
+//! control's fill, half over whatever is behind it.
 
 use rune::{Color, El, FillRule, Path, Shape, canvas_with};
 
@@ -31,21 +29,33 @@ fn rounded_rect(path: Path, x: f32, y: f32, w: f32, h: f32, r: f32) -> Path {
         .close()
 }
 
-/// A stroke ring fully inside the element's bounds: `thickness` dips measured inward
-/// from the edge, so the painted extent never exceeds the host's own size.
+/// A stroke ring centred on the element's edge, matching XAML `Rectangle.Stroke` /
+/// `Border.BorderBrush`: half the `thickness` dips paint inside the bounds over the
+/// fill, half paint outside over whatever is behind the control. Frame captures show
+/// the outer half compositing over the card (e.g. `#8a8a8a` on `#fbfbfb` for the
+/// unchecked box, `#b0b0b0` on `#fbfbfb` for the disabled checked box), which a fully
+/// inset ring cannot reproduce.
 pub(crate) fn inset_rounded_stroke(thickness: f32, radius: f32, color: Color) -> El {
     canvas_with(move |size, _scale| {
-        let outer = rounded_rect(Path::new(), 0.0, 0.0, size[0], size[1], radius);
-        let inner_w = size[0] - thickness * 2.0;
-        let inner_h = size[1] - thickness * 2.0;
+        let half = thickness * 0.5;
+        let outer = rounded_rect(
+            Path::new(),
+            -half,
+            -half,
+            size[0] + thickness,
+            size[1] + thickness,
+            radius + half,
+        );
+        let inner_w = size[0] - thickness;
+        let inner_h = size[1] - thickness;
         let path = if inner_w > 0.0 && inner_h > 0.0 {
             rounded_rect(
                 outer,
-                thickness,
-                thickness,
+                half,
+                half,
                 inner_w,
                 inner_h,
-                (radius - thickness).max(0.0),
+                (radius - half).max(0.0),
             )
         } else {
             outer

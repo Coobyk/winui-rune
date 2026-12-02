@@ -157,12 +157,13 @@ impl<S: 'static> CheckBox<S> {
         let disabled = is_disabled(state);
         let checked = self.state_value != CheckState::Unchecked;
         let (fill, stroke) = if checked {
-            let stroke = if theme.mode.is_high_contrast() {
-                if disabled {
-                    theme.colors.control_strong_stroke_disabled
-                } else {
-                    theme.colors.control_strong_stroke_default
-                }
+            // generic.xaml gives checked/indeterminate boxes an accent-colored stroke that
+            // matches the fill (invisible), except when disabled, where
+            // ControlStrongStrokeColorDisabledBrush remains visible.
+            let stroke = if disabled {
+                theme.colors.control_strong_stroke_disabled
+            } else if theme.mode.is_high_contrast() {
+                theme.colors.control_strong_stroke_default
             } else {
                 Color::TRANSPARENT
             };
