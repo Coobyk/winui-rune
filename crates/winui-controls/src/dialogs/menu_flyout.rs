@@ -4,6 +4,7 @@ use rune::{Align, Cursor, El, ScrollSpec, Shape, Side, canvas, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiTheme};
 
+use crate::menus::{MENU_LEADING_LANE, MenuLeading, menu_entry_lane_count};
 use crate::{ControlState, IconSource, OverlayLayer, apply_control_state, apply_focus_visual};
 
 use super::{
@@ -163,13 +164,15 @@ fn compose_invoke<S: 'static>(
     })
 }
 
-fn reserves_leading_lane<S: 'static>(entry: &MenuFlyoutEntry<S>) -> bool {
+fn entry_leading_lanes<S: 'static>(entry: &MenuFlyoutEntry<S>) -> usize {
     match entry {
         MenuFlyoutEntry::Item { icon, .. } | MenuFlyoutEntry::SubItem { icon, .. } => {
-            icon.is_some()
+            menu_entry_lane_count(false, icon.is_some())
         }
-        MenuFlyoutEntry::Toggle { .. } | MenuFlyoutEntry::Radio { .. } => true,
-        MenuFlyoutEntry::Separator => false,
+        MenuFlyoutEntry::Toggle { .. } | MenuFlyoutEntry::Radio { .. } => {
+            menu_entry_lane_count(true, false)
+        }
+        MenuFlyoutEntry::Separator => 0,
     }
 }
 
@@ -179,8 +182,8 @@ fn menu_item_element<S: 'static>(
     entry_key: String,
     text: String,
     role: &'static str,
-    leading: Option<El>,
-    reserve_leading: bool,
+    leading: MenuLeading,
+    leading_lanes: usize,
     shortcut: Option<String>,
     trailing_chevron: bool,
     checked: Option<bool>,
@@ -207,7 +210,7 @@ fn menu_item_element<S: 'static>(
         metrics.menu_flyout_item_padding
     };
 
-    let _ = menu_key;
+    let lane_prefix = format!("{menu_key}-{entry_key}");
     let mut item = row()
         .key(entry_key)
         .role(role)
@@ -250,11 +253,24 @@ fn menu_item_element<S: 'static>(
             .on_press(move |s: &mut S| press_invoke(s));
     }
 
-    if reserve_leading {
+    let mut leading = leading;
+    for index in 0..leading_lanes.min(2) {
+        let content = leading
+            .lanes
+            .get_mut(index)
+            .and_then(Option::take)
+            .unwrap_or_else(el);
+        let lane_key = if index == 0 {
+            format!("{lane_prefix}-leading")
+        } else {
+            format!("{lane_prefix}-leading-{index}")
+        };
         item.push_child(
-            el().size(24.0, 20.0)
-                .center()
-                .child(leading.unwrap_or_else(el))
+            row()
+                .key(lane_key)
+                .w(MENU_LEADING_LANE)
+                .center_y()
+                .child(content)
                 .a11y_hidden(),
         );
     }
@@ -426,7 +442,12 @@ impl<S: 'static> MenuFlyout<S> {
         let close_on_invoke = self.close_on_invoke;
         let on_dismiss = self.on_dismiss;
 
-        let reserve_leading = self.entries.iter().any(reserves_leading_lane);
+        let leading_lanes = self
+            .entries
+            .iter()
+            .map(entry_leading_lanes)
+            .max()
+            .unwrap_or(0);
         let surface = surface_flyout_column(&theme)
             .key(key.clone())
             .role("menu")
@@ -461,13 +482,14 @@ impl<S: 'static> MenuFlyout<S> {
                         theme.colors.text_primary
                     };
                     let leading = icon.map(|icon| icon.el(16.0, ink));
+                    let leading = leading.map_or_else(MenuLeading::default, MenuLeading::icon);
                     menu_item_element(
                         &key,
                         entry_key,
                         text,
                         "menuitem",
                         leading,
-                        reserve_leading,
+                        leading_lanes,
                         shortcut,
                         false,
                         None,
@@ -490,14 +512,17 @@ impl<S: 'static> MenuFlyout<S> {
                     } else {
                         theme.colors.text_primary
                     };
-                    let leading = checked.then(|| FluentIcon::Checkmark.el(12.0, ink));
+                    let leading = MenuLeading::check(
+                        checked.then(|| FluentIcon::Checkmark.el(12.0, ink)),
+                        None,
+                    );
                     menu_item_element(
                         &key,
                         entry_key,
                         text,
                         "menuitemcheckbox",
                         leading,
-                        reserve_leading,
+                        leading_lanes,
                         shortcut,
                         false,
                         Some(checked),
@@ -519,18 +544,21 @@ impl<S: 'static> MenuFlyout<S> {
                     } else {
                         theme.colors.text_primary
                     };
-                    let leading = selected.then(|| {
-                        canvas(Shape::new().rounded_rect([0.0, 0.0, 6.0, 6.0], 3.0, dot_fill))
-                            .size(6.0, 6.0)
-                            .a11y_hidden()
-                    });
+                    let leading = MenuLeading::check(
+                        selected.then(|| {
+                            canvas(Shape::new().rounded_rect([0.0, 0.0, 6.0, 6.0], 3.0, dot_fill))
+                                .size(6.0, 6.0)
+                                .a11y_hidden()
+                        }),
+                        None,
+                    );
                     menu_item_element(
                         &key,
                         entry_key,
                         text,
                         "menuitemradio",
                         leading,
-                        reserve_leading,
+                        leading_lanes,
                         None,
                         false,
                         Some(selected),
@@ -553,13 +581,14 @@ impl<S: 'static> MenuFlyout<S> {
                         theme.colors.text_primary
                     };
                     let leading = icon.map(|icon| icon.el(16.0, ink));
+                    let leading = leading.map_or_else(MenuLeading::default, MenuLeading::icon);
                     menu_item_element(
                         &key,
                         entry_key,
                         text,
                         "menuitem",
                         leading,
-                        reserve_leading,
+                        leading_lanes,
                         None,
                         true,
                         None,

@@ -219,9 +219,9 @@ fn command_bar_hosts_primary_commands_and_mounts_overflow_menu() {
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
 
-    assert_eq!(rect(&rt, "cmd")[3], 40.0);
+    assert_eq!(rect(&rt, "cmd")[3], 48.0);
     assert_eq!(rect(&rt, "add")[3], 36.0);
-    assert_size(rect(&rt, "cmd-overflow-button"), 40.0, 36.0);
+    assert_size(rect(&rt, "cmd-overflow-button"), 40.0, 48.0);
     assert!(rt.presented("cmd-overflow-light-dismiss").is_some());
     assert!(rt.presented("cmd-overflow-menu").is_some());
     assert!(rt.presented("cmd-overflow-menu-settings").is_some());

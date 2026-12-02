@@ -10,8 +10,8 @@ use crate::{
 };
 
 use super::{
-    MenuAction, checkmark_leading, compose_menu_invoke, light_dismiss_layer, menu_row,
-    menu_separator, radio_dot,
+    MenuAction, MenuLeading, checkmark_leading, compose_menu_invoke, light_dismiss_layer,
+    menu_entry_lane_count, menu_row, menu_separator, radio_dot,
 };
 
 type IndexCallback<S> = Rc<dyn Fn(&mut S, usize) + 'static>;
@@ -165,13 +165,14 @@ impl<S: 'static> MenuBarItem<S> {
     }
 }
 
-fn entry_reserves_leading_lane<S: 'static>(entry: &MenuBarEntry<S>) -> bool {
-    matches!(
-        entry,
-        MenuBarEntry::Item { icon: Some(_), .. }
-            | MenuBarEntry::Toggle { .. }
-            | MenuBarEntry::Radio { .. }
-    )
+fn entry_leading_lanes<S: 'static>(entry: &MenuBarEntry<S>) -> usize {
+    match entry {
+        MenuBarEntry::Item { icon, .. } => menu_entry_lane_count(false, icon.is_some()),
+        MenuBarEntry::Toggle { .. } | MenuBarEntry::Radio { .. } => {
+            menu_entry_lane_count(true, false)
+        }
+        MenuBarEntry::Separator => 0,
+    }
 }
 
 fn menu_entry_element<S: 'static>(
@@ -181,7 +182,7 @@ fn menu_entry_element<S: 'static>(
     theme: &WinUiTheme,
     dismiss: Option<MenuAction<S>>,
     close_on_invoke: bool,
-    reserve_leading_lane: bool,
+    leading_lanes: usize,
 ) -> El {
     match entry {
         MenuBarEntry::Item {
@@ -198,6 +199,7 @@ fn menu_entry_element<S: 'static>(
                 theme.colors.text_primary
             };
             let leading = icon.map(|icon| icon.el(16.0, ink).a11y_hidden());
+            let leading = leading.map_or_else(MenuLeading::default, MenuLeading::icon);
             let invoke = compose_menu_invoke(on_press, dismiss, close_on_invoke);
             menu_row(
                 menu_key,
@@ -205,7 +207,7 @@ fn menu_entry_element<S: 'static>(
                 &text,
                 "menuitem",
                 leading,
-                reserve_leading_lane,
+                leading_lanes,
                 shortcut.as_deref(),
                 None,
                 disabled,
@@ -227,7 +229,7 @@ fn menu_entry_element<S: 'static>(
             } else {
                 theme.colors.text_primary
             };
-            let leading = checked.then(|| checkmark_leading(ink));
+            let leading = MenuLeading::check(checked.then(|| checkmark_leading(ink)), None);
             let requested = !checked;
             let action: MenuAction<S> = Rc::new(move |s: &mut S| on_toggle(s, requested));
             let invoke = compose_menu_invoke(action, dismiss, close_on_invoke);
@@ -237,7 +239,7 @@ fn menu_entry_element<S: 'static>(
                 &text,
                 "menuitemcheckbox",
                 leading,
-                reserve_leading_lane,
+                leading_lanes,
                 shortcut.as_deref(),
                 Some(checked),
                 disabled,
@@ -253,7 +255,7 @@ fn menu_entry_element<S: 'static>(
             disabled,
             on_select,
         } => {
-            let leading = selected.then(|| radio_dot(theme));
+            let leading = MenuLeading::check(selected.then(|| radio_dot(theme)), None);
             let invoke = compose_menu_invoke(on_select, dismiss, close_on_invoke);
             menu_row(
                 menu_key,
@@ -261,7 +263,7 @@ fn menu_entry_element<S: 'static>(
                 &text,
                 "menuitemradio",
                 leading,
-                reserve_leading_lane,
+                leading_lanes,
                 None,
                 Some(selected),
                 disabled,
@@ -282,7 +284,7 @@ fn dropdown_surface<S: 'static>(
     close_on_invoke: bool,
 ) -> El {
     let metrics = WinUiMetrics::default();
-    let reserve_leading_lane = entries.iter().any(entry_reserves_leading_lane);
+    let leading_lanes = entries.iter().map(entry_leading_lanes).max().unwrap_or(0);
     let mut list = col().key(format!("{menu_key}-items")).w_full();
     for (index, entry) in entries.into_iter().enumerate() {
         list.push_child(menu_entry_element(
@@ -292,7 +294,7 @@ fn dropdown_surface<S: 'static>(
             theme,
             dismiss.clone(),
             close_on_invoke,
-            reserve_leading_lane,
+            leading_lanes,
         ));
     }
 

@@ -33,11 +33,10 @@ accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "b21
 debug = "line-tables-only"
 
 [profile.dev.package."*"]
-opt-level = 2
+# opt-level 1 keeps dependency compile time and disk writes low; the workload
+# is GPU-bound, so runtime rendering speed is unaffected in practice.
+opt-level = 1
 debug = false
 
-[profile.test]
-opt-level = 2
-
-[profile.test.package."*"]
-opt-level = 2
+# No [profile.test] overrides: tests inherit dev settings so dependency
+# artifacts are shared instead of compiling the whole tree a second time.

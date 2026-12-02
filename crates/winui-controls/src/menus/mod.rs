@@ -3,7 +3,7 @@
 //! This module implements the Windows 11 commanding surface family: app-bar buttons and
 //! separators, `CommandBar`, contextual `CommandBarFlyout`, classic `MenuBar`, and
 //! `SwipeControl`. Geometry follows the source-verified Windows App SDK 1.8 contract: compact
-//! command bars are 40 px high, right-labeled app-bar buttons are 36 px high, collapsed app-bar
+//! command bars are 48 px high, right-labeled app-bar buttons are 36 px high, collapsed app-bar
 //! buttons are 40 x 36 px, menu items use WinUI's `4,2` margin and `11,8,11,9` padding, and all
 //! dropdown/overflow surfaces use the shared flyout acrylic, stroke, radius, elevation, and
 //! light-dismiss behavior.
@@ -98,23 +98,67 @@ pub(crate) fn radio_dot(theme: &WinUiTheme) -> El {
         .a11y_hidden()
 }
 
+/// Width of one reserved leading lane in a menu row.
+///
+/// Reconstructed from the WinUI 1.8 `generic.xaml` `DefaultMenuFlyoutItemStyle` and
+/// `DefaultToggleMenuFlyoutItemStyle` templates: the check glyph is a 12 px `FontIcon`
+/// (`&#xE73E;`) with a 16 px right margin (12 + 16 = 28), and the icon is a separate
+/// 16 x 16 `Viewbox` whose text placeholder margin is `MenuFlyoutItemPlaceholderThemeThickness`
+/// = `28,0,0,0`; a check plus icon uses `MenuFlyoutItemDoublePlaceholderThemeThickness` =
+/// `56,0,0,0`, i.e. two 28 px lanes.
+pub(crate) const MENU_LEADING_LANE: f32 = 28.0;
+
+/// Leading glyph content for a menu row, slot by slot.
+///
+/// `lanes[0]` is the check/radio gutter and `lanes[1]` the icon lane. A `None` slot still
+/// occupies its lane when the menu reserves it, matching the native template where the
+/// `CheckGlyph` column is always present on toggle items (its opacity toggles) and the icon
+/// `Viewbox` collapses independently.
+#[derive(Default)]
+pub(crate) struct MenuLeading {
+    pub lanes: [Option<El>; 2],
+}
+
+impl MenuLeading {
+    /// A single icon lane (plain `MenuFlyoutItem`/`SubItem` with `Icon` set).
+    pub(crate) fn icon(icon: El) -> Self {
+        Self {
+            lanes: [Some(icon), None],
+        }
+    }
+
+    /// A check gutter plus an optional icon lane (toggle/radio items). `check` should be
+    /// `Some` only when the item is checked/selected; the gutter lane is reserved either way.
+    pub(crate) fn check(check: Option<El>, icon: Option<El>) -> Self {
+        Self {
+            lanes: [check, icon],
+        }
+    }
+}
+
+/// Number of 28 px leading lanes a single entry needs on its own.
+pub(crate) fn menu_entry_lane_count(has_check_lane: bool, has_icon: bool) -> usize {
+    has_check_lane as usize + has_icon as usize
+}
+
 /// Shared WinUI MenuFlyoutItem row used by MenuBar, CommandBar overflow, and
 /// CommandBarFlyout secondary menus.
 ///
 /// Keys are namespaced as `{menu_key}-{entry_key}` so identically named commands in different
-/// menus remain stable and unique. The row uses exact WinUI item margins/padding, an optional
-/// reserved 24 x 20 leading icon lane, body text, a right-aligned caption accelerator hint,
-/// subtle hover and press fills, keyboard focus visuals, and menuitem/checkbox/radio
-/// accessibility metadata. `reserve_leading_lane` is computed once per menu so mixed menus align
-/// while text-only menus keep WinUI's crisp 11 px text padding.
+/// menus remain stable and unique. The row uses exact WinUI item margins/padding, optional
+/// reserved 28 px leading lanes reconstructed from the native check-glyph/icon-viewbox
+/// metrics, body text, a right-aligned caption accelerator hint, subtle hover and press fills,
+/// keyboard focus visuals, and menuitem/checkbox/radio accessibility metadata.
+/// `leading_lanes` is computed once per menu as the maximum lane count any entry needs so
+/// mixed menus align while text-only menus keep WinUI's crisp 11 px text padding.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn menu_row<S: 'static>(
     menu_key: &str,
     entry_key: &str,
     label: &str,
     role: &'static str,
-    leading: Option<El>,
-    reserve_leading_lane: bool,
+    leading: MenuLeading,
+    leading_lanes: usize,
     shortcut: Option<&str>,
     checked: Option<bool>,
     disabled: bool,
@@ -172,12 +216,24 @@ pub(crate) fn menu_row<S: 'static>(
         item = item.on_press(move |s: &mut S| invoke(s));
     }
 
-    if reserve_leading_lane {
+    let mut leading = leading;
+    for index in 0..leading_lanes.min(2) {
+        let content = leading
+            .lanes
+            .get_mut(index)
+            .and_then(Option::take)
+            .unwrap_or_else(el);
+        let lane_key = if index == 0 {
+            format!("{menu_key}-{entry_key}-leading")
+        } else {
+            format!("{menu_key}-{entry_key}-leading-{index}")
+        };
         item.push_child(
-            el().key(format!("{menu_key}-{entry_key}-leading"))
-                .size(24.0, 20.0)
-                .center()
-                .child(leading.unwrap_or_else(el))
+            row()
+                .key(lane_key)
+                .w(MENU_LEADING_LANE)
+                .center_y()
+                .child(content)
                 .a11y_hidden(),
         );
     }

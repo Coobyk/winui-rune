@@ -1,7 +1,9 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Curve, Drag, Easing, El, Key, KeyEvent, Shape, Tx, canvas_with, col, el,
+    Color, Cursor, Curve, Drag, Easing, El, Key, KeyEvent, Live, Shape, Tx, canvas_with, col, el,
 };
 use winui_tokens::{ThemeMode, WinUiMetrics, WinUiRadii, WinUiTheme, circle_elevation_border};
 
@@ -12,6 +14,54 @@ use crate::primitives::{
 use crate::{ControlState, Orientation};
 
 use super::shared::{body_text, clamp01, effective_state, is_disabled, normal_text_color};
+
+/// Live drag visuals for one Slider thumb, kept across view rebuilds by tree path because
+/// `Slider::build` runs again on every value change during a drag.
+struct SliderDragLive {
+    thumb: Live<f32>,
+    tooltip: Live<f32>,
+}
+
+impl SliderDragLive {
+    fn new() -> Self {
+        Self {
+            thumb: Live::new(0.0),
+            tooltip: Live::new(0.0),
+        }
+    }
+
+    fn press(&self) {
+        self.thumb.set(1.0);
+        self.tooltip.set(1.0);
+    }
+
+    fn release(&self) {
+        self.thumb.set(0.0);
+        self.tooltip.set(0.0);
+    }
+}
+
+thread_local! {
+    static SLIDER_DRAG_LIVE: RefCell<HashMap<(u64, String), Rc<SliderDragLive>>> =
+        RefCell::new(HashMap::new());
+}
+
+fn kept_slider_drag_live(path: &str) -> Rc<SliderDragLive> {
+    let id = (rune::current_runtime_id(), path.to_owned());
+    SLIDER_DRAG_LIVE.with(|controls| {
+        let mut controls = controls.borrow_mut();
+        if controls.len() >= 512 && !controls.contains_key(&id) {
+            controls.retain(|_, control| Rc::strong_count(control) > 1);
+            if controls.len() >= 512 {
+                controls.clear();
+            }
+        }
+        controls
+            .entry(id)
+            .or_insert_with(|| Rc::new(SliderDragLive::new()))
+            .clone()
+    })
+}
 
 /// WinUI slider tick placement.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -282,9 +332,11 @@ fn slider_thumb(
     track_cross: f32,
     value: f32,
     state: ControlState,
+    drag_live_slot: Rc<RefCell<Option<Rc<SliderDragLive>>>>,
 ) -> El {
     use winui_tokens::WinUiMotion;
     let fast = WinUiMotion::fast_invoke();
+    let theme_copy = *theme;
     // WinUI's thumb template scales a 12x12 inner ellipse: 0.86 at rest,
     // 1.167 on hover and 0.71 while pressed. The surrounding 22x22 solid
     // thumb does not scale. State entry is ControlNormalAnimationDuration
@@ -341,21 +393,7 @@ fn slider_thumb(
     } else {
         format!("{value:.1}")
     };
-    let tooltip = el()
-        .key(format!("{key}-tooltip"))
-        .absolute(-13.0, -30.0)
-        .min_w(32.0)
-        .h(24.0)
-        .center()
-        .radius(4.0)
-        .fill(theme.colors.acrylic_default_fallback)
-        .border(1.0, theme.colors.surface_stroke_flyout)
-        .group_opacity(0.0, 1.0)
-        .group_motion(fast, fast)
-        .a11y_hidden()
-        .child(
-            super::shared::caption_text(theme, formatted, theme.colors.text_primary).a11y_hidden(),
-        );
+    let thumb_key = key.clone();
 
     // The Thumb's layout box is 18x18, but its template Border has Margin="-2",
     // so the visible solid/elevation outer thumb is 22x22 and overhangs the
@@ -391,7 +429,53 @@ fn slider_thumb(
         .child(outer)
         .child(inner)
         .child(inner_hover)
-        .child(tooltip)
+        .bind_path(move |path, patch| {
+            let live = kept_slider_drag_live(path);
+            *drag_live_slot.borrow_mut() = Some(live.clone());
+
+            // While the pointer is captured by a drag, WinUI swaps the thumb's
+            // inner disc to its 0.71 pressed scale. Rune's press tracks stay on
+            // the press target rather than the drag target, so the drag
+            // callback drives this layer instead.
+            let pressed = apply_control_state_instant(
+                el().key(format!("{thumb_key}-inner-pressed")),
+                state,
+                theme_copy.colors.accent_fill_default,
+                theme_copy.colors.accent_fill_secondary,
+                theme_copy.colors.accent_fill_tertiary,
+                theme_copy.colors.accent_fill_disabled,
+            )
+            .size(12.0, 12.0)
+            .absolute(3.0, 3.0)
+            .radius(6.0)
+            .scale(0.71)
+            .live_opacity(live.thumb.smooth_with(enter).rest_with(exit))
+            .a11y_hidden();
+
+            // The value tooltip is a drag-only affordance in WinUI; hover must
+            // not reveal it, so it rides the same live drag signal.
+            let tooltip = el()
+                .key(format!("{thumb_key}-tooltip"))
+                .absolute(-13.0, -30.0)
+                .min_w(32.0)
+                .h(24.0)
+                .center()
+                .radius(4.0)
+                .fill(theme_copy.colors.acrylic_default_fallback)
+                .border(1.0, theme_copy.colors.surface_stroke_flyout)
+                .live_opacity(live.tooltip.smooth_with(fast).rest_with(fast))
+                .a11y_hidden()
+                .child(
+                    super::shared::caption_text(
+                        &theme_copy,
+                        formatted.clone(),
+                        theme_copy.colors.text_primary,
+                    )
+                    .a11y_hidden(),
+                );
+
+            patch.child(pressed).child(tooltip);
+        })
 }
 
 /// WinUI `Slider` with exact track, tick, elevation-thumb geometry, pointer dragging, keyboard
@@ -602,6 +686,7 @@ impl<S: 'static> Slider<S> {
         .size(value_w, value_h)
         .radius(WinUiRadii::default().slider_track)
         .a11y_hidden();
+        let drag_live_slot: Rc<RefCell<Option<Rc<SliderDragLive>>>> = Rc::new(RefCell::new(None));
         let mut visual = visual
             .w(visual_w)
             .h(visual_h)
@@ -620,10 +705,18 @@ impl<S: 'static> Slider<S> {
                 },
                 value,
                 state,
+                drag_live_slot.clone(),
             ));
         if !disabled {
             if let Some(change) = self.on_change.clone() {
                 visual = visual.on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
+                    let live = drag_live_slot.borrow().clone();
+                    if let Some(live) = live {
+                        match d.phase {
+                            rune::Phase::Down | rune::Phase::Move => live.press(),
+                            rune::Phase::Up => live.release(),
+                        }
+                    }
                     if d.cancelled() {
                         return;
                     }

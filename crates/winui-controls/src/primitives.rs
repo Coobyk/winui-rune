@@ -4,7 +4,8 @@
 use std::rc::Rc;
 
 use rune::{
-    Anim, Color, El, FillRule, Path, Shape, Spring, TextStyle, Transition, canvas_with, el, text,
+    Anim, Color, El, FillRule, Path, Shape, Side, Spring, TextStyle, Transition, canvas_with, el,
+    text,
 };
 use winui_tokens::{
     ElevationBorder, ElevationLevel, WinUiElevation, WinUiMetrics, WinUiMotion, WinUiRadii,
@@ -261,8 +262,11 @@ pub fn elevation_ramp_stops(rim: Color, body: Color) -> (Color, Color, Color, Co
 /// insets reach past the strip onto the control's own edges, so pinning both stretches the
 /// ring exactly over the control without knowing its height; a free bottom edge plus
 /// `ring_height` anchors the ring's own top corners where only those are visible. `corners`
-/// selects which ring corners are rounded. The strip's rectangular clip hides the rest of the
-/// ring, including its far horizontal edge.
+/// selects which ring corners are rounded. `open_side`, when set, leaves that side of the
+/// ring unstoked: the blend bands use it to keep their inner border from leaking a sliver of
+/// blend color into the adjacent flat rim stroke (translucent strokes would composite twice
+/// there). The strip's rectangular clip hides the rest of the ring, including its far
+/// horizontal edge.
 #[allow(clippy::too_many_arguments)]
 fn elevation_band(
     width: f32,
@@ -275,12 +279,25 @@ fn elevation_band(
     ring_top: Option<f32>,
     ring_bottom: Option<f32>,
     corners: [f32; 4],
+    open_side: Option<Side>,
 ) -> El {
     let mut ring = el()
         .pin(Some(0.0), ring_top, Some(0.0), ring_bottom)
         .corners(corners)
-        .border(width, color)
         .a11y_hidden();
+    ring = match open_side {
+        Some(side) => {
+            let mut widths = [width; 4];
+            widths[match side {
+                Side::Top => 0,
+                Side::Right => 1,
+                Side::Bottom => 2,
+                Side::Left => 3,
+            }] = 0.0;
+            ring.border_sides(widths, color)
+        }
+        None => ring.border(width, color),
+    };
     if ring_top.is_none() || ring_bottom.is_none() {
         ring = ring.h(8.0);
     }
@@ -345,6 +362,7 @@ pub fn apply_elevation_ring(
                 Some(0.0),
                 Some(-3.0),
                 [radius; 4],
+                None,
             ))
             // Blend bands climbing toward the rim: rows [H-3,H-2) and [H-2,H-1).
             .child(elevation_band(
@@ -358,7 +376,10 @@ pub fn apply_elevation_ring(
                 None,
                 Some(-2.0),
                 rounded_bottom,
+                None,
             ))
+            // The near band's bottom border would otherwise sliver blend color into
+            // the flat rim stroke along the bottom edge; leave that side open.
             .child(elevation_band(
                 width,
                 radius,
@@ -370,8 +391,10 @@ pub fn apply_elevation_ring(
                 None,
                 Some(-1.0),
                 rounded_bottom,
+                Some(Side::Bottom),
             ))
-            // Flat rim row [H-1,H).
+            // Flat rim row [H-width,H): the rim stop clamps for the whole visible
+            // stroke, so the rim band spans the full border width, not just 1 dip.
             .child(elevation_band(
                 width,
                 radius,
@@ -379,10 +402,11 @@ pub fn apply_elevation_ring(
                 press_color,
                 None,
                 Some(0.0),
-                Some(1.0),
+                Some(width),
                 None,
                 Some(0.0),
                 rounded_bottom,
+                None,
             ))
     } else {
         host
@@ -398,6 +422,7 @@ pub fn apply_elevation_ring(
                 Some(-3.0),
                 Some(0.0),
                 [radius; 4],
+                None,
             ))
             // Blend bands rows [2,3) and [1,2).
             .child(elevation_band(
@@ -411,7 +436,10 @@ pub fn apply_elevation_ring(
                 Some(-2.0),
                 None,
                 rounded_top,
+                None,
             ))
+            // The near band's top border would otherwise sliver blend color into
+            // the flat rim stroke along the top edge; leave that side open.
             .child(elevation_band(
                 width,
                 radius,
@@ -423,8 +451,10 @@ pub fn apply_elevation_ring(
                 Some(-1.0),
                 None,
                 rounded_top,
+                Some(Side::Top),
             ))
-            // Flat rim row [0,1).
+            // Flat rim row [0,width): the rim stop clamps for the whole visible
+            // stroke, so the rim band spans the full border width, not just 1 dip.
             .child(elevation_band(
                 width,
                 radius,
@@ -432,10 +462,11 @@ pub fn apply_elevation_ring(
                 press_color,
                 Some(0.0),
                 None,
-                Some(1.0),
+                Some(width),
                 Some(0.0),
                 None,
                 rounded_top,
+                None,
             ))
     }
 }

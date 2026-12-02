@@ -248,8 +248,16 @@ fn button_visual(
         let fast = WinUiMotion::fast_invoke();
         fill_child = fill_child.hover_motion(fast, fast).press_motion(fast, fast);
     }
+    // Frame-measured against native WinUI 3: the accent button's fill reaches under its
+    // elevation ring, so the translucent on-accent stroke composites over the accent fill
+    // (e.g. `#14FFFFFF` over `#0067C0` -> `#1473C5`). The standard button's control fill
+    // stays inset inside the ring and the neutral stroke composites over the page behind
+    // the control (e.g. `#29000000` over `#FBFBFB` -> `#D3D3D3`). Subtle has no ring.
     fill_child = match variant {
-        ButtonVariant::Standard | ButtonVariant::Accent => {
+        ButtonVariant::Accent => fill_child
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .corners([radii.control; 4]),
+        ButtonVariant::Standard => {
             elevation_inset_fill(fill_child, ELEVATION_FILL_INSET, radii.control)
         }
         ButtonVariant::Subtle => fill_child

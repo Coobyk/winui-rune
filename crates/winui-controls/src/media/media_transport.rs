@@ -4,17 +4,14 @@
 use std::rc::Rc;
 
 use rune::{
-    Align, Color, Cursor, Drag, El, Key, KeyEvent, Phase, Shape, Tx, canvas_with, col, el, row,
+    Color, Cursor, Drag, El, Key, KeyEvent, Phase, Shape, Tx, canvas_with, col, el, row, spacer,
     text,
 };
 use winui_icons::FluentIcon;
-use winui_tokens::{WinUiRadii, WinUiTheme, accent_control_elevation_border};
+use winui_tokens::{WinUiRadii, WinUiTheme};
 
 use crate::ControlState;
-use crate::primitives::{
-    apply_control_state, apply_control_state_instant, apply_focus_visual,
-    apply_interactive_elevation_border, surface_flyout,
-};
+use crate::primitives::{apply_control_state, apply_focus_visual, surface_flyout};
 
 type Press<S> = Rc<dyn Fn(&mut S) + 'static>;
 type ValueChanged<S> = Rc<dyn Fn(&mut S, f32) + 'static>;
@@ -182,8 +179,6 @@ fn transport_button<S: 'static>(
     label: &'static str,
     icon: FluentIcon,
     theme: &WinUiTheme,
-    size: f32,
-    prominent: bool,
     enabled: bool,
     on_press: Option<Press<S>>,
 ) -> El {
@@ -193,39 +188,26 @@ fn transport_button<S: 'static>(
     } else {
         ControlState::Disabled
     };
-    let (rest, hover, pressed, disabled_fill) = if prominent {
-        (
-            theme.colors.accent_fill_default,
-            theme.colors.accent_fill_secondary,
-            theme.colors.accent_fill_tertiary,
-            theme.colors.accent_fill_disabled,
-        )
-    } else {
-        (
-            theme.colors.subtle_fill_transparent,
-            theme.colors.subtle_fill_secondary,
-            theme.colors.subtle_fill_tertiary,
-            theme.colors.subtle_fill_disabled,
-        )
-    };
-    let foreground = if !enabled {
-        if prominent {
-            theme.colors.text_on_accent_disabled
-        } else {
-            theme.colors.text_disabled
-        }
-    } else if prominent {
-        theme.colors.text_on_accent_primary
-    } else {
+    // MediaTransportControls buttons are plain 40 x 40 subtle AppBarButtons in the shipped
+    // template; the accent-filled treatment belongs to standalone transport UIs, not MTC.
+    let (rest, hover, pressed, disabled_fill) = (
+        theme.colors.subtle_fill_transparent,
+        theme.colors.subtle_fill_secondary,
+        theme.colors.subtle_fill_tertiary,
+        theme.colors.subtle_fill_disabled,
+    );
+    let foreground = if enabled {
         theme.colors.text_primary
+    } else {
+        theme.colors.text_disabled
     };
-    let radius = if prominent { size * 0.5 } else { radii.control };
+    let radius = radii.control;
 
     let mut button = el()
         .key(key)
         .role("button")
         .label(label)
-        .size(size, size)
+        .size(40.0, 40.0)
         .center()
         .radius(radius)
         .clip_rounded(radius)
@@ -233,19 +215,8 @@ fn transport_button<S: 'static>(
         .focusable(enabled)
         .press_on_return()
         .cursor(Cursor::Pointer);
-    button = if prominent {
-        apply_control_state_instant(button, state, rest, hover, pressed, disabled_fill)
-    } else {
-        apply_control_state(button, state, rest, hover, pressed, disabled_fill)
-    };
-    if prominent {
-        button = apply_interactive_elevation_border(
-            button,
-            accent_control_elevation_border(theme.mode, &theme.colors),
-            1.0,
-            Color::TRANSPARENT,
-        );
-    } else if theme.mode.is_high_contrast() {
+    button = apply_control_state(button, state, rest, hover, pressed, disabled_fill);
+    if theme.mode.is_high_contrast() {
         let stroke = if enabled {
             theme.colors.control_stroke_default
         } else {
@@ -257,7 +228,7 @@ fn transport_button<S: 'static>(
     if enabled {
         button = button.press_scale(0.96);
     }
-    button = button.child(icon.el(if prominent { 16.0 } else { 14.0 }, foreground));
+    button = button.child(icon.el(16.0, foreground));
     if enabled && let Some(callback) = on_press {
         button = button.on_press(move |s: &mut S| callback(s));
     }
@@ -295,7 +266,7 @@ fn seek_control<S: 'static>(
         .range_step(1.0)
         .grow(1.0)
         .min_w(80.0)
-        .h(24.0)
+        .h(32.0)
         .hit()
         .focusable(enabled)
         .cursor(Cursor::Pointer)
@@ -630,18 +601,19 @@ impl<S: 'static> MediaTransportControls<S> {
             theme.colors.text_disabled
         };
 
+        // Native timeline block (DefaultMediaTransportControlsStyle): a 32 px ProgressSlider
+        // row (Margin 7,2,7,1) above a separate 16 px TimeTextGrid row (Margin 7,0,7,2) that
+        // shows elapsed time left and remaining time right in CaptionTextBlockStyle.
         let elapsed_text = text(format_media_time(elapsed))
-            .font(typeface.mono_caption)
+            .font(typeface.caption)
             .color(timestamp_color)
-            .align(Align::End)
-            .w(44.0)
             .key(key_suffix(&self.key, "elapsed"))
             .a11y_hidden();
-        let duration_text = text(format_media_time(duration))
-            .font(typeface.mono_caption)
+        let remaining_seconds = (duration - elapsed).max(0.0);
+        let remaining_text = text(format_media_time(remaining_seconds))
+            .font(typeface.caption)
             .color(timestamp_color)
-            .w(44.0)
-            .key(key_suffix(&self.key, "duration"))
+            .key(key_suffix(&self.key, "remaining"))
             .a11y_hidden();
         let seek = seek_control(
             key_suffix(&self.key, "seek"),
@@ -652,12 +624,24 @@ impl<S: 'static> MediaTransportControls<S> {
             enabled,
             self.on_seek.clone(),
         );
-        let timeline = row()
-            .key(key_suffix(&self.key, "timeline"))
-            .h(24.0)
+        let seek_row = row()
+            .key(key_suffix(&self.key, "seek-row"))
+            .w_full()
+            .h(32.0)
+            .px(7.0)
+            .mt(2.0)
+            .mb(1.0)
+            .child(seek);
+        let time_row = row()
+            .key(key_suffix(&self.key, "time-text"))
+            .w_full()
+            .h(16.0)
+            .px(7.0)
+            .mb(2.0)
             .center_y()
-            .gap(8.0)
-            .children([elapsed_text, seek, duration_text]);
+            .child(elapsed_text)
+            .child(spacer())
+            .child(remaining_text);
 
         let mute_icon = if self.muted || self.volume <= f32::EPSILON {
             FluentIcon::Mute
@@ -669,14 +653,15 @@ impl<S: 'static> MediaTransportControls<S> {
             if self.muted { "Unmute" } else { "Mute" },
             mute_icon,
             theme,
-            40.0,
-            false,
             enabled,
             self.on_toggle_mute.clone(),
         );
-        let mut left_children = vec![mute];
+        // Native order inside MediaControlsCommandBar's PrimaryCommands: the mute/volume
+        // button leads, then Stop/Previous/PlayPause/Next in template order. The volume
+        // slider stays inline because `build` has no OverlayLayer for the native flyout.
+        let mut command_children = vec![mute];
         if self.show_volume {
-            left_children.push(volume_control(
+            command_children.push(volume_control(
                 key_suffix(&self.key, "volume"),
                 theme,
                 self.volume,
@@ -684,25 +669,25 @@ impl<S: 'static> MediaTransportControls<S> {
                 self.on_volume_change.clone(),
             ));
         }
-        let left = row()
-            .key(key_suffix(&self.key, "left-controls"))
-            .grow(1.0)
-            .min_w(0.0)
-            .center_y()
-            .gap(4.0)
-            .children(left_children);
-
-        let previous = transport_button(
+        if self.show_stop {
+            command_children.push(transport_button(
+                key_suffix(&self.key, "stop"),
+                "Stop",
+                FluentIcon::Stop,
+                theme,
+                enabled,
+                self.on_stop.clone(),
+            ));
+        }
+        command_children.push(transport_button(
             key_suffix(&self.key, "previous"),
             "Previous",
             FluentIcon::Previous,
             theme,
-            40.0,
-            false,
             enabled,
             self.on_previous.clone(),
-        );
-        let play_pause = transport_button(
+        ));
+        command_children.push(transport_button(
             key_suffix(&self.key, "play-pause"),
             if self.playing { "Pause" } else { "Play" },
             if self.playing {
@@ -711,83 +696,57 @@ impl<S: 'static> MediaTransportControls<S> {
                 FluentIcon::Play
             },
             theme,
-            40.0,
-            true,
             enabled,
             self.on_play_pause.clone(),
-        );
-        let next = transport_button(
+        ));
+        command_children.push(transport_button(
             key_suffix(&self.key, "next"),
             "Next",
             FluentIcon::Next,
             theme,
-            40.0,
-            false,
             enabled,
             self.on_next.clone(),
-        );
-        let mut center_children = vec![previous, play_pause, next];
-        if self.show_stop {
-            center_children.push(transport_button(
-                key_suffix(&self.key, "stop"),
-                "Stop",
-                FluentIcon::Stop,
-                theme,
-                40.0,
-                false,
-                enabled,
-                self.on_stop.clone(),
-            ));
-        }
-        let center = row()
-            .key(key_suffix(&self.key, "transport-buttons"))
-            .center_y()
-            .gap(6.0)
-            .children(center_children);
-
-        let fullscreen = transport_button(
+        ));
+        command_children.push(spacer());
+        command_children.push(transport_button(
             key_suffix(&self.key, "fullscreen"),
             "Full screen",
             FluentIcon::FullScreen,
             theme,
-            40.0,
-            false,
             enabled,
             self.on_fullscreen.clone(),
-        );
-        let more = transport_button(
+        ));
+        command_children.push(transport_button(
             key_suffix(&self.key, "more"),
             "More options",
             FluentIcon::More,
             theme,
-            40.0,
-            false,
             enabled,
             self.on_more.clone(),
-        );
-        let right = row()
-            .key(key_suffix(&self.key, "right-controls"))
-            .grow(1.0)
-            .min_w(0.0)
-            .center_y()
-            .gap(4.0)
-            .justify_end()
-            .children([fullscreen, more]);
+        ));
 
-        let controls = row()
-            .key(key_suffix(&self.key, "controls"))
+        // MediaControlsCommandBar: Margin 0,3 with a local AppBarThemeCompactHeight=40
+        // override, so the row is exactly 40 px inside a 48 px-standard CommandBar.
+        let command_bar = row()
+            .key(key_suffix(&self.key, "command-bar"))
+            .w_full()
             .h(40.0)
+            .mt(3.0)
+            .mb(3.0)
+            .px(4.0)
             .center_y()
-            .children([left, center, right]);
+            .children(command_children);
 
-        let content = col().w_full().gap(8.0).children([timeline, controls]);
+        let panel = col()
+            .w_full()
+            .child(seek_row)
+            .child(time_row)
+            .child(command_bar);
         let mut root = surface_flyout(theme)
             .key(self.key)
             .role("group")
             .label("Media transport controls")
-            .px(12.0)
-            .py(8.0)
-            .child(content);
+            .child(panel);
         if let Some(width) = self.width.and_then(finite_positive) {
             root = root.w(width);
         } else {

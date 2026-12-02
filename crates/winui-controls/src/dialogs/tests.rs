@@ -986,7 +986,7 @@ fn menu_leading_lane_is_reserved_only_when_an_entry_needs_it() {
             .rect[0]
     };
     assert!(
-        (text_x("Icon lane command") - text_x("Plain lane command") - 24.0).abs() < 0.01,
+        (text_x("Icon lane command") - text_x("Plain lane command") - 28.0).abs() < 0.01,
         "plain x {}, icon x {}",
         text_x("Plain lane command"),
         text_x("Icon lane command")

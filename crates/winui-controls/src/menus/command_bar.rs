@@ -10,8 +10,8 @@ use crate::{ControlState, IconSource, OverlayLayer, surface_flyout};
 
 use super::app_bar::{AppBarButton, AppBarSeparator, AppBarToggleButton, LabelPosition};
 use super::{
-    MenuAction, MenuToggleAction, checkmark_leading, compose_menu_invoke, light_dismiss_layer,
-    menu_row, menu_separator,
+    MenuAction, MenuLeading, MenuToggleAction, checkmark_leading, compose_menu_invoke,
+    light_dismiss_layer, menu_entry_lane_count, menu_row, menu_separator,
 };
 
 /// One command hosted by a [`CommandBar`] or [`CommandBarFlyout`].
@@ -209,11 +209,12 @@ fn build_primary_item<S: 'static>(
     }
 }
 
-fn command_reserves_leading_lane<S: 'static>(item: &CommandBarItem<S>) -> bool {
-    matches!(
-        item,
-        CommandBarItem::Button { icon: Some(_), .. } | CommandBarItem::Toggle { .. }
-    )
+fn command_leading_lanes<S: 'static>(item: &CommandBarItem<S>) -> usize {
+    match item {
+        CommandBarItem::Button { icon, .. } => menu_entry_lane_count(false, icon.is_some()),
+        CommandBarItem::Toggle { icon, .. } => menu_entry_lane_count(true, icon.is_some()),
+        _ => 0,
+    }
 }
 
 fn overflow_entry<S: 'static>(
@@ -223,7 +224,7 @@ fn overflow_entry<S: 'static>(
     theme: &WinUiTheme,
     dismiss: Option<MenuAction<S>>,
     close_on_invoke: bool,
-    reserve_leading_lane: bool,
+    leading_lanes: usize,
 ) -> El {
     match item {
         CommandBarItem::Button {
@@ -240,6 +241,7 @@ fn overflow_entry<S: 'static>(
                 theme.colors.text_primary
             };
             let leading = icon.map(|icon| icon.el(16.0, ink).a11y_hidden());
+            let leading = leading.map_or_else(MenuLeading::default, MenuLeading::icon);
             let invoke = compose_menu_invoke(on_press, dismiss, close_on_invoke);
             menu_row(
                 menu_key,
@@ -247,7 +249,7 @@ fn overflow_entry<S: 'static>(
                 &label,
                 "menuitem",
                 leading,
-                reserve_leading_lane,
+                leading_lanes,
                 shortcut.as_deref(),
                 None,
                 disabled,
@@ -270,11 +272,8 @@ fn overflow_entry<S: 'static>(
             } else {
                 theme.colors.text_primary
             };
-            let leading = if checked {
-                Some(checkmark_leading(ink))
-            } else {
-                icon.map(|icon| icon.el(16.0, ink).a11y_hidden())
-            };
+            let icon_el = icon.map(|icon| icon.el(16.0, ink).a11y_hidden());
+            let leading = MenuLeading::check(checked.then(|| checkmark_leading(ink)), icon_el);
             let requested = !checked;
             let action: MenuAction<S> = Rc::new(move |s: &mut S| on_toggle(s, requested));
             let invoke = compose_menu_invoke(action, dismiss, close_on_invoke);
@@ -284,7 +283,7 @@ fn overflow_entry<S: 'static>(
                 &label,
                 "menuitemcheckbox",
                 leading,
-                reserve_leading_lane,
+                leading_lanes,
                 shortcut.as_deref(),
                 Some(checked),
                 disabled,
@@ -309,7 +308,11 @@ fn overflow_menu_surface<S: 'static>(
 ) -> El {
     let metrics = WinUiMetrics::default();
     let menu_key = format!("{key}-overflow-menu");
-    let reserve_leading_lane = commands.iter().any(command_reserves_leading_lane);
+    let leading_lanes = commands
+        .iter()
+        .map(command_leading_lanes)
+        .max()
+        .unwrap_or(0);
     let mut entries = col().key(format!("{menu_key}-items")).w_full();
     for (index, item) in commands.into_iter().enumerate() {
         entries.push_child(overflow_entry(
@@ -319,7 +322,7 @@ fn overflow_menu_surface<S: 'static>(
             theme,
             dismiss.clone(),
             close_on_invoke,
-            reserve_leading_lane,
+            leading_lanes,
         ));
     }
 
@@ -336,7 +339,10 @@ fn overflow_menu_surface<S: 'static>(
 
 /// Horizontal WinUI 3 `CommandBar`.
 ///
-/// The bar uses compact 40 px height. Optional custom content is left-aligned, primary commands
+/// The bar uses compact 48 px height (`AppBarThemeCompactHeight`; the WinUI 1.8
+/// generic.xaml root dictionary overrides the 40 px theme-dictionary value, and
+/// only `MediaTransportControls` re-overrides it back to 40 locally). Optional
+/// custom content is left-aligned, primary commands
 /// are right-aligned after it, and a 40 x 36 px ellipsis button appears whenever secondary
 /// commands exist or `.max_visible_primary(...)` spills primary commands into overflow. Overflow
 /// projection is controlled by application state through `.overflow_open(...)`; when true the
@@ -459,7 +465,7 @@ impl<S: 'static> CommandBar<S> {
             .key(key.clone())
             .role("toolbar")
             .w_full()
-            .min_h(40.0)
+            .min_h(48.0)
             .center_y();
 
         if let Some(content) = content {
@@ -495,6 +501,7 @@ impl<S: 'static> CommandBar<S> {
             bar.push_child(
                 button
                     .build(&theme)
+                    .h(48.0)
                     .expanded(overflow_open)
                     .controls(format!("{key}-overflow-menu")),
             );
@@ -697,7 +704,11 @@ impl<S: 'static> CommandBarFlyout<S> {
                     .fill(theme.colors.divider_stroke_default),
             );
             let menu_key = format!("{key}-secondary");
-            let reserve_leading_lane = secondary_commands.iter().any(command_reserves_leading_lane);
+            let leading_lanes = secondary_commands
+                .iter()
+                .map(command_leading_lanes)
+                .max()
+                .unwrap_or(0);
             let mut secondary_list = col().key(format!("{menu_key}-items")).w_full();
             for (index, command) in secondary_commands.into_iter().enumerate() {
                 secondary_list.push_child(overflow_entry(
@@ -707,7 +718,7 @@ impl<S: 'static> CommandBarFlyout<S> {
                     &theme,
                     dismiss.clone(),
                     close_on_invoke,
-                    reserve_leading_lane,
+                    leading_lanes,
                 ));
             }
             content.push_child(secondary_list);

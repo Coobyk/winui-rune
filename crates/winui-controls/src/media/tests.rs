@@ -135,8 +135,8 @@ fn media_controls_construct_with_winui_geometry_across_all_theme_modes() {
         assert_size(rect(&rt, "bitmap"), 24.0, 24.0);
         assert_size(rect(&rt, "animated"), 20.0, 20.0);
         assert_size(rect(&rt, "image"), 160.0, 90.0);
-        assert_size(rect(&rt, "transport"), 420.0, 88.0);
-        assert_size(rect(&rt, "transport-seek"), 292.0, 24.0);
+        assert_size(rect(&rt, "transport"), 420.0, 99.0);
+        assert_size(rect(&rt, "transport-seek"), 406.0, 32.0);
         assert_size(rect(&rt, "transport-play-pause"), 40.0, 40.0);
         assert_size(rect(&rt, "transport-volume"), 100.0, 18.0);
         assert_size(rect(&rt, "webview"), 420.0, 180.0);
@@ -260,40 +260,52 @@ fn transport_buttons_and_seek_volume_callbacks_fire() {
 }
 
 #[test]
-fn transport_play_cluster_is_centered_by_equal_flex_wings() {
+fn transport_layout_matches_native_slider_time_and_command_rows() {
     struct S;
     fn view(_: &S, _: &mut Cx<S>) -> El {
         let theme = WinUiTheme::dark();
         col().padding(10.0).child(
-            MediaTransportControls::<S>::new("centered-transport")
+            MediaTransportControls::<S>::new("native-transport")
                 .width(480.0)
                 .show_stop(false)
                 .build(&theme),
         )
     }
 
-    let mut rt = Runtime::new(S, view, (520.0, 140.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(S, view, (520.0, 160.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
-    assert_size(rect(&rt, "centered-transport-previous"), 40.0, 40.0);
-    assert_size(rect(&rt, "centered-transport-play-pause"), 40.0, 40.0);
-    assert_size(rect(&rt, "centered-transport-next"), 40.0, 40.0);
-    assert_size(rect(&rt, "centered-transport-left-controls"), 162.0, 40.0);
-    assert_size(rect(&rt, "centered-transport-right-controls"), 162.0, 40.0);
-    assert_size(
-        rect(&rt, "centered-transport-transport-buttons"),
-        132.0,
-        40.0,
+    let root = rect(&rt, "native-transport");
+    assert_size(root, 480.0, 99.0);
+    let seek_row = rect(&rt, "native-transport-seek-row");
+    let time_row = rect(&rt, "native-transport-time-text");
+    let command_bar = rect(&rt, "native-transport-command-bar");
+    assert_size(command_bar, 480.0, 40.0);
+    assert!(
+        seek_row[1] + seek_row[3] <= time_row[1] + 0.01,
+        "slider row must sit above the time row: {seek_row:?} vs {time_row:?}"
+    );
+    assert!(
+        time_row[1] + time_row[3] <= command_bar[1] + 0.01,
+        "time row must sit above the command bar: {time_row:?} vs {command_bar:?}"
+    );
+    assert!(
+        (command_bar[1] + command_bar[3] + 3.0 - (root[1] + root[3])).abs() < 0.01,
+        "command bar plus its 3 px bottom margin must reach the panel bottom: {command_bar:?} vs {root:?}"
     );
 
-    let root = rect(&rt, "centered-transport");
-    let cluster = rect(&rt, "centered-transport-transport-buttons");
-    let root_center = root[0] + root[2] * 0.5;
-    let cluster_center = cluster[0] + cluster[2] * 0.5;
-    assert!(
-        (cluster_center - root_center).abs() < 0.01,
-        "cluster center {cluster_center} != root center {root_center}"
-    );
+    let x = |key: &str| rect(&rt, key)[0];
+    assert!(x("native-transport-mute") < x("native-transport-volume"));
+    assert!(x("native-transport-volume") < x("native-transport-previous"));
+    assert!(x("native-transport-previous") < x("native-transport-play-pause"));
+    assert!(x("native-transport-play-pause") < x("native-transport-next"));
+    assert!(x("native-transport-next") < x("native-transport-fullscreen"));
+    assert!(x("native-transport-fullscreen") < x("native-transport-more"));
+
+    assert!(rt.presented("native-transport-elapsed").is_some());
+    assert!(rt.presented("native-transport-remaining").is_some());
+    assert!(rt.presented("native-transport-left-controls").is_none());
+    assert!(rt.presented("native-transport-transport-buttons").is_none());
 }
 
 #[test]
