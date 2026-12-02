@@ -1,13 +1,18 @@
 #![forbid(unsafe_code)]
 //! Crisp vector icons for WinUI 3-style controls.
 //!
-//! The catalog is intentionally procedural vector geometry rather than font fallback text. Icons
-//! scale through SVG-style view boxes while stroke widths stay in device-independent points, with
-//! a small-size floor so hairlines do not dissolve at control glyph sizes.
+//! Icon geometry comes from two sources: the [`LucideIcon`] catalog, which embeds ISC-licensed
+//! Lucide path data (https://lucide.dev), and a small set of bespoke [`FluentIcon`] specs for
+//! filled carets, solid status badges, and fill-only glyphs that Lucide's stroke catalog does
+//! not express. Icons scale through SVG-style view boxes while stroke widths stay in
+//! device-independent points, with a small-size floor so hairlines do not dissolve at control
+//! glyph sizes.
 
 mod catalog;
+mod lucide;
 
 pub use catalog::FluentIcon;
+pub use lucide::LucideIcon;
 
 use rune::{Color, El, FillRule, LineCap, Shape, canvas};
 
@@ -76,6 +81,50 @@ pub struct IconSpec {
     pub view_box: f32,
     /// Ordered drawing primitives. Later primitives paint over earlier primitives.
     pub primitives: &'static [IconPrimitive],
+}
+
+impl IconSpec {
+    /// Builds the spec as a monochrome vector shape at `size` points square.
+    ///
+    /// Non-finite or non-positive sizes return an empty shape.
+    pub fn shape(&self, size: f32, color: Color) -> Shape {
+        shape_one_color(self, size, color)
+    }
+
+    /// Builds the spec as a two-tone vector shape at `size` points square.
+    ///
+    /// Primary strokes and fills use `primary`; `StrokeInner` and `FillInner` primitives use
+    /// `inner`. Non-finite or non-positive sizes return an empty shape.
+    pub fn shape_two_tone(&self, size: f32, primary: Color, inner: Color) -> Shape {
+        if !valid_size(size) {
+            return Shape::new();
+        }
+        let mut shape = Shape::new();
+        for primitive in self.primitives {
+            shape = push_two_tone_primitive(shape, *primitive, self, size, primary, inner);
+        }
+        finish_shape(shape, self)
+    }
+
+    /// Builds the spec as an accessibility-hidden canvas element at `size` points square.
+    ///
+    /// Non-finite or non-positive sizes are clamped to a zero-sized element.
+    pub fn el(&self, size: f32, color: Color) -> El {
+        let size = element_size(size);
+        canvas(self.shape(size, color))
+            .size(size, size)
+            .a11y_hidden()
+    }
+
+    /// Builds the spec as a two-tone accessibility-hidden canvas element.
+    ///
+    /// Non-finite or non-positive sizes are clamped to a zero-sized element.
+    pub fn el_two_tone(&self, size: f32, primary: Color, inner: Color) -> El {
+        let size = element_size(size);
+        canvas(self.shape_two_tone(size, primary, inner))
+            .size(size, size)
+            .a11y_hidden()
+    }
 }
 
 fn valid_size(size: f32) -> bool {
@@ -199,7 +248,7 @@ impl FluentIcon {
     /// uses an even-odd knockout where the geometry allows it, so the inner glyph does not
     /// accidentally reveal a tinted control background.
     pub fn shape(self, size: f32, color: Color) -> Shape {
-        shape_one_color(self.spec(), size, color)
+        self.spec().shape(size, color)
     }
 
     /// Builds a two-tone vector shape at `size` points square.
@@ -209,35 +258,21 @@ impl FluentIcon {
     /// solid severity-colored circle with a fully opaque contrasting glyph. Non-finite or
     /// non-positive sizes return an empty shape.
     pub fn shape_two_tone(self, size: f32, primary: Color, inner: Color) -> Shape {
-        if !valid_size(size) {
-            return Shape::new();
-        }
-        let spec = self.spec();
-        let mut shape = Shape::new();
-        for primitive in spec.primitives {
-            shape = push_two_tone_primitive(shape, *primitive, spec, size, primary, inner);
-        }
-        finish_shape(shape, spec)
+        self.spec().shape_two_tone(size, primary, inner)
     }
 
     /// Builds the icon as an accessibility-hidden canvas element at `size` points square.
     ///
     /// Non-finite or non-positive sizes are clamped to a zero-sized element.
     pub fn el(self, size: f32, color: Color) -> El {
-        let size = element_size(size);
-        canvas(self.shape(size, color))
-            .size(size, size)
-            .a11y_hidden()
+        self.spec().el(size, color)
     }
 
     /// Builds a two-tone icon as an accessibility-hidden canvas element at `size` points square.
     ///
     /// Non-finite or non-positive sizes are clamped to a zero-sized element.
     pub fn el_two_tone(self, size: f32, primary: Color, inner: Color) -> El {
-        let size = element_size(size);
-        canvas(self.shape_two_tone(size, primary, inner))
-            .size(size, size)
-            .a11y_hidden()
+        self.spec().el_two_tone(size, primary, inner)
     }
 }
 

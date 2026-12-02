@@ -1,5 +1,6 @@
+use crate::lucide::LucideIcon;
 use crate::{IconPrimitive, IconSpec};
-use rune::{FillRule, LineCap};
+use rune::FillRule;
 
 /// A WinUI-inspired vector icon in the catalog.
 ///
@@ -644,237 +645,186 @@ impl FluentIcon {
         }
     }
 
+    /// The Lucide icon backing this variant, when the catalog maps to one.
+    ///
+    /// Most variants delegate to LucideIcon; a small set keeps bespoke geometry for filled
+    /// carets, solid status badges, and fill-only glyphs that Lucide's stroke catalog does not
+    /// express.
+    pub fn lucide(self) -> Option<LucideIcon> {
+        match self {
+            Self::ChromeMinimize => Some(LucideIcon::Minus),
+            Self::ChromeMaximize => Some(LucideIcon::Square),
+            Self::ChromeRestore => Some(LucideIcon::Copy),
+            Self::ChromeClose => Some(LucideIcon::X),
+            Self::GlobalNavButton => Some(LucideIcon::Menu),
+            Self::Back => Some(LucideIcon::ArrowLeft),
+            Self::Forward => Some(LucideIcon::ArrowRight),
+            Self::Checkmark => Some(LucideIcon::Check),
+            Self::IndeterminateDash => Some(LucideIcon::Minus),
+            Self::ChevronUp => Some(LucideIcon::ChevronUp),
+            Self::ChevronDown => Some(LucideIcon::ChevronDown),
+            Self::ChevronLeft => Some(LucideIcon::ChevronLeft),
+            Self::ChevronRight => Some(LucideIcon::ChevronRight),
+            Self::ChevronUpSmall => Some(LucideIcon::ChevronUp),
+            Self::ChevronDownSmall => Some(LucideIcon::ChevronDown),
+            Self::ChevronLeftSmall => Some(LucideIcon::ChevronLeft),
+            Self::ChevronRightSmall => Some(LucideIcon::ChevronRight),
+            Self::ChevronUpMed => Some(LucideIcon::ChevronUp),
+            Self::ChevronDownMed => Some(LucideIcon::ChevronDown),
+            Self::ChevronLeftMed => Some(LucideIcon::ChevronLeft),
+            Self::ChevronRightMed => Some(LucideIcon::ChevronRight),
+            Self::Dismiss => Some(LucideIcon::X),
+            Self::Cancel => Some(LucideIcon::CircleX),
+            Self::Add => Some(LucideIcon::Plus),
+            Self::Remove => Some(LucideIcon::Minus),
+            Self::More => Some(LucideIcon::Ellipsis),
+            Self::MoreVertical => Some(LucideIcon::EllipsisVertical),
+            Self::Search => Some(LucideIcon::Search),
+            Self::Eye => Some(LucideIcon::Eye),
+            Self::EyeOff => Some(LucideIcon::EyeOff),
+            Self::Up => Some(LucideIcon::ArrowUp),
+            Self::Down => Some(LucideIcon::ArrowDown),
+            Self::Left => Some(LucideIcon::ArrowLeft),
+            Self::Right => Some(LucideIcon::ArrowRight),
+            Self::GripperBarHorizontal => Some(LucideIcon::GripHorizontal),
+            Self::GripperBarVertical => Some(LucideIcon::GripVertical),
+            Self::DragHandle => Some(LucideIcon::GripVertical),
+            Self::Info => Some(LucideIcon::Info),
+            Self::Completed => Some(LucideIcon::CircleCheck),
+            Self::CheckCircle => Some(LucideIcon::CircleCheck),
+            Self::Warning => Some(LucideIcon::TriangleAlert),
+            Self::WarningTriangle => Some(LucideIcon::TriangleAlert),
+            Self::ErrorBadge => Some(LucideIcon::CircleX),
+            Self::Alert => Some(LucideIcon::Bell),
+            Self::Ringer => Some(LucideIcon::BellRing),
+            Self::Pin => Some(LucideIcon::Pin),
+            Self::PinOff => Some(LucideIcon::PinOff),
+            Self::Home => Some(LucideIcon::House),
+            Self::Settings => Some(LucideIcon::Settings),
+            Self::AllApps => Some(LucideIcon::LayoutGrid),
+            Self::Design => Some(LucideIcon::Pencil),
+            Self::CheckboxComposite => Some(LucideIcon::SquareMinus),
+            Self::List => Some(LucideIcon::List),
+            Self::Library => Some(LucideIcon::Library),
+            Self::Calendar => Some(LucideIcon::Calendar),
+            Self::CalendarWeek => Some(LucideIcon::CalendarDays),
+            Self::Clock => Some(LucideIcon::Clock),
+            Self::Message => Some(LucideIcon::MessageSquare),
+            Self::ViewAll => Some(LucideIcon::Grid2x2),
+            Self::Play => Some(LucideIcon::Play),
+            Self::Pause => Some(LucideIcon::Pause),
+            Self::Stop => Some(LucideIcon::Square),
+            Self::Volume => Some(LucideIcon::Volume2),
+            Self::Mute => Some(LucideIcon::VolumeX),
+            Self::Next => Some(LucideIcon::SkipForward),
+            Self::Previous => Some(LucideIcon::SkipBack),
+            Self::FullScreen => Some(LucideIcon::Maximize2),
+            Self::Menu => Some(LucideIcon::Menu),
+            Self::Motion => Some(LucideIcon::Sparkles),
+            Self::Sparkle => Some(LucideIcon::Sparkle),
+            Self::Navigation => Some(LucideIcon::Navigation),
+            Self::ScrollUp => Some(LucideIcon::ChevronsUp),
+            Self::ScrollDown => Some(LucideIcon::ChevronsDown),
+            Self::ScrollMode => Some(LucideIcon::ChevronsUpDown),
+            Self::TextField => Some(LucideIcon::TextCursorInput),
+            Self::Font => Some(LucideIcon::Type),
+            Self::Accessibility => Some(LucideIcon::Accessibility),
+            Self::Save => Some(LucideIcon::Save),
+            Self::Copy => Some(LucideIcon::Copy),
+            Self::Cut => Some(LucideIcon::Scissors),
+            Self::Paste => Some(LucideIcon::ClipboardPaste),
+            Self::Undo => Some(LucideIcon::Undo2),
+            Self::Redo => Some(LucideIcon::Redo2),
+            Self::Delete => Some(LucideIcon::Trash2),
+            Self::Edit => Some(LucideIcon::Pencil),
+            Self::Rename => Some(LucideIcon::PenLine),
+            Self::Refresh => Some(LucideIcon::RefreshCw),
+            Self::Sync => Some(LucideIcon::ArrowLeftRight),
+            Self::Share => Some(LucideIcon::Share2),
+            Self::Download => Some(LucideIcon::Download),
+            Self::Upload => Some(LucideIcon::Upload),
+            Self::OpenFile => Some(LucideIcon::File),
+            Self::Folder => Some(LucideIcon::Folder),
+            Self::FolderOpen => Some(LucideIcon::FolderOpen),
+            Self::Document => Some(LucideIcon::FileText),
+            Self::Page => Some(LucideIcon::File),
+            Self::Tag => Some(LucideIcon::Tag),
+            Self::Filter => Some(LucideIcon::Funnel),
+            Self::Sort => Some(LucideIcon::ArrowUpDown),
+            Self::ZoomIn => Some(LucideIcon::ZoomIn),
+            Self::ZoomOut => Some(LucideIcon::ZoomOut),
+            Self::Heart => Some(LucideIcon::Heart),
+            Self::Star => Some(LucideIcon::Star),
+            Self::Favorite => Some(LucideIcon::Star),
+            Self::Like => Some(LucideIcon::ThumbsUp),
+            Self::Dislike => Some(LucideIcon::ThumbsDown),
+            Self::Lock => Some(LucideIcon::Lock),
+            Self::Unlock => Some(LucideIcon::Unlock),
+            Self::Link => Some(LucideIcon::Link),
+            Self::OpenInNewWindow => Some(LucideIcon::ExternalLink),
+            Self::Print => Some(LucideIcon::Printer),
+            Self::Send => Some(LucideIcon::Send),
+            Self::Mail => Some(LucideIcon::Mail),
+            Self::Person => Some(LucideIcon::User),
+            Self::People => Some(LucideIcon::Users),
+            Self::Contact => Some(LucideIcon::Contact),
+            Self::Color => Some(LucideIcon::Palette),
+            Self::Eyedropper => Some(LucideIcon::Pipette),
+            Self::Brightness => Some(LucideIcon::SunMedium),
+            Self::QuietHours => Some(LucideIcon::Moon),
+            Self::Sunny => Some(LucideIcon::Sun),
+            Self::Contrast => Some(LucideIcon::Contrast),
+            Self::Code => Some(LucideIcon::Code),
+            Self::Help => Some(LucideIcon::CircleQuestionMark),
+            Self::Flag => Some(LucideIcon::Flag),
+            Self::Bookmark => Some(LucideIcon::Bookmark),
+            Self::Attach => Some(LucideIcon::Paperclip),
+            Self::Camera => Some(LucideIcon::Camera),
+            Self::Photo => Some(LucideIcon::Image),
+            Self::Music => Some(LucideIcon::Music),
+            Self::Video => Some(LucideIcon::Video),
+            Self::Globe => Some(LucideIcon::Globe),
+            Self::Wifi => Some(LucideIcon::Wifi),
+            Self::Bluetooth => Some(LucideIcon::Bluetooth),
+            Self::Battery => Some(LucideIcon::Battery),
+            Self::CalendarDay => Some(LucideIcon::CalendarDays),
+            _ => None,
+        }
+    }
+
     /// The static vector geometry used to draw this icon.
     pub fn spec(self) -> &'static IconSpec {
         match self {
-            Self::ChromeMinimize => &IconSpec {
-                view_box: 10.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M0.5 5 H9.5",
-                    width: 1.00,
-                    cap: LineCap::Butt,
-                }],
-            },
-            Self::ChromeMaximize => &IconSpec {
-                view_box: 10.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M0.5 0.5 H9.5 V9.5 H0.5 Z",
-                    width: 1.00,
-                    cap: LineCap::Butt,
-                }],
-            },
-            Self::ChromeRestore => &IconSpec {
-                view_box: 10.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M0.5 2.5 H7.5 V9.5 H0.5 Z M2.5 2.5 V0.5 H9.5 V7.5 H7.5",
-                    width: 1.00,
-                    cap: LineCap::Butt,
-                }],
-            },
-            Self::ChromeClose => &IconSpec {
-                view_box: 10.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M0.75 0.75 L9.25 9.25 M9.25 0.75 L0.75 9.25",
-                    width: 1.00,
-                    cap: LineCap::Butt,
-                }],
-            },
-            Self::GlobalNavButton => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3 4 H13 V5 H3 Z M3 7.5 H13 V8.5 H3 Z M3 11 H13 V12 H3 Z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Back => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M13.5 8.5a.5.5 0 0 0 0-1H3.8l4.03-3.63a.5.5 0 1 0-.66-.74l-5 4.5a.5.5 0 0 0 0 .74l5 4.5a.5.5 0 1 0 .66-.74L3.8 8.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Forward => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2.5 7.5a.5.5 0 1 0 0 1h9.7l-4.03 3.63a.5.5 0 1 0 .66.74l5-4.5a.5.5 0 0 0 0-.74l-5-4.5a.5.5 0 0 0-.66.74L12.2 7.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Checkmark => &IconSpec {
-                view_box: 12.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M1.25 6.4 L4.5 10.2 L10.75 2.3",
-                    width: 1.50,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::IndeterminateDash => &IconSpec {
-                view_box: 12.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M2.25 6 H9.75",
-                    width: 1.50,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronUp => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M2.25 10.75 L8 4.9 L13.75 10.75",
-                    width: 1.20,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronDown => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M2.25 5.25 L8 11.1 L13.75 5.25",
-                    width: 1.20,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronLeft => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M10.75 2.25 L4.9 8 L10.75 13.75",
-                    width: 1.20,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronRight => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M5.25 2.25 L11.1 8 L5.25 13.75",
-                    width: 1.20,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronUpSmall => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M2.5 10.75 L8 5.25 L13.5 10.75",
-                    width: 1.50,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronDownSmall => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M2.5 5.25 L8 10.75 L13.5 5.25",
-                    width: 1.50,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronLeftSmall => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M10.75 2.5 L5.25 8 L10.75 13.5",
-                    width: 1.50,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronRightSmall => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M5.25 2.5 L10.75 8 L5.25 13.5",
-                    width: 1.50,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronUpMed => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M3.1 10.35 L8 5.45 L12.9 10.35",
-                    width: 1.00,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronDownMed => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M3.1 5.45 L8 10.35 L12.9 5.45",
-                    width: 1.00,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronLeftMed => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M10.35 3.1 L5.45 8 L10.35 12.9",
-                    width: 1.00,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::ChevronRightMed => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M5.45 3.1 L10.35 8 L5.45 12.9",
-                    width: 1.00,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::Dismiss => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "m2.59 2.72.06-.07a.5.5 0 0 1 .63-.06l.07.06L8 7.29l4.65-4.64a.5.5 0 0 1 .7.7L8.71 8l4.64 4.65c.18.17.2.44.06.63l-.06.07a.5.5 0 0 1-.63.06l-.07-.06L8 8.71l-4.65 4.64a.5.5 0 0 1-.7-.7L7.29 8 2.65 3.35a.5.5 0 0 1-.06-.63l.06-.07z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Cancel => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "m2.59 2.72.06-.07a.5.5 0 0 1 .63-.06l.07.06L8 7.29l4.65-4.64a.5.5 0 0 1 .7.7L8.71 8l4.64 4.65c.18.17.2.44.06.63l-.06.07a.5.5 0 0 1-.63.06l-.07-.06L8 8.71l-4.65 4.64a.5.5 0 0 1-.7-.7L7.29 8 2.65 3.35a.5.5 0 0 1-.06-.63l.06-.07z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Add => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 2c.28 0 .5.22.5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5c0-.28.22-.5.5-.5",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Remove => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3 8c0-.28.22-.5.5-.5h9a.5.5 0 0 1 0 1h-9A.5.5 0 0 1 3 8",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::More => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0m4 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3 1a1 1 0 1 0 0-2 1 1 0 0 0 0 2",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::MoreVertical => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 5a1 1 0 1 1 0-2 1 1 0 0 1 0 2m0 4a1 1 0 1 1 0-2 1 1 0 0 1 0 2m-1 3a1 1 0 1 0 2 0 1 1 0 0 0-2 0",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Search => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M11.02 11.73a5.5 5.5 0 1 1 .7-.7l3.13 3.12a.5.5 0 0 1-.7.7zM12 7.5a4.5 4.5 0 1 0-9 0 4.5 4.5 0 0 0 9 0",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Eye => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2.98 8.62a.5.5 0 0 1-.6.36c-.44-.11-.36-.6-.36-.6l.01-.07.05-.14q.06-.2.2-.5c.18-.4.47-.95.92-1.49C4.1 5.08 5.6 4 8 4s3.9 1.09 4.8 2.18a7 7 0 0 1 1.18 2.17v.02a.5.5 0 0 1-.96.26L13 8.6a3 3 0 0 0-.2-.52 6 6 0 0 0-.78-1.26A5 5 0 0 0 8 5c-2.04 0-3.29.91-4.03 1.82A6 6 0 0 0 3 8.6zM8 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M6.5 9.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::EyeOff => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "m10.12 10.83 4.03 4.02a.5.5 0 0 0 .7-.7l-13-13a.5.5 0 1 0-.7.7l3.23 3.23q-.72.52-1.18 1.1a7 7 0 0 0-1.12 1.99l-.05.14-.01.06s-.08.5.35.61a.5.5 0 0 0 .61-.35L3 8.6a3 3 0 0 1 .2-.52c.16-.34.4-.8.78-1.26q.44-.55 1.13-1.02l1.57 1.58a2.5 2.5 0 1 0 3.45 3.45m-.74-.74a1.5 1.5 0 1 1-1.97-1.97zm-3.06-5.9.85.86Q7.57 5 8 5c2.04 0 3.29.91 4.03 1.82A6 6 0 0 1 13 8.6v.02a.5.5 0 0 0 .97-.25v-.02l-.06-.18-.2-.5a7 7 0 0 0-.92-1.49A6 6 0 0 0 8 4a7 7 0 0 0-1.68.2",
-                    rule: FillRule::NonZero,
-                }],
-            },
+            Self::ChromeMinimize => LucideIcon::Minus.spec(),
+            Self::ChromeMaximize => LucideIcon::Square.spec(),
+            Self::ChromeRestore => LucideIcon::Copy.spec(),
+            Self::ChromeClose => LucideIcon::X.spec(),
+            Self::GlobalNavButton => LucideIcon::Menu.spec(),
+            Self::Back => LucideIcon::ArrowLeft.spec(),
+            Self::Forward => LucideIcon::ArrowRight.spec(),
+            Self::Checkmark => LucideIcon::Check.spec(),
+            Self::IndeterminateDash => LucideIcon::Minus.spec(),
+            Self::ChevronUp => LucideIcon::ChevronUp.spec(),
+            Self::ChevronDown => LucideIcon::ChevronDown.spec(),
+            Self::ChevronLeft => LucideIcon::ChevronLeft.spec(),
+            Self::ChevronRight => LucideIcon::ChevronRight.spec(),
+            Self::ChevronUpSmall => LucideIcon::ChevronUp.spec(),
+            Self::ChevronDownSmall => LucideIcon::ChevronDown.spec(),
+            Self::ChevronLeftSmall => LucideIcon::ChevronLeft.spec(),
+            Self::ChevronRightSmall => LucideIcon::ChevronRight.spec(),
+            Self::ChevronUpMed => LucideIcon::ChevronUp.spec(),
+            Self::ChevronDownMed => LucideIcon::ChevronDown.spec(),
+            Self::ChevronLeftMed => LucideIcon::ChevronLeft.spec(),
+            Self::ChevronRightMed => LucideIcon::ChevronRight.spec(),
+            Self::Dismiss => LucideIcon::X.spec(),
+            Self::Cancel => LucideIcon::CircleX.spec(),
+            Self::Add => LucideIcon::Plus.spec(),
+            Self::Remove => LucideIcon::Minus.spec(),
+            Self::More => LucideIcon::Ellipsis.spec(),
+            Self::MoreVertical => LucideIcon::EllipsisVertical.spec(),
+            Self::Search => LucideIcon::Search.spec(),
+            Self::Eye => LucideIcon::Eye.spec(),
+            Self::EyeOff => LucideIcon::EyeOff.spec(),
             Self::CaretUp => &IconSpec {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Fill {
@@ -903,62 +853,14 @@ impl FluentIcon {
                     rule: FillRule::NonZero,
                 }],
             },
-            Self::Up => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.5 13.5a.5.5 0 0 0 1 0V3.8l3.63 4.03a.5.5 0 0 0 .74-.66l-4.5-5a.5.5 0 0 0-.74 0l-4.5 5a.5.5 0 0 0 .74.66L7.5 3.8z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Down => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8.5 2.5a.5.5 0 1 0-1 0v9.7L3.87 8.17a.5.5 0 1 0-.74.66l4.5 5a.5.5 0 0 0 .74 0l4.5-5a.5.5 0 0 0-.74-.66L8.5 12.2z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Left => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M13.5 8.5a.5.5 0 0 0 0-1H3.8l4.03-3.63a.5.5 0 1 0-.66-.74l-5 4.5a.5.5 0 0 0 0 .74l5 4.5a.5.5 0 1 0 .66-.74L3.8 8.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Right => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2.5 7.5a.5.5 0 1 0 0 1h9.7l-4.03 3.63a.5.5 0 1 0 .66.74l5-4.5a.5.5 0 0 0 0-.74l-5-4.5a.5.5 0 0 0-.66.74L12.2 7.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::GripperBarHorizontal => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M11 6a1 1 0 1 0 2 0 1 1 0 0 0-2 0m0 4a1 1 0 1 0 2 0 1 1 0 0 0-2 0m-3 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2M7 6a1 1 0 1 0 2 0 1 1 0 0 0-2 0m-3 5a1 1 0 1 1 0-2 1 1 0 0 1 0 2M3 6a1 1 0 1 0 2 0 1 1 0 0 0-2 0",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::GripperBarVertical => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M6 5a1 1 0 1 0 0-2 1 1 0 0 0 0 2m0 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2m1 3a1 1 0 1 1-2 0 1 1 0 0 1 2 0m3-7a1 1 0 1 0 0-2 1 1 0 0 0 0 2m1 3a1 1 0 1 1-2 0 1 1 0 0 1 2 0m-1 5a1 1 0 1 0 0-2 1 1 0 0 0 0 2",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::DragHandle => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5.2 4.4a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9m0 4.55a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9m0 4.55a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9m5.6-9.1a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9m0 4.55a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9m0 4.55a.95.95 0 1 0 0-1.9.95.95 0 0 0 0 1.9",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Info => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8.5 7.5a.5.5 0 1 0-1 0v3a.5.5 0 0 0 1 0zm.25-2a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1M2 8a6 6 0 1 1 12 0A6 6 0 0 1 2 8",
-                    rule: FillRule::NonZero,
-                }],
-            },
+            Self::Up => LucideIcon::ArrowUp.spec(),
+            Self::Down => LucideIcon::ArrowDown.spec(),
+            Self::Left => LucideIcon::ArrowLeft.spec(),
+            Self::Right => LucideIcon::ArrowRight.spec(),
+            Self::GripperBarHorizontal => LucideIcon::GripHorizontal.spec(),
+            Self::GripperBarVertical => LucideIcon::GripVertical.spec(),
+            Self::DragHandle => LucideIcon::GripVertical.spec(),
+            Self::Info => LucideIcon::Info.spec(),
             Self::InfoSolid => &IconSpec {
                 view_box: 16.0,
                 primitives: &[
@@ -972,20 +874,8 @@ impl FluentIcon {
                     },
                 ],
             },
-            Self::Completed => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 8a6 6 0 1 1 12 0A6 6 0 0 1 2 8m6-7a7 7 0 1 0 0 14A7 7 0 0 0 8 1m2.85 5.85a.5.5 0 0 0-.7-.7l-2.9 2.9-1.4-1.4a.5.5 0 1 0-.7.7L6.9 10.1c.2.2.5.2.7 0z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::CheckCircle => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 8a6 6 0 1 1 12 0A6 6 0 0 1 2 8m6-7a7 7 0 1 0 0 14A7 7 0 0 0 8 1m2.85 5.85a.5.5 0 0 0-.7-.7l-2.9 2.9-1.4-1.4a.5.5 0 1 0-.7.7L6.9 10.1c.2.2.5.2.7 0z",
-                    rule: FillRule::NonZero,
-                }],
-            },
+            Self::Completed => LucideIcon::CircleCheck.spec(),
+            Self::CheckCircle => LucideIcon::CircleCheck.spec(),
             Self::CompletedSolid => &IconSpec {
                 view_box: 16.0,
                 primitives: &[
@@ -999,13 +889,7 @@ impl FluentIcon {
                     },
                 ],
             },
-            Self::Warning => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5.82 2.28a2.5 2.5 0 0 1 4.36 0l4.5 8A2.5 2.5 0 0 1 12.5 14h-9a2.5 2.5 0 0 1-2.18-3.72zm3.49.48a1.5 1.5 0 0 0-2.62 0l-4.5 8a1.5 1.5 0 0 0 1.31 2.24h9a1.5 1.5 0 0 0 1.3-2.23zM8 9.5A.75.75 0 1 1 8 11a.75.75 0 0 1 0-1.5M8 5c.28 0 .5.22.5.5V8a.5.5 0 0 1-1 0V5.5c0-.28.22-.5.5-.5",
-                    rule: FillRule::NonZero,
-                }],
-            },
+            Self::Warning => LucideIcon::TriangleAlert.spec(),
             Self::WarningSolid => &IconSpec {
                 view_box: 16.0,
                 primitives: &[
@@ -1019,20 +903,8 @@ impl FluentIcon {
                     },
                 ],
             },
-            Self::WarningTriangle => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5.82 2.28a2.5 2.5 0 0 1 4.36 0l4.5 8A2.5 2.5 0 0 1 12.5 14h-9a2.5 2.5 0 0 1-2.18-3.72zM8 9.5A.75.75 0 1 0 8 11a.75.75 0 0 0 0-1.5M8 5a.5.5 0 0 0-.5.5V8a.5.5 0 0 0 1 0V5.5A.5.5 0 0 0 8 5",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::ErrorBadge => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 8a6 6 0 1 1 12 0A6 6 0 0 1 2 8m6-7a7 7 0 1 0 0 14A7 7 0 0 0 8 1M6.35 5.65a.5.5 0 1 0-.7.7L7.29 8 5.65 9.65a.5.5 0 0 0 .7.7L8 8.71l1.65 1.64a.5.5 0 0 0 .7-.7L8.71 8l1.64-1.65a.5.5 0 0 0-.7-.7L8 7.29z",
-                    rule: FillRule::NonZero,
-                }],
-            },
+            Self::WarningTriangle => LucideIcon::TriangleAlert.spec(),
+            Self::ErrorBadge => LucideIcon::CircleX.spec(),
             Self::ErrorBadgeSolid => &IconSpec {
                 view_box: 16.0,
                 primitives: &[
@@ -1087,27 +959,9 @@ impl FluentIcon {
                     rule: FillRule::NonZero,
                 }],
             },
-            Self::Alert => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 2a4.5 4.5 0 0 0-4.5 4.5v2.4l-.96 2.41A.5.5 0 0 0 3 12h3a2 2 0 1 0 4 0h3a.5.5 0 0 0 .46-.69l-.96-2.4V6.5A4.5 4.5 0 0 0 8 2m1 10a1 1 0 0 1-1 1 1 1 0 0 1-1-1zM4.5 6.5a3.5 3.5 0 1 1 7 0V9q0 .09.04.18l.72 1.82H3.74l.72-1.82L4.5 9z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Ringer => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 2a4.5 4.5 0 0 0-4.5 4.5v2.4l-.96 2.41A.5.5 0 0 0 3 12h3a2 2 0 1 0 4 0h3a.5.5 0 0 0 .46-.69l-.96-2.4V6.5A4.5 4.5 0 0 0 8 2m1 10a1 1 0 0 1-1 1 1 1 0 0 1-1-1zM4.5 6.5a3.5 3.5 0 1 1 7 0V9q0 .09.04.18l.72 1.82H3.74l.72-1.82L4.5 9z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Pin => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M10.06 2.45a1.5 1.5 0 0 0-2.39.35L5.65 6.59l-2.8.94a.5.5 0 0 0-.2.82l2.14 2.15-2.64 2.65L2 14l.85-.15 2.65-2.64 2.15 2.14a.5.5 0 0 0 .82-.2l.94-2.8 3.78-2.03a1.5 1.5 0 0 0 .35-2.38zm-1.5.82a.5.5 0 0 1 .8-.12l3.48 3.5a.5.5 0 0 1-.12.8l-3.96 2.1a.5.5 0 0 0-.23.3l-.75 2.22-3.85-3.85 2.23-.75a.5.5 0 0 0 .28-.23z",
-                    rule: FillRule::NonZero,
-                }],
-            },
+            Self::Alert => LucideIcon::Bell.spec(),
+            Self::Ringer => LucideIcon::BellRing.spec(),
+            Self::Pin => LucideIcon::Pin.spec(),
             Self::Pinned => &IconSpec {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Fill {
@@ -1115,441 +969,66 @@ impl FluentIcon {
                     rule: FillRule::NonZero,
                 }],
             },
-            Self::PinOff => &IconSpec {
-                view_box: 16.0,
-                primitives: &[
-                    IconPrimitive::Fill {
-                        d: "M10.06 2.45a1.5 1.5 0 0 0-2.39.35L5.65 6.59l-2.8.94a.5.5 0 0 0-.2.82l2.14 2.15-2.64 2.65L2 14l.85-.15 2.65-2.64 2.15 2.14a.5.5 0 0 0 .82-.2l.94-2.8 3.78-2.03a1.5 1.5 0 0 0 .35-2.38zm-1.5.82a.5.5 0 0 1 .8-.12l3.48 3.5a.5.5 0 0 1-.12.8l-3.96 2.1a.5.5 0 0 0-.23.3l-.75 2.22-3.85-3.85 2.23-.75a.5.5 0 0 0 .28-.23z",
-                        rule: FillRule::NonZero,
-                    },
-                    IconPrimitive::Stroke {
-                        d: "M2.5 13.5 L13.5 2.5",
-                        width: 1.25,
-                        cap: LineCap::Round,
-                    },
-                ],
-            },
-            Self::Home => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.31 1.26a1 1 0 0 1 1.38 0l4.84 4.58c.3.28.47.68.47 1.1v5.56c0 .83-.67 1.5-1.5 1.5h-2A1.5 1.5 0 0 1 9 12.5V10a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v2.5c0 .83-.67 1.5-1.5 1.5h-2A1.5 1.5 0 0 1 2 12.5V6.93q.01-.63.47-1.09zM8 2 3.16 6.57a.5.5 0 0 0-.16.36v5.57c0 .28.22.5.5.5h2a.5.5 0 0 0 .5-.5V10c0-.83.67-1.5 1.5-1.5h1c.83 0 1.5.67 1.5 1.5v2.5c0 .28.22.5.5.5h2a.5.5 0 0 0 .5-.5V6.93a.5.5 0 0 0-.16-.36z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Settings => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4M7 8a1 1 0 1 1 2 0 1 1 0 0 1-2 0m3.62-3.6a.7.7 0 0 1-.83-.57l-.26-1.42a.4.4 0 0 0-.27-.28 6 6 0 0 0-2.52 0 .4.4 0 0 0-.27.29L6.2 3.83l-.03.11a.7.7 0 0 1-.9.43L3.9 3.88a.4.4 0 0 0-.38.1q-.86.96-1.26 2.17-.06.23.1.38l1.1.93a.7.7 0 0 1 0 1.08l-1.1.93q-.16.16-.1.38.4 1.21 1.26 2.17.17.16.38.1l1.36-.49.11-.03a.7.7 0 0 1 .83.57l.26 1.41q.05.23.27.29a6 6 0 0 0 2.52 0 .4.4 0 0 0 .27-.29l.26-1.41.03-.11a.7.7 0 0 1 .9-.43l1.37.49q.21.06.38-.1.86-.96 1.26-2.17a.4.4 0 0 0-.1-.38l-1.1-.93-.09-.08a.7.7 0 0 1 .08-1l1.1-.93q.18-.16.11-.38-.4-1.21-1.26-2.17a.4.4 0 0 0-.38-.1l-1.36.49zM4 4.98l.94.33a1.7 1.7 0 0 0 2.25-1.3l.18-.97a5 5 0 0 1 1.26 0l.18.97a1.7 1.7 0 0 0 2.25 1.3l.94-.33q.39.5.63 1.08l-.75.64a1.7 1.7 0 0 0 0 2.6l.75.64q-.24.59-.63 1.08l-.94-.33a1.7 1.7 0 0 0-2.25 1.3l-.18.97a5 5 0 0 1-1.26 0l-.18-.97a1.7 1.7 0 0 0-2.25-1.3l-.94.33q-.39-.5-.63-1.08l.75-.64a1.7 1.7 0 0 0 0-2.6l-.75-.64q.24-.58.63-1.08",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::AllApps => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M11.81 2.45a1.5 1.5 0 0 0-2.12 0L7.96 4.18A1.5 1.5 0 0 0 6.5 3h-3C2.67 3 2 3.67 2 4.5v8A1.5 1.5 0 0 0 3.5 14h8c.83 0 1.5-.67 1.5-1.5v-3c0-.7-.48-1.29-1.13-1.45l1.71-1.7a1.5 1.5 0 0 0 0-2.13zM9.58 8H8V6.42zm.82-4.84c.2-.2.5-.2.7 0l1.77 1.77c.2.2.2.5 0 .7L11.1 7.4a.5.5 0 0 1-.7 0L8.63 5.63a.5.5 0 0 1 0-.7zM7 4.5V8H3V4.5c0-.28.22-.5.5-.5h3c.27 0 .5.22.5.5m-4 8V9h4v4H3.5a.5.5 0 0 1-.5-.5M8 9h3.5c.28 0 .5.22.5.5v3a.5.5 0 0 1-.5.5H8z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Design => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M4.23 6.5c.29.29.46.68.56 1.06.21.76.21 1.68.21 2.4V10c0 2.06-.39 3.28-.82 4q-.34.54-.64.75a2 2 0 0 1-.33.2S3.08 15 3 15a1 1 0 0 1-.3-.09l-.24-.16a3 3 0 0 1-.64-.74C1.4 13.28 1 12.06 1 10v-.04c0-.72 0-1.64.2-2.4.11-.38.28-.77.57-1.07A2.7 2.7 0 0 1 1 4.5a4.73 4.73 0 0 1 .69-2.1A4 4 0 0 1 2.93 1.1l.03-.02h.01a.5.5 0 0 1 .73.63l-.01.1c0 .06.01.18.16.33l.2.18.16.16q.2.18.4.45c.25.38.39.86.39 1.56 0 .83-.3 1.54-.77 2M3 7q-.36.01-.51.19-.2.19-.32.63A9 9 0 0 0 2 10c0 1.94.36 2.97.68 3.5q.18.29.32.4.14-.11.32-.4c.32-.53.68-1.56.68-3.5 0-.76 0-1.56-.17-2.18q-.13-.44-.32-.63A.7.7 0 0 0 3 7M2 4.5C2 5.57 2.62 6 3 6s1-.43 1-1.5c0-.55-.1-.82-.23-1q-.09-.15-.25-.3l-.12-.1-.25-.25a2 2 0 0 1-.28-.36 3 3 0 0 0-.34.44A4 4 0 0 0 2 4.5m5 6.47q-.53-.06-1.02-.23L6 9.96v-.3q.47.22 1 .3V8c0-1.1.9-2 2-2h1.96A3.5 3.5 0 0 0 5.9 3.4a3 3 0 0 0-.39-.94Q6.41 2 7.5 2a4.5 4.5 0 0 1 4.47 4H13a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM11.97 7A4.5 4.5 0 0 1 8 10.97V12a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zm-1 0H9a1 1 0 0 0-1 1v1.96A3.5 3.5 0 0 0 10.96 7",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::CheckboxComposite => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M4.5 2A2.5 2.5 0 0 0 2 4.5v7A2.5 2.5 0 0 0 4.5 14h7a2.5 2.5 0 0 0 2.5-2.5v-7A2.5 2.5 0 0 0 11.5 2zM3 4.5C3 3.67 3.67 3 4.5 3h7c.83 0 1.5.67 1.5 1.5v7c0 .83-.67 1.5-1.5 1.5h-7A1.5 1.5 0 0 1 3 11.5zm7.85 2.35a.5.5 0 0 0-.7-.7L7 9.29 5.85 8.15a.5.5 0 1 0-.7.7l1.5 1.5c.2.2.5.2.7 0z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::List => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 3.5c0-.28.22-.5.5-.5h8a.5.5 0 0 1 0 1h-8a.5.5 0 0 1-.5-.5m0 8c0-.28.22-.5.5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5M2.5 7a.5.5 0 0 0 0 1h11a.5.5 0 0 0 0-1z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Library => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Stroke {
-                    d: "M0.45 0.45 H3.55 V15.55 H0.45 Z M4.85 0.45 H7.95 V15.55 H4.85 Z M10.6 3 L13.6 3 L15.55 15.55 L12.55 15.55 Z",
-                    width: 1.10,
-                    cap: LineCap::Round,
-                }],
-            },
-            Self::Calendar => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5.25 9a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5M6 10.75a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0M8 9a.75.75 0 1 0 0-1.5A.75.75 0 0 0 8 9m.75 1.75a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0m2-1.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5M14 4.5A2.5 2.5 0 0 0 11.5 2h-7A2.5 2.5 0 0 0 2 4.5v7A2.5 2.5 0 0 0 4.5 14h7a2.5 2.5 0 0 0 2.5-2.5zM3 6h10v5.5c0 .83-.67 1.5-1.5 1.5h-7A1.5 1.5 0 0 1 3 11.5zm1.5-3h7c.83 0 1.5.67 1.5 1.5V5H3v-.5C3 3.67 3.67 3 4.5 3",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::CalendarWeek => &IconSpec {
-                view_box: 16.0,
-                primitives: &[
-                    IconPrimitive::Stroke {
-                        d: "M2 1.25 H13.5 Q14.25 1.25 14.25 2 V13.5 Q14.25 14.25 13.5 14.25 H2 Q1.25 14.25 1.25 13.5 V2 Q1.25 1.25 2 1.25 Z",
-                        width: 1.00,
-                        cap: LineCap::Round,
-                    },
-                    IconPrimitive::Fill {
-                        d: "M3.8 4 H4.8 V11.5 H3.8 Z M7.3 4 H8.3 V11.5 H7.3 Z M10.8 4 H11.8 V11.5 H10.8 Z",
-                        rule: FillRule::NonZero,
-                    },
-                ],
-            },
-            Self::Clock => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 8a6 6 0 1 1 12 0A6 6 0 0 1 2 8m6-7a7 7 0 1 0 0 14A7 7 0 0 0 8 1m0 3.5a.5.5 0 0 0-1 0v4c0 .28.22.5.5.5h3a.5.5 0 0 0 0-1H8z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Message => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M1 4.5A2.5 2.5 0 0 1 3.5 2h9A2.5 2.5 0 0 1 15 4.5v5a2.5 2.5 0 0 1-2.5 2.5H8.69l-3.06 2.68A.98.98 0 0 1 4 13.94V12h-.5A2.5 2.5 0 0 1 1 9.5zM3.5 3C2.67 3 2 3.67 2 4.5v5c0 .83.67 1.5 1.5 1.5H5v2.9L8.31 11h4.19c.83 0 1.5-.67 1.5-1.5v-5c0-.83-.67-1.5-1.5-1.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::ViewAll => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 4.5A2.5 2.5 0 0 1 4.5 2h7A2.5 2.5 0 0 1 14 4.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 11.5zM4.5 3C3.67 3 3 3.67 3 4.5v7c0 .83.67 1.5 1.5 1.5h7c.83 0 1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5zM4 11.5c0-.28.22-.5.5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5M4.5 9a.5.5 0 0 0 0 1h3a.5.5 0 0 0 0-1zM4 5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zm7 0H5v2h6zm-1 4a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1zm0 1h1v1h-1z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Play => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5.75 3.06A.5.5 0 0 0 5 3.5v9c0 .38.41.62.75.44l8-4.5a.5.5 0 0 0 0-.88zM4 3.5a1.5 1.5 0 0 1 2.24-1.3l8 4.5a1.5 1.5 0 0 1 0 2.6l-8 4.5A1.5 1.5 0 0 1 4 12.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Pause => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3.75 2C2.78 2 2 2.78 2 3.75v8.5c0 .97.78 1.75 1.75 1.75h1.5C6.22 14 7 13.22 7 12.25v-8.5C7 2.78 6.22 2 5.25 2zM3 3.75c0-.41.34-.75.75-.75h1.5c.41 0 .75.34.75.75v8.5c0 .41-.34.75-.75.75h-1.5a.75.75 0 0 1-.75-.75zM10.75 2C9.78 2 9 2.78 9 3.75v8.5c0 .97.78 1.75 1.75 1.75h1.5c.97 0 1.75-.78 1.75-1.75v-8.5C14 2.78 13.22 2 12.25 2zM10 3.75c0-.41.34-.75.75-.75h1.5c.41 0 .75.34.75.75v8.5c0 .41-.34.75-.75.75h-1.5a.75.75 0 0 1-.75-.75z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Stop => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M12.5 3c.28 0 .5.22.5.5v9a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5v-9c0-.28.22-.5.5-.5zm-9-1C2.67 2 2 2.67 2 3.5v9c0 .83.67 1.5 1.5 1.5h9c.83 0 1.5-.67 1.5-1.5v-9c0-.83-.67-1.5-1.5-1.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Volume => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8.7 2.04q.29.14.3.46v11a.5.5 0 0 1-.85.36l-2.93-2.88H3.5A1.5 1.5 0 0 1 2 9.48V6.5C2 5.66 2.67 5 3.5 5h1.72l2.93-2.85a.5.5 0 0 1 .54-.1M8 3.69 5.78 5.85a.5.5 0 0 1-.35.14H3.5a.5.5 0 0 0-.5.5v3c0 .27.22.5.5.5h1.93a.5.5 0 0 1 .35.13L8 12.32zm2.11 1.5a.5.5 0 0 1 .7-.08h.01l.02.02.19.18c.1.12.26.3.4.54.3.48.57 1.2.57 2.15a4 4 0 0 1-.97 2.69l-.2.2h-.01s-.45.24-.7-.08a.5.5 0 0 1 .07-.7l.02-.01.08-.09q.12-.12.29-.38c.2-.35.42-.88.42-1.63a3 3 0 0 0-.7-2l-.11-.11a.5.5 0 0 1-.08-.7m1.7-2.08a.5.5 0 1 0-.62.78l.01.01.25.24A5.5 5.5 0 0 1 13 8a5.5 5.5 0 0 1-1.8 4.1h-.01a.5.5 0 0 0 .62.8l.04-.04.32-.3A6.5 6.5 0 0 0 14 8a6.5 6.5 0 0 0-2.15-4.86l-.03-.02zM10.2 5.89Z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Mute => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8.7 2.04q.29.14.3.46v11a.5.5 0 0 1-.85.36l-2.93-2.88H3.5A1.5 1.5 0 0 1 2 9.48V6.5C2 5.66 2.67 5 3.5 5h1.72l2.93-2.85a.5.5 0 0 1 .54-.1M8 3.69 5.78 5.85a.5.5 0 0 1-.35.14H3.5a.5.5 0 0 0-.5.5v3c0 .27.22.5.5.5h1.93a.5.5 0 0 1 .35.13L8 12.32zm2.15 2.46c.2-.2.5-.2.7 0L12 7.29l1.15-1.14a.5.5 0 1 1 .7.7L12.71 8l1.14 1.15a.5.5 0 1 1-.7.7L12 8.71l-1.15 1.14a.5.5 0 0 1-.7-.7L11.29 8l-1.14-1.15a.5.5 0 0 1 0-.7",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Next => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M14 2.5a.5.5 0 1 0-1 0v11a.5.5 0 0 0 1 0zM2 3a1 1 0 0 1 1.58-.81l7 4.96a1 1 0 0 1 0 1.63l-7 5.03a1 1 0 0 1-1.58-.8zm8 4.96L3 3v10z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Previous => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 2.5a.5.5 0 0 1 1 0v11a.5.5 0 0 1-1 0zM14 3a1 1 0 0 0-1.58-.81l-7 4.96a1 1 0 0 0 0 1.63l7 5.03a1 1 0 0 0 1.58-.8zM6 7.96 13 3v10z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::FullScreen => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3.75 3a.75.75 0 0 0-.75.75V5.5a.5.5 0 0 1-1 0V3.75C2 2.78 2.78 2 3.75 2H5.5a.5.5 0 0 1 0 1zM10 2.5c0-.28.22-.5.5-.5h1.75c.97 0 1.75.78 1.75 1.75V5.5a.5.5 0 0 1-1 0V3.75a.75.75 0 0 0-.75-.75H10.5a.5.5 0 0 1-.5-.5M2.5 10c.28 0 .5.22.5.5v1.75c0 .41.34.75.75.75H5.5a.5.5 0 0 1 0 1H3.75C2.78 14 2 13.22 2 12.25V10.5c0-.28.22-.5.5-.5m11 0c.28 0 .5.22.5.5v1.75c0 .97-.78 1.75-1.75 1.75H10.5a.5.5 0 0 1 0-1h1.75c.41 0 .75-.34.75-.75V10.5c0-.28.22-.5.5-.5",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Menu => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 3.5c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5m0 4c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5m0 4c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Motion => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5.47 9.83a.92.92 0 0 0 1.4-.46l.35-1.07A1.7 1.7 0 0 1 8.3 7.22l1.09-.35a.92.92 0 0 0-.04-1.75l-1.07-.35A1.7 1.7 0 0 1 7.2 3.7L6.85 2.6a.9.9 0 0 0-.87-.6q-.3 0-.53.16a1 1 0 0 0-.35.46l-.35 1.09A1.7 1.7 0 0 1 3.7 4.77l-1.08.36a.92.92 0 0 0 0 1.74l1.08.35A1.7 1.7 0 0 1 4.78 8.3l.35 1.08q.1.28.34.45M4 6.26 3.15 6l.87-.28A2.7 2.7 0 0 0 5.7 4l.26-.86.28.87a2.7 2.7 0 0 0 1.72 1.71l.88.27-.86.28a2.7 2.7 0 0 0-1.72 1.72l-.26.85-.28-.86A2.7 2.7 0 0 0 4 6.26m6.52 7.6q.21.14.47.14a.81.81 0 0 0 .76-.55l.25-.76a1.1 1.1 0 0 1 .68-.68l.77-.25a.8.8 0 0 0-.02-1.53l-.77-.25a1.1 1.1 0 0 1-.68-.67l-.25-.78A.8.8 0 0 0 11.1 8a.8.8 0 0 0-.88.54l-.25.77a1.1 1.1 0 0 1-.66.67l-.78.26a.8.8 0 0 0-.38 1.22q.15.21.4.3l.76.25a1.1 1.1 0 0 1 .68.68l.25.77q.09.25.3.4m-.91-2.8L9.44 11l.19-.06a2.1 2.1 0 0 0 1.3-1.32l.05-.18.06.18a2 2 0 0 0 1.32 1.32l.2.06-.18.06a2 2 0 0 0-1.32 1.32l-.06.18-.06-.18a2 2 0 0 0-1.32-1.32",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Sparkle => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5.47 9.83a.92.92 0 0 0 1.4-.46l.35-1.07A1.7 1.7 0 0 1 8.3 7.22l1.09-.35a.92.92 0 0 0-.04-1.75l-1.07-.35A1.7 1.7 0 0 1 7.2 3.7L6.85 2.6a.9.9 0 0 0-.87-.6q-.3 0-.53.16a1 1 0 0 0-.35.46l-.35 1.09A1.7 1.7 0 0 1 3.7 4.77l-1.08.36a.92.92 0 0 0 0 1.74l1.08.35A1.7 1.7 0 0 1 4.78 8.3l.35 1.08q.1.28.34.45M4 6.26 3.15 6l.87-.28A2.7 2.7 0 0 0 5.7 4l.26-.86.28.87a2.7 2.7 0 0 0 1.72 1.71l.88.27-.86.28a2.7 2.7 0 0 0-1.72 1.72l-.26.85-.28-.86A2.7 2.7 0 0 0 4 6.26m6.52 7.6q.21.14.47.14a.81.81 0 0 0 .76-.55l.25-.76a1.1 1.1 0 0 1 .68-.68l.77-.25a.8.8 0 0 0-.02-1.53l-.77-.25a1.1 1.1 0 0 1-.68-.67l-.25-.78A.8.8 0 0 0 11.1 8a.8.8 0 0 0-.88.54l-.25.77a1.1 1.1 0 0 1-.66.67l-.78.26a.8.8 0 0 0-.38 1.22q.15.21.4.3l.76.25a1.1 1.1 0 0 1 .68.68l.25.77q.09.25.3.4m-.91-2.8L9.44 11l.19-.06a2.1 2.1 0 0 0 1.3-1.32l.05-.18.06.18a2 2 0 0 0 1.32 1.32l.2.06-.18.06a2 2 0 0 0-1.32 1.32l-.06.18-.06-.18a2 2 0 0 0-1.32-1.32",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Navigation => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2.2 2.5 L14 8 L8.7 9.35 L6.6 14 L5.35 9.35 Z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::ScrollUp => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 2c.7 0 1.25.3 1.65.95l6.35 8.75c0 1.4-.9 2.5-1.5 2.5H1.5c-1.4 0-1.5-1.1-1.5-2.5l6.35-8.75C6.75 2.3 7.3 2 8 2 Z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::ScrollDown => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M1.5 1.8 H14.5 C15.9 1.8 16 2.9 16 4.3 L9.65 13.05 C9.25 13.7 8.7 14 8 14 C7.3 14 6.75 13.7 6.35 13.05 L0 4.3 C0 2.9 0.1 1.8 1.5 1.8 Z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::ScrollMode => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M4.85 5.85a.5.5 0 1 1-.7-.7l3-3c.2-.2.5-.2.7 0l3 3a.5.5 0 0 1-.7.7L8 3.71v8.58l2.15-2.14a.5.5 0 0 1 .7.7l-3 3a.5.5 0 0 1-.7 0l-3-3a.5.5 0 0 1 .7-.7L7 12.29V3.71z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::TextField => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M6.5 11.5c0-.28.22-.5.5-.5h.5V5H5v.5a.5.5 0 0 1-1 0v-1c0-.28.22-.5.5-.5h7c.28 0 .5.22.5.5v1a.5.5 0 0 1-1 0V5H8.5v6H9a.5.5 0 0 1 0 1H7a.5.5 0 0 1-.5-.5M1 4.5A2.5 2.5 0 0 1 3.5 2h9A2.5 2.5 0 0 1 15 4.5v7a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 1 11.5zM3.5 3C2.67 3 2 3.67 2 4.5v7c0 .83.67 1.5 1.5 1.5h9c.83 0 1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Font => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M4.75 2c.2 0 .4.13.47.32l1.73 4.61-.55 1.4-.3-.83H3.4l-.44 1.18a.5.5 0 0 1-.94-.36l2.25-6A.5.5 0 0 1 4.75 2m-.97 4.5h1.94l-.97-2.58zM6.7 10.3v.03L5.65 13H5.5a.5.5 0 0 0 0 1h2a.5.5 0 0 0 0-1h-.77l.78-2h3.98l.78 2h-.77a.5.5 0 1 0 0 1h2.01a.5.5 0 0 0 0-1h-.17L9.97 4.32a.5.5 0 0 0-.94 0zm4.4-.3H7.9l1.6-4.13z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Accessibility => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M6.75 3.25a1.25 1.25 0 1 1 2.5 0 1.25 1.25 0 0 1-2.5 0M8 1a2.25 2.25 0 0 0-2.19 2.77L4.2 3.12a1.6 1.6 0 0 0-2.08.87c-.33.81.06 1.74.87 2.07l2.01.8v2.4l-1.81 3.4a1.6 1.6 0 1 0 2.8 1.5L8 10.39l2 3.77a1.6 1.6 0 0 0 2.81-1.5L11 9.26v-2.4l2-.8c.82-.33 1.21-1.26.88-2.07a1.6 1.6 0 0 0-2.08-.87l-1.61.65A2.26 2.26 0 0 0 8 1M3.05 4.37a.6.6 0 0 1 .77-.33l3.43 1.39a2 2 0 0 0 1.5 0l3.43-1.39a.6.6 0 0 1 .77.33c.13.3-.02.64-.32.76l-2 .81a1 1 0 0 0-.63.93v2.38a1 1 0 0 0 .12.47l1.81 3.41a.6.6 0 0 1-1.04.56l-2-3.77a1 1 0 0 0-1.77 0l-2 3.77a.6.6 0 1 1-1.05-.56l1.81-3.4A1 1 0 0 0 6 9.24V6.87a1 1 0 0 0-.63-.93l-2-.8a.6.6 0 0 1-.32-.77",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Save => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M4 3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1V9.5C4 8.67 4.67 8 5.5 8h5c.83 0 1.5.67 1.5 1.5V13a1 1 0 0 0 1-1V5.62a1 1 0 0 0-.3-.7L11.1 3.28a1 1 0 0 0-.71-.29H10v1.5C10 5.33 9.33 6 8.5 6h-2A1.5 1.5 0 0 1 5 4.5V3zm2 0v1.5c0 .28.22.5.5.5h2a.5.5 0 0 0 .5-.5V3zm5 10V9.5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0-.5.5V13zM2 4c0-1.1.9-2 2-2h6.38a2 2 0 0 1 1.41.59l1.62 1.62A2 2 0 0 1 14 5.62V12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Copy => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5 6H3.5C2.67 6 2 6.67 2 7.5v5c0 .83.67 1.5 1.5 1.5h4c.83 0 1.5-.67 1.5-1.5V12h1v.5A2.5 2.5 0 0 1 7.5 15h-4A2.5 2.5 0 0 1 1 12.5v-5A2.5 2.5 0 0 1 3.5 5H5zm7.5-5A2.5 2.5 0 0 1 15 3.5v5a2.5 2.5 0 0 1-2.5 2.5h-4A2.5 2.5 0 0 1 6 8.5v-5A2.5 2.5 0 0 1 8.5 1zm-4 1C7.67 2 7 2.67 7 3.5v5c0 .83.67 1.5 1.5 1.5h4c.83 0 1.5-.67 1.5-1.5v-5c0-.83-.67-1.5-1.5-1.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Cut => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M11.78 1.08c.23.16.29.47.14.7L9.21 5.85l-.61-.91 2.48-3.72a.5.5 0 0 1 .7-.14m-.95 9.01q.32-.09.67-.09a2.5 2.5 0 1 1-1.57.55L8 7.65l-1.93 2.9a2.5 2.5 0 1 1-.9-.46l2.22-3.35-3.3-4.96a.5.5 0 0 1 .83-.56zM3 12.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0m7 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Paste => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M4.09 2H3.5A1.5 1.5 0 0 0 2 3.5v10A1.5 1.5 0 0 0 3.5 15h2.61v-1H3.5a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h.59c.2.58.76 1 1.41 1h3c.65 0 1.2-.42 1.41-1h.59a.5.5 0 0 1 .5.5V5h1V3.5A1.5 1.5 0 0 0 10.5 2h-.59c-.2-.58-.76-1-1.41-1h-3c-.65 0-1.2.42-1.41 1m.91.5c0-.28.22-.5.5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5M8.5 6C7.67 6 7 6.67 7 7.5v6c0 .83.67 1.5 1.5 1.5h4c.83 0 1.5-.67 1.5-1.5v-6c0-.83-.67-1.5-1.5-1.5zM8 7.5c0-.28.22-.5.5-.5h4c.28 0 .5.22.5.5v6a.5.5 0 0 1-.5.5h-4a.5.5 0 0 1-.5-.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Undo => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3 2.5a.5.5 0 0 1 1 0v3.84l3.17-3.17a4 4 0 0 1 5.66 5.66L7.8 13.85a.5.5 0 0 1-.7-.7l5.02-5.03a3 3 0 1 0-4.24-4.24L4.76 7H8.5a.5.5 0 0 1 0 1H3.6a.6.6 0 0 1-.6-.6z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Redo => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M13 2.5a.5.5 0 0 0-1 0v3.84L8.83 3.17a4 4 0 0 0-5.66 5.66l5.03 5.02a.5.5 0 0 0 .7-.7L3.88 8.12a3 3 0 0 1 4.24-4.24L11.24 7H7.5a.5.5 0 0 0 0 1h4.9a.6.6 0 0 0 .6-.6z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Delete => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7 3h2a1 1 0 0 0-2 0M6 3a2 2 0 1 1 4 0h4a.5.5 0 0 1 0 1h-.56l-1.2 8.84A2.5 2.5 0 0 1 9.74 15h-3.5a2.5 2.5 0 0 1-2.48-2.16L2.57 4H2a.5.5 0 0 1 0-1zm1 3.5a.5.5 0 0 0-1 0v5a.5.5 0 0 0 1 0zM9.5 6c.28 0 .5.22.5.5v5a.5.5 0 0 1-1 0v-5c0-.28.22-.5.5-.5m-4.74 6.7c.1.75.74 1.3 1.49 1.3h3.5a1.5 1.5 0 0 0 1.5-1.3L12.42 4H3.57z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Edit => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M14.24 1.76a2.6 2.6 0 0 0-3.71 0L2.66 9.64q-.57.57-.78 1.35l-.86 3.39a.5.5 0 0 0 .6.6l3.39-.86q.78-.21 1.35-.78l7.88-7.87a2.6 2.6 0 0 0 0-3.7m-3 .71a1.62 1.62 0 1 1 2.29 2.3l-.78.77-2.3-2.29zM9.75 3.96l2.3 2.29-6.4 6.39q-.37.37-.89.5l-2.57.67.66-2.57q.14-.52.51-.9z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Rename => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M9.5 1a.5.5 0 0 1 0 1h-1v12h1a.5.5 0 0 1 0 1h-3a.5.5 0 0 1 0-1h1V2h-1a.5.5 0 0 1 0-1zm-3 3h-3C2.67 4 2 4.67 2 5.5v5c0 .83.67 1.5 1.5 1.5h3v1h-3A2.5 2.5 0 0 1 1 10.5v-5A2.5 2.5 0 0 1 3.5 3h3zm6-1A2.5 2.5 0 0 1 15 5.5v5a2.5 2.5 0 0 1-2.5 2.5h-3v-1h3c.83 0 1.5-.67 1.5-1.5v-5c0-.83-.67-1.5-1.5-1.5h-3V3z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Refresh => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3 8a5 5 0 0 1 9-3h-2a.5.5 0 0 0 0 1h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-1 0v1.53A5.99 5.99 0 0 0 2 8a6 6 0 0 0 11.98.54.5.5 0 0 0-1-.08A5 5 0 0 1 3 8",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Sync => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.15.65c.2-.2.5-.2.7 0l1.5 1.5c.2.2.2.5 0 .7l-1.5 1.5a.5.5 0 1 1-.7-.7L7.79 3a5 5 0 0 0-2.94 8.88.5.5 0 1 1-.63.78A5.99 5.99 0 0 1 7.8 2l-.65-.65a.5.5 0 0 1 0-.7m3.92 2.76a.5.5 0 0 1 .7-.07A5.99 5.99 0 0 1 8.2 14l.65.65a.5.5 0 0 1-.7.7l-1.5-1.5a.5.5 0 0 1 0-.7l1.5-1.5a.5.5 0 0 1 .7.7l-.64.65a5 5 0 0 0 2.94-8.88.5.5 0 0 1-.08-.7",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Share => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.5 2a.5.5 0 0 1 0 1h-3C3.67 3 3 3.67 3 4.5v7c0 .83.67 1.5 1.5 1.5h7c.83 0 1.5-.67 1.5-1.5v-2a.5.5 0 0 1 1 0v2a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 11.5v-7A2.5 2.5 0 0 1 4.5 2zm3.28-.95a.5.5 0 0 1 .53.06l4.5 3.5a.5.5 0 0 1 0 .78l-4.5 3.5a.5.5 0 0 1-.81-.39V7.03c-2.23.23-3.62 1.97-4.4 3.4l-.15.3A.5.5 0 0 1 5 10.5a8.8 8.8 0 0 1 1.54-5.3 5.4 5.4 0 0 1 3.96-2.18V1.5q0-.31.28-.45m.72 2.45a.5.5 0 0 1-.5.5 4.4 4.4 0 0 0-3.66 1.8 7 7 0 0 0-1.15 2.68A6 6 0 0 1 11 6c.28 0 .5.22.5.5v.98L14.69 5 11.5 2.52z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Download => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3.5 13h9a.5.5 0 0 1 .09 1H3.5a.5.5 0 0 1-.09-1zh9zM7.91 1H8a.5.5 0 0 1 .5.41v8.89l2.68-2.69a.5.5 0 0 1 .64-.06l.07.06c.17.17.2.44.06.64l-.06.07-3.54 3.53a.5.5 0 0 1-.63.06l-.07-.06L4.1 8.32a.5.5 0 0 1 .64-.77l.07.06L7.5 10.3V1.5a.5.5 0 0 1 .41-.5H8z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Upload => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3.5 2a.5.5 0 0 0 0 1h9a.5.5 0 0 0 0-1zm4.85 2.15a.5.5 0 0 0-.7 0l-3.5 3.5a.5.5 0 1 0 .7.7L7.5 5.71v7.79a.5.5 0 0 0 1 0V5.7l2.65 2.65a.5.5 0 0 0 .7-.7z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::OpenFile => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 4.5v4.6l.92-1.6A3 3 0 0 1 5.52 6h6.4c-.21-.58-.77-1-1.42-1H7a.5.5 0 0 1-.35-.15l-1.71-1.7A.5.5 0 0 0 4.59 3H3.5C2.67 3 2 3.67 2 4.5M7.07 14H3.5A2.5 2.5 0 0 1 1 11.5v-7A2.5 2.5 0 0 1 3.5 2h1.09c.4 0 .78.16 1.06.44L7.2 4h3.29a2.5 2.5 0 0 1 2.46 2.04 2.5 2.5 0 0 1 1.7 3.71l-1.58 2.75a3 3 0 0 1-2.6 1.5zM5.52 7A2 2 0 0 0 3.8 8L2.2 10.75A1.5 1.5 0 0 0 3.5 13h6.98a2 2 0 0 0 1.73-1l1.59-2.75A1.5 1.5 0 0 0 12.5 7z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Folder => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 4.5V6h3.59a.5.5 0 0 0 .35-.15L7.29 4.5 5.94 3.15A.5.5 0 0 0 5.59 3H3.5C2.67 3 2 3.67 2 4.5m-1 0A2.5 2.5 0 0 1 3.5 2h2.09c.4 0 .78.16 1.06.44L8.2 4h4.29A2.5 2.5 0 0 1 15 6.5v5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 1 11.5zM2 7v4.5c0 .83.67 1.5 1.5 1.5h9c.83 0 1.5-.67 1.5-1.5v-5c0-.83-.67-1.5-1.5-1.5H8.2L6.66 6.56A1.5 1.5 0 0 1 5.59 7z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::FolderOpen => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 4.5v4.6l.92-1.6A3 3 0 0 1 5.52 6h6.4c-.21-.58-.77-1-1.42-1H7a.5.5 0 0 1-.35-.15l-1.71-1.7A.5.5 0 0 0 4.59 3H3.5C2.67 3 2 3.67 2 4.5M7.07 14H3.5A2.5 2.5 0 0 1 1 11.5v-7A2.5 2.5 0 0 1 3.5 2h1.09c.4 0 .78.16 1.06.44L7.2 4h3.29a2.5 2.5 0 0 1 2.46 2.04 2.5 2.5 0 0 1 1.7 3.71l-1.58 2.75a3 3 0 0 1-2.6 1.5zM5.52 7A2 2 0 0 0 3.8 8L2.2 10.75A1.5 1.5 0 0 0 3.5 13h6.98a2 2 0 0 0 1.73-1l1.59-2.75A1.5 1.5 0 0 0 12.5 7z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Document => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5 1a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h6a2 2 0 0 0 2-2V5.41c0-.4-.16-.78-.44-1.06L9.65 1.44A1.5 1.5 0 0 0 8.59 1zM4 3a1 1 0 0 1 1-1h3v2.5C8 5.33 8.67 6 9.5 6H12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zm7.8 2H9.5a.5.5 0 0 1-.5-.5V2.2z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Page => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M9.59 5a.5.5 0 0 0-.09-1H6.41a.5.5 0 0 0 .09 1h3.09M10 8a.5.5 0 0 1-.41.5H6.5a.5.5 0 0 1-.09-1H9.5c.28 0 .5.22.5.5m-.41 3.98A.5.5 0 0 0 9.5 11h-3l-.09.01a.5.5 0 0 0 .09 1h3zM3 3c0-1.1.9-2 2-2h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm8-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1M9.59 5a.5.5 0 0 0-.09-1H6.41a.5.5 0 0 0 .09 1h3.09M10 8a.5.5 0 0 1-.41.5H6.5a.5.5 0 0 1-.09-1H9.5c.28 0 .5.22.5.5m-.41 3.98A.5.5 0 0 0 9.5 11h-3l-.09.01a.5.5 0 0 0 .09 1h3z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Tag => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M11 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2m-8.41 4.14a2 2 0 0 1 0-2.83L7.33 2.6c.37-.37.88-.58 1.4-.59L12 2A2 2 0 0 1 14 4l-.02 3.37c0 .53-.22 1.03-.6 1.4l-4.66 4.65c-.78.77-2.05.77-2.84 0zm.7-2.12a1 1 0 0 0 0 1.41l3.3 3.28a1 1 0 0 0 1.42 0l4.67-4.65a1 1 0 0 0 .3-.7L13 4a1 1 0 0 0-1-1L8.73 3a1 1 0 0 0-.7.3z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Filter => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 3.5c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5m2 4c0-.28.22-.5.5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5m2 4c0-.28.22-.5.5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Sort => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M4.85 2.15a.5.5 0 0 0-.7 0l-3 3a.5.5 0 1 0 .7.7L4 3.71v9.79a.5.5 0 0 0 1 0V3.7l2.15 2.15a.5.5 0 1 0 .7-.7zm6.3 11.71c.2.19.5.19.7 0l3-2.9a.5.5 0 1 0-.7-.72L12 12.32V2.5a.5.5 0 0 0-1 0v9.82l-2.15-2.08a.5.5 0 1 0-.7.72z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::ZoomIn => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M6.5 4c.28 0 .5.22.5.5V6h1.5a.5.5 0 0 1 0 1H7v1.5a.5.5 0 0 1-1 0V7H4.5a.5.5 0 0 1 0-1H6V4.5c0-.28.22-.5.5-.5m0-3a5.5 5.5 0 0 1 4.23 9.02l3.12 3.13a.5.5 0 1 1-.7.7l-3.13-3.12A5.5 5.5 0 1 1 6.5 1m0 1a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::ZoomOut => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8.5 6a.5.5 0 0 1 0 1h-4a.5.5 0 0 1 0-1zm-2-5a5.5 5.5 0 0 1 4.23 9.02l3.12 3.13a.5.5 0 1 1-.7.7l-3.13-3.12A5.5 5.5 0 1 1 6.5 1m0 1a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Heart => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.54 3.95a3.25 3.25 0 0 0-4.6-.01 3.25 3.25 0 0 0 .02 4.6l4.7 4.7c.2.2.52.2.71 0l4.69-4.68a3.25 3.25 0 0 0-4.61-4.6l-.46.44zm4.8 3.9-4.32 4.33-4.36-4.36a2.25 2.25 0 0 1 0-3.18c.87-.87 2.3-.87 3.17.01l.81.81c.2.2.53.2.72 0l.79-.8c.88-.88 2.3-.87 3.19.01.88.88.88 2.3 0 3.18",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::HeartFill => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.54 3.95a3.25 3.25 0 0 0-4.6-.01 3.25 3.25 0 0 0 .02 4.6l4.7 4.7c.2.2.52.2.71 0l4.69-4.68a3.25 3.25 0 0 0-4.61-4.6l-.46.44z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Star => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.2 2.1a.9.9 0 0 1 1.6 0l1.53 3.08 3.4.5a.9.9 0 0 1 .5 1.53l-2.46 2.4.58 3.39a.9.9 0 0 1-1.3.95L8 12.35l-3.04 1.6a.9.9 0 0 1-1.3-.95l.57-3.39-2.46-2.4a.9.9 0 0 1 .5-1.53l3.4-.5zm.8.63L6.55 5.67a.9.9 0 0 1-.68.5l-3.25.47 2.35 2.3c.21.2.3.5.26.79l-.56 3.24 2.91-1.53a.9.9 0 0 1 .84 0l2.9 1.53-.55-3.24a.9.9 0 0 1 .26-.8l2.36-2.3-3.26-.46a.9.9 0 0 1-.67-.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Favorite => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.2 2.1a.9.9 0 0 1 1.6 0l1.53 3.08 3.4.5a.9.9 0 0 1 .5 1.53l-2.46 2.4.58 3.39a.9.9 0 0 1-1.3.95L8 12.35l-3.04 1.6a.9.9 0 0 1-1.3-.95l.57-3.39-2.46-2.4a.9.9 0 0 1 .5-1.53l3.4-.5zm.8.63L6.55 5.67a.9.9 0 0 1-.68.5l-3.25.47 2.35 2.3c.21.2.3.5.26.79l-.56 3.24 2.91-1.53a.9.9 0 0 1 .84 0l2.9 1.53-.55-3.24a.9.9 0 0 1 .26-.8l2.36-2.3-3.26-.46a.9.9 0 0 1-.67-.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::StarFill => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.2 2.1a.9.9 0 0 1 1.6 0l1.53 3.08 3.4.5a.9.9 0 0 1 .5 1.53l-2.46 2.4.58 3.39a.9.9 0 0 1-1.3.95L8 12.35l-3.04 1.6a.9.9 0 0 1-1.3-.95l.57-3.39-2.46-2.4a.9.9 0 0 1 .5-1.53l3.4-.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
+            Self::PinOff => LucideIcon::PinOff.spec(),
+            Self::Home => LucideIcon::House.spec(),
+            Self::Settings => LucideIcon::Settings.spec(),
+            Self::AllApps => LucideIcon::LayoutGrid.spec(),
+            Self::Design => LucideIcon::Pencil.spec(),
+            Self::CheckboxComposite => LucideIcon::SquareMinus.spec(),
+            Self::List => LucideIcon::List.spec(),
+            Self::Library => LucideIcon::Library.spec(),
+            Self::Calendar => LucideIcon::Calendar.spec(),
+            Self::CalendarWeek => LucideIcon::CalendarDays.spec(),
+            Self::Clock => LucideIcon::Clock.spec(),
+            Self::Message => LucideIcon::MessageSquare.spec(),
+            Self::ViewAll => LucideIcon::Grid2x2.spec(),
+            Self::Play => LucideIcon::Play.spec(),
+            Self::Pause => LucideIcon::Pause.spec(),
+            Self::Stop => LucideIcon::Square.spec(),
+            Self::Volume => LucideIcon::Volume2.spec(),
+            Self::Mute => LucideIcon::VolumeX.spec(),
+            Self::Next => LucideIcon::SkipForward.spec(),
+            Self::Previous => LucideIcon::SkipBack.spec(),
+            Self::FullScreen => LucideIcon::Maximize2.spec(),
+            Self::Menu => LucideIcon::Menu.spec(),
+            Self::Motion => LucideIcon::Sparkles.spec(),
+            Self::Sparkle => LucideIcon::Sparkle.spec(),
+            Self::Navigation => LucideIcon::Navigation.spec(),
+            Self::ScrollUp => LucideIcon::ChevronsUp.spec(),
+            Self::ScrollDown => LucideIcon::ChevronsDown.spec(),
+            Self::ScrollMode => LucideIcon::ChevronsUpDown.spec(),
+            Self::TextField => LucideIcon::TextCursorInput.spec(),
+            Self::Font => LucideIcon::Type.spec(),
+            Self::Accessibility => LucideIcon::Accessibility.spec(),
+            Self::Save => LucideIcon::Save.spec(),
+            Self::Copy => LucideIcon::Copy.spec(),
+            Self::Cut => LucideIcon::Scissors.spec(),
+            Self::Paste => LucideIcon::ClipboardPaste.spec(),
+            Self::Undo => LucideIcon::Undo2.spec(),
+            Self::Redo => LucideIcon::Redo2.spec(),
+            Self::Delete => LucideIcon::Trash2.spec(),
+            Self::Edit => LucideIcon::Pencil.spec(),
+            Self::Rename => LucideIcon::PenLine.spec(),
+            Self::Refresh => LucideIcon::RefreshCw.spec(),
+            Self::Sync => LucideIcon::ArrowLeftRight.spec(),
+            Self::Share => LucideIcon::Share2.spec(),
+            Self::Download => LucideIcon::Download.spec(),
+            Self::Upload => LucideIcon::Upload.spec(),
+            Self::OpenFile => LucideIcon::File.spec(),
+            Self::Folder => LucideIcon::Folder.spec(),
+            Self::FolderOpen => LucideIcon::FolderOpen.spec(),
+            Self::Document => LucideIcon::FileText.spec(),
+            Self::Page => LucideIcon::File.spec(),
+            Self::Tag => LucideIcon::Tag.spec(),
+            Self::Filter => LucideIcon::Funnel.spec(),
+            Self::Sort => LucideIcon::ArrowUpDown.spec(),
+            Self::ZoomIn => LucideIcon::ZoomIn.spec(),
+            Self::ZoomOut => LucideIcon::ZoomOut.spec(),
+            Self::Heart => LucideIcon::Heart.spec(),
+            Self::HeartFill => &HEART_FILL_SPEC,
+            Self::Star => LucideIcon::Star.spec(),
+            Self::Favorite => LucideIcon::Star.spec(),
+            Self::StarFill => &STAR_FILL_SPEC,
             Self::StarHalf => &IconSpec {
                 view_box: 16.0,
                 primitives: &[IconPrimitive::Fill {
@@ -1557,247 +1036,56 @@ impl FluentIcon {
                     rule: FillRule::NonZero,
                 }],
             },
-            Self::Like => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.74 1.98c.17-.7.94-1.18 1.67-.9h.01c.31.1.6.31.82.54.4.4.77 1.05.77 2.03 0 .56-.14 1.32-.27 1.9l-.1.45h.85a2.5 2.5 0 0 1 2.46 2.97l-.61 3.2a3.5 3.5 0 0 1-4.36 2.7l-5.21-1.41a2 2 0 0 1-1.44-1.56l-.3-1.56c-.2-1.02.44-1.95 1.29-2.36 2.96-1.45 4.05-4.47 4.42-6m1.32.03a.2.2 0 0 0-.2.02.3.3 0 0 0-.15.19c-.39 1.61-1.58 5-4.95 6.65-.54.27-.84.8-.75 1.29l.3 1.55a1 1 0 0 0 .72.78l5.21 1.42a2.5 2.5 0 0 0 3.11-1.94l.62-3.19A1.5 1.5 0 0 0 11.49 7H10a.5.5 0 0 1-.47-.63v-.02a12 12 0 0 0 .25-1c.13-.6.24-1.26.24-1.7 0-.7-.25-1.1-.48-1.33a2 2 0 0 0-.42-.29z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Dislike => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8.98 1.12a3.5 3.5 0 0 1 4.36 2.72l.6 3.19A2.5 2.5 0 0 1 11.5 10h-.85l.1.44c.13.59.27 1.35.27 1.9 0 .99-.37 1.64-.77 2.04a3 3 0 0 1-.73.5l-.09.04c-.74.28-1.51-.2-1.68-.9-.37-1.53-1.46-4.55-4.42-6-.85-.41-1.48-1.34-1.29-2.36l.3-1.56a2 2 0 0 1 1.44-1.56zm3.37 2.9A2.5 2.5 0 0 0 9.24 2.1L4.03 3.5a1 1 0 0 0-.72.78l-.3 1.55c-.09.5.2 1.02.75 1.29 3.37 1.64 4.56 5.04 4.95 6.65a.3.3 0 0 0 .15.2q.1.04.2 0l.15-.06q.13-.07.32-.24c.23-.23.48-.63.48-1.33 0-.44-.11-1.1-.24-1.7l-.23-.94c-.05-.18-.06-.36.06-.51A.5.5 0 0 1 10 9h1.5a1.5 1.5 0 0 0 1.47-1.78z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Lock => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 1a3 3 0 0 1 3 3v2a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8c0-1.1.9-2 2-2V4a3 3 0 0 1 3-3M5 7a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zm3 2.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2M8 2a2 2 0 0 0-2 2v2h4V4a2 2 0 0 0-2-2",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Unlock => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M12 1a3 3 0 0 1 3 3v.5a.5.5 0 0 1-1 0V4a2 2 0 1 0-4 0v2h1a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8c0-1.1.9-2 2-2h4V4a3 3 0 0 1 3-3M5 7a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zm3 2.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Link => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M9.5 4h1a3.5 3.5 0 0 1 .2 7H9.5a.5.5 0 0 1-.1-.99h.1l1-.01a2.5 2.5 0 0 0 .16-5H9.5a.5.5 0 0 1-.09-1zh1zm-4 0h1a.5.5 0 0 1 .09 1H5.5a2.5 2.5 0 0 0-.16 5H6.5a.5.5 0 0 1 .09 1H5.5a3.5 3.5 0 0 1-.2-7zh1zm0 3h5a.5.5 0 0 1 .09 1H5.5a.5.5 0 0 1-.09-1z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::OpenInNewWindow => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M4.5 3C3.67 3 3 3.67 3 4.5v7c0 .83.67 1.5 1.5 1.5h7c.83 0 1.5-.67 1.5-1.5V9.27a.5.5 0 0 1 1 0v2.23a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 11.5v-7A2.5 2.5 0 0 1 4.5 2h2.23a.5.5 0 0 1 0 1zm4.27-.5c0-.28.22-.5.5-.5h4.23c.28 0 .5.22.5.5v4.23a.5.5 0 0 1-1 0V3.71L9.62 7.08a.5.5 0 1 1-.7-.7L12.29 3H9.27a.5.5 0 0 1-.5-.5",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Print => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M4 3.5C4 2.67 4.67 2 5.5 2h5c.83 0 1.5.67 1.5 1.5V4h1a2 2 0 0 1 2 2v4.5c0 .83-.67 1.5-1.5 1.5H12v.5c0 .83-.67 1.5-1.5 1.5h-5A1.5 1.5 0 0 1 4 12.5V12H2.5A1.5 1.5 0 0 1 1 10.5V6c0-1.1.9-2 2-2h1zM4 11v-.5C4 9.67 4.67 9 5.5 9h5c.83 0 1.5.67 1.5 1.5v.5h1.5a.5.5 0 0 0 .5-.5V6a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v4.5c0 .28.22.5.5.5zm1-7h6v-.5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0-.5.5zm0 6.5v2c0 .28.22.5.5.5h5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0-.5.5",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Send => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M1.18 1.12a.5.5 0 0 1 .54-.07l13 6.5a.5.5 0 0 1 0 .9l-13 6.5a.5.5 0 0 1-.7-.6L2.98 8 1.02 1.65a.5.5 0 0 1 .16-.53M3.87 8.5l-1.55 5.03L13.38 8 2.32 2.47 3.87 7.5H9.5a.5.5 0 0 1 0 1z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Mail => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2 6.04V11c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2zM4 4h8a1 1 0 0 1 1 1v.74l-5 2.7-5-2.7V5a1 1 0 0 1 1-1M3 6.88l4.76 2.56a.5.5 0 0 0 .48 0L13 6.88V11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Person => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M11.5 8c.83 0 1.5.67 1.5 1.5v.5c0 1.97-1.86 4-5 4s-5-2.03-5-4v-.5C3 8.67 3.67 8 4.5 8zm0 1h-7a.5.5 0 0 0-.5.5v.5c0 1.44 1.43 3 4 3s4-1.56 4-3v-.5a.5.5 0 0 0-.5-.5M8 1.5A2.75 2.75 0 1 1 8 7a2.75 2.75 0 0 1 0-5.5m0 1A1.75 1.75 0 1 0 8 6a1.75 1.75 0 0 0 0-3.5",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::People => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.5 9a2 2 0 0 1 2 2c0 .97-.6 1.73-1.41 2.23-.82.5-1.91.77-3.09.77a6 6 0 0 1-3.09-.77C1.1 12.73.5 11.97.5 11c0-1.1.9-2 2-2zm-5 1a1 1 0 0 0-1 1c0 .5.3 1 .93 1.38S3.97 13 5 13s1.94-.24 2.57-.62q.94-.6.93-1.38a1 1 0 0 0-1-1zm11.65-1a1.5 1.5 0 0 1 1.35 1.5c0 .77-.47 1.4-1.1 1.83-.64.42-1.49.67-2.4.67a5 5 0 0 1-1.92-.4q.24-.43.35-.95.66.33 1.57.35c.74 0 1.4-.2 1.84-.5.46-.3.66-.67.66-1a.5.5 0 0 0-.4-.49L14 10h-3.67a3 3 0 0 0-.58-.98L10 9h4.15m-1.92-5.5a2.25 2.25 0 0 1 2.02 2.25v.23A2.25 2.25 0 0 1 12 8L11.77 8a2.25 2.25 0 0 1-2-2.01l-.02-.23c0-1.24 1-2.25 2.25-2.25zM5 2.5A2.75 2.75 0 1 1 5 8a2.75 2.75 0 0 1 0-5.5m7 2A1.25 1.25 0 1 0 12 7a1.25 1.25 0 0 0 0-2.5m-7-1A1.75 1.75 0 1 0 5 7a1.75 1.75 0 0 0 0-3.5",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Contact => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M1 4.75C1 3.78 1.78 3 2.75 3h10.5c.97 0 1.75.78 1.75 1.75v6.5c0 .97-.78 1.75-1.75 1.75H2.75C1.78 13 1 12.22 1 11.25zM2.75 4a.75.75 0 0 0-.75.75v6.5c0 .41.34.75.75.75h10.5c.41 0 .75-.34.75-.75v-6.5a.75.75 0 0 0-.75-.75zM9.5 6a.5.5 0 0 0 0 1h3a.5.5 0 0 0 0-1zm0 3a.5.5 0 0 0 0 1h3a.5.5 0 0 0 0-1zM5.26 7.71a1.36 1.36 0 1 0 0-2.71 1.36 1.36 0 0 0 0 2.71m-1.4.68a.86.86 0 0 0-.86.86c0 .77.52 1.43 1.27 1.62l.05.01q.95.24 1.88 0h.06a1.7 1.7 0 0 0 1.26-1.63.86.86 0 0 0-.86-.86z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Color => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.5 5.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1m2.5 0a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0M11.5 7a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0M11 9.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1m-.5 1.5a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0M8 2a6 6 0 0 0-6 6c0 1.1.9 2 2 2 .7 0 1.09-.38 1.34-.63l.01-.02C5.6 9.11 5.72 9 6 9a1 1 0 0 1 1 1v1a3 3 0 0 0 3 3c1.33 0 2.35-.75 3.02-1.85.65-1.1.98-2.57.98-4.15a6 6 0 0 0-6-6M3 8a5 5 0 0 1 10 0c0 1.46-.3 2.74-.84 3.63Q11.36 12.98 10 13a2 2 0 0 1-2-2v-1a2 2 0 0 0-2-2c-.7 0-1.09.38-1.34.63l-.01.02C4.4 8.89 4.28 9 4 9a1 1 0 0 1-1-1",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Eyedropper => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M13.43 2.57q.28.28.42.63.15.36.15.74a2 2 0 0 1-.57 1.46l-.7.7.25.26a1.14 1.14 0 0 1 0 1.6l-.59.58a1.14 1.14 0 0 1-1.6 0l-.25-.25-4.94 4.93a.5.5 0 0 1-.35.15h-.53l-1.29.55a1.03 1.03 0 0 1-1.35-1.35l.55-1.29v-.53a.5.5 0 0 1 .15-.35l4.94-4.95-.26-.25a1.14 1.14 0 0 1 0-1.6l.6-.59a1.14 1.14 0 0 1 1.6 0l.25.26.7-.7A2 2 0 0 1 11.98 2a2 2 0 0 1 1.45.57m-5 3.6-4.8 4.78v.43a1 1 0 0 1-.03.2L3 12.96l1.41-.56a1 1 0 0 1 .2-.04h.43l4.79-4.79zm4.3-1.49q.12-.13.2-.3a1 1 0 0 0 .07-.36 1 1 0 0 0-.28-.74 1 1 0 0 0-.67-.28 1 1 0 0 0-.73.28l-1.05 1.05a.5.5 0 0 1-.71 0l-.61-.6-.05-.03-.05-.01h-.06l-.04.04-.58.58a.1.1 0 0 0-.04.1l.04.09 3.33 3.33.04.03.05.01a.1.1 0 0 0 .1-.04l.58-.58.03-.05.01-.05a.1.1 0 0 0-.04-.1l-.6-.6a.5.5 0 0 1 0-.7z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Brightness => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 1c.28 0 .5.22.5.5v1a.5.5 0 0 1-1 0v-1c0-.28.22-.5.5-.5m0 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6m0-1a2 2 0 1 1 0-4 2 2 0 0 1 0 4m6.5-1.5a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1zM8 13c.28 0 .5.22.5.5v1a.5.5 0 0 1-1 0v-1c0-.28.22-.5.5-.5M2.5 8.5a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1zm.65-5.35c.2-.2.5-.2.7 0l1 1a.5.5 0 1 1-.7.7l-1-1a.5.5 0 0 1 0-.7m.7 9.7a.5.5 0 1 1-.7-.7l1-1a.5.5 0 1 1 .7.7zm9-9.7a.5.5 0 0 0-.7 0l-1 1a.5.5 0 0 0 .7.7l1-1a.5.5 0 0 0 0-.7m-.7 9.7a.5.5 0 0 0 .7-.7l-1-1a.5.5 0 0 0-.7.7z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::QuietHours => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 1a7 7 0 1 1-6.46 9.7A.5.5 0 0 1 2 10a6 6 0 0 0 5.53-8.3A.5.5 0 0 1 8 1m.72 1.04a7 7 0 0 1-5.94 8.92 6 6 0 1 0 5.94-8.92",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Sunny => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 1c.28 0 .5.22.5.5v1a.5.5 0 0 1-1 0v-1c0-.28.22-.5.5-.5m0 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6m0-1a2 2 0 1 1 0-4 2 2 0 0 1 0 4m6.5-1.5a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1zM8 13c.28 0 .5.22.5.5v1a.5.5 0 0 1-1 0v-1c0-.28.22-.5.5-.5M2.5 8.5a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1zm.65-5.35c.2-.2.5-.2.7 0l1 1a.5.5 0 1 1-.7.7l-1-1a.5.5 0 0 1 0-.7m.7 9.7a.5.5 0 1 1-.7-.7l1-1a.5.5 0 0 1 .7.7zm9-9.7a.5.5 0 0 0-.7 0l-1 1a.5.5 0 0 0 .7.7l1-1a.5.5 0 0 0 0-.7m-.7 9.7a.5.5 0 0 0 .7-.7l-1-1a.5.5 0 0 0-.7.7z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Contrast => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 0 0-6 6h12a6 6 0 0 0-6-6",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Code => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M10.03 1.32a.5.5 0 0 1 .94.36l-5 13a.5.5 0 0 1-.94-.36zM3.65 4.65a.5.5 0 0 1 .7.7L1.71 8l2.64 2.65a.5.5 0 0 1-.7.7l-3-3a.5.5 0 0 1 0-.7zm8 0c.2-.2.5-.2.7 0l3 3c.2.2.2.5 0 .7l-3 3a.5.5 0 0 1-.7-.7L14.29 8l-2.64-2.65a.5.5 0 0 1 0-.7",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Help => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 1 0 0 12A6 6 0 0 0 8 2m0 8.5A.75.75 0 1 1 8 12a.75.75 0 0 1 0-1.5M8 4a2 2 0 0 1 1.67 3.09c-.17.25-.42.46-.57.6q-.26.24-.41.54c-.1.22-.19.53-.19 1.02a.5.5 0 0 1-1 0q0-.89.28-1.45c.18-.37.42-.62.62-.82.23-.22.35-.32.46-.47A1 1 0 0 0 9 6a1 1 0 0 0-2 0 .5.5 0 0 1-1 0c0-1.1.9-2 2-2",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Flag => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M4 9V3h8.03l-1.94 2.7a.5.5 0 0 0 0 .6L12.03 9zm0 1h9a.5.5 0 0 0 .4-.8L11.12 6l2.3-3.2A.5.5 0 0 0 13 2H3.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 1 0z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Bookmark => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3.78 13.92A.5.5 0 0 1 3 13.5V4.01c0-1.1.9-2 2-2L11 2a2 2 0 0 1 2 2v9.5a.5.5 0 0 1-.78.42L8 11.1zM12 4v-.12A1 1 0 0 0 11 3l-6 .01a1 1 0 0 0-1 1v8.56l3.72-2.49a.5.5 0 0 1 .56 0L12 12.57z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Attach => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M2.28 7.98a.5.5 0 0 0 .86.35l4.6-4.6A2.5 2.5 0 0 1 12 5.5a2.5 2.5 0 0 1-.73 1.77l-5.3 5.3a1 1 0 0 1-1.71-.7 1 1 0 0 1 .3-.71l5.3-5.3a.5.5 0 0 0-.7-.7l-5.32 5.29a2 2 0 1 0 2.83 2.83l5.3-5.3A3.49 3.49 0 0 0 9.5 2c-.9 0-1.8.34-2.48 1.02l-4.6 4.6a.5.5 0 0 0-.14.35",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Camera => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0m-1 0a2 2 0 1 0-4 0 2 2 0 0 0 4 0M6.62 2a1.5 1.5 0 0 0-1.34.83L4.69 4H4a2 2 0 0 0-2 2v5c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-.7l-.58-1.17A1.5 1.5 0 0 0 9.38 2zm-.45 1.28A.5.5 0 0 1 6.62 3h2.76q.3 0 .45.28l.72 1.44A.5.5 0 0 0 11 5h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h1a.5.5 0 0 0 .45-.28z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Photo => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M11.5 5.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0M2 4.5A2.5 2.5 0 0 1 4.5 2h7A2.5 2.5 0 0 1 14 4.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 11.5zM4.5 3C3.67 3 3 3.67 3 4.5v7q0 .35.15.65L6.8 8.49a1.7 1.7 0 0 1 2.4 0l3.65 3.66q.15-.3.15-.65v-7c0-.83-.67-1.5-1.5-1.5zm7.65 9.85L8.5 9.2a.7.7 0 0 0-1 0l-3.65 3.65q.3.15.65.15h7q.35 0 .65-.15",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Music => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M12 5.21v5.06A2 2 0 1 0 13 12V1.93a.8.8 0 0 0-1.07-.76l-6.4 2.29A.8.8 0 0 0 5 4.2v7.06A2 2 0 1 0 6 13V7.35zm0-1.06L6 6.29V4.35l6-2.14zM11 11a1 1 0 1 1 0 2 1 1 0 0 1 0-2m-7 1a1 1 0 1 1 0 2 1 1 0 0 1 0-2",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Video => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M3.5 3A2.5 2.5 0 0 0 1 5.5v5A2.5 2.5 0 0 0 3.5 13h5a2.5 2.5 0 0 0 2.5-2.5v-.13l2.04 1.4c.82.58 1.96-.01 1.96-1.02v-5.5c0-1-1.14-1.6-1.96-1.03L11 5.62V5.5A2.5 2.5 0 0 0 8.5 3zM11 6.84l2.6-1.8c.17-.1.4.01.4.21v5.5c0 .2-.23.32-.4.2L11 9.16zM2 5.5C2 4.67 2.67 4 3.5 4h5c.83 0 1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5h-5A1.5 1.5 0 0 1 2 10.5z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Globe => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12M8 3c.37 0 .88.36 1.31 1.32q.14.3.26.68H6.43q.12-.37.26-.68C7.12 3.36 7.63 3 8 3m-2.22.9q-.23.5-.4 1.1H4a5 5 0 0 1 2.04-1.6q-.14.24-.26.5M5.16 6a12 12 0 0 0 0 4H3.42a5 5 0 0 1 0-4zm.22 5a8 8 0 0 0 .66 1.6A5 5 0 0 1 4 11zm1.05 0h3.14a6 6 0 0 1-.26.68C8.88 12.64 8.37 13 8 13s-.88-.36-1.31-1.32a6 6 0 0 1-.26-.68m3.4-1H6.17a11 11 0 0 1 0-4h3.64a11 11 0 0 1 0 4m.79 1H12a5 5 0 0 1-2.04 1.6q.15-.24.26-.5.23-.5.4-1.1m1.96-1h-1.74a12 12 0 0 0 0-4h1.74a5 5 0 0 1 0 4M9.96 3.4c.81.35 1.52.9 2.04 1.6h-1.38a8 8 0 0 0-.66-1.6",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Wifi => &IconSpec {
-                view_box: 16.0,
-                primitives: &[
-                    IconPrimitive::Fill {
-                        d: "M8 12.85A1.35 1.35 0 1 0 8 10.15a1.35 1.35 0 0 0 0 2.7",
-                        rule: FillRule::NonZero,
-                    },
-                    IconPrimitive::Stroke {
-                        d: "M4.08 10 A4.2 4.2 0 0 1 11.92 10",
-                        width: 1.40,
-                        cap: LineCap::Round,
-                    },
-                    IconPrimitive::Stroke {
-                        d: "M2.1 8.1 A6.8 6.8 0 0 1 13.9 8.1",
-                        width: 1.40,
-                        cap: LineCap::Round,
-                    },
-                    IconPrimitive::Stroke {
-                        d: "M0 5.5 A10 10 0 0 1 16 5.5",
-                        width: 1.40,
-                        cap: LineCap::Round,
-                    },
-                ],
-            },
-            Self::Bluetooth => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M7.29 1.05a.5.5 0 0 1 .53.06l4 3.25a.5.5 0 0 1 0 .78L8.29 8l3.53 2.86a.5.5 0 0 1 0 .78l-4 3.25A.5.5 0 0 1 7 14.5V9.05l-3.18 2.59a.5.5 0 0 1-.64-.78L6.71 8 3.18 5.14a.5.5 0 1 1 .64-.78L7 6.95V1.5q.01-.31.29-.45m.71 8v4.4l2.7-2.2zm0-2.1 2.7-2.2L8 2.55z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::Battery => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M4 6h7.5v4H4zm9.5.5h.5c.28 0 .5.22.5.5v2a.5.5 0 0 1-.5.5h-.5v.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6c0-1.1.9-2 2-2h7.5a2 2 0 0 1 2 2zm-2 4.5a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1z",
-                    rule: FillRule::NonZero,
-                }],
-            },
-            Self::CalendarDay => &IconSpec {
-                view_box: 16.0,
-                primitives: &[IconPrimitive::Fill {
-                    d: "M5.5 5a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1zm0 3a.5.5 0 0 0-.5.5v2c0 .28.22.5.5.5h5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5zm.5 2V9h4v1zm8-5.5A2.5 2.5 0 0 0 11.5 2h-7A2.5 2.5 0 0 0 2 4.5v7A2.5 2.5 0 0 0 4.5 14h7a2.5 2.5 0 0 0 2.5-2.5zm-11 7v-7C3 3.67 3.67 3 4.5 3h7c.83 0 1.5.67 1.5 1.5v7c0 .83-.67 1.5-1.5 1.5h-7A1.5 1.5 0 0 1 3 11.5",
-                    rule: FillRule::NonZero,
-                }],
-            },
+            Self::Like => LucideIcon::ThumbsUp.spec(),
+            Self::Dislike => LucideIcon::ThumbsDown.spec(),
+            Self::Lock => LucideIcon::Lock.spec(),
+            Self::Unlock => LucideIcon::Unlock.spec(),
+            Self::Link => LucideIcon::Link.spec(),
+            Self::OpenInNewWindow => LucideIcon::ExternalLink.spec(),
+            Self::Print => LucideIcon::Printer.spec(),
+            Self::Send => LucideIcon::Send.spec(),
+            Self::Mail => LucideIcon::Mail.spec(),
+            Self::Person => LucideIcon::User.spec(),
+            Self::People => LucideIcon::Users.spec(),
+            Self::Contact => LucideIcon::Contact.spec(),
+            Self::Color => LucideIcon::Palette.spec(),
+            Self::Eyedropper => LucideIcon::Pipette.spec(),
+            Self::Brightness => LucideIcon::SunMedium.spec(),
+            Self::QuietHours => LucideIcon::Moon.spec(),
+            Self::Sunny => LucideIcon::Sun.spec(),
+            Self::Contrast => LucideIcon::Contrast.spec(),
+            Self::Code => LucideIcon::Code.spec(),
+            Self::Help => LucideIcon::CircleQuestionMark.spec(),
+            Self::Flag => LucideIcon::Flag.spec(),
+            Self::Bookmark => LucideIcon::Bookmark.spec(),
+            Self::Attach => LucideIcon::Paperclip.spec(),
+            Self::Camera => LucideIcon::Camera.spec(),
+            Self::Photo => LucideIcon::Image.spec(),
+            Self::Music => LucideIcon::Music.spec(),
+            Self::Video => LucideIcon::Video.spec(),
+            Self::Globe => LucideIcon::Globe.spec(),
+            Self::Wifi => LucideIcon::Wifi.spec(),
+            Self::Bluetooth => LucideIcon::Bluetooth.spec(),
+            Self::Battery => LucideIcon::Battery.spec(),
+            Self::CalendarDay => LucideIcon::CalendarDays.spec(),
         }
     }
 }
+
+/// Filled heart glyph: Lucide's heart contour painted solid for FluentIcon::HeartFill.
+static HEART_FILL_SPEC: IconSpec = IconSpec {
+    view_box: 24.0,
+    primitives: &[IconPrimitive::Fill {
+        d: LucideIcon::Heart.path_data(),
+        rule: FillRule::NonZero,
+    }],
+};
+
+/// Filled star glyph: Lucide's star contour painted solid for FluentIcon::StarFill.
+static STAR_FILL_SPEC: IconSpec = IconSpec {
+    view_box: 24.0,
+    primitives: &[IconPrimitive::Fill {
+        d: LucideIcon::Star.path_data(),
+        rule: FillRule::NonZero,
+    }],
+};

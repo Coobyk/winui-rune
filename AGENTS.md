@@ -18,7 +18,7 @@ This file is source-verified against that pinned Rune revision. Treat API notes 
 Cargo.toml                  workspace, pinned Rune dependency, patches, build profiles
 assets/fonts/               bundled Medeo fonts and OFL 1.1 license
 crates/winui-tokens/        WinUI design tokens: spacing, radii, type sizes, hex colors
-crates/winui-icons/         icon catalog placeholder (currently glyph-backed FluentIcon enum)
+crates/winui-icons/         icon catalog: Lucide-backed FluentIcon enum + LucideIcon API
 crates/winui-controls/      reusable WinUI-style controls built from Rune elements
 crates/winui-rune/          public facade: re-exports rune + tokens/icons/controls + embedded fonts
 apps/winui-gallery/         smoke-test gallery app and headless-render target
@@ -715,7 +715,7 @@ rt.wake_deadline()
 
 ## Current implementation notes
 
-- `winui-icons` is intentionally a minimal glyph-backed placeholder, not a final Fluent icon asset pipeline.
+- `winui-icons` embeds ISC-licensed Lucide path data (`src/lucide.rs`, generated from `lucide-static` 1.79.0; license in `LUCIDE-LICENSE.txt`). `FluentIcon` keeps WinUI naming: ~136 variants delegate to `LucideIcon` via `FluentIcon::lucide()`/`spec()`; 17 stay bespoke (filled carets, solid status badges, `Pinned`, `StarHalf`, `HeartFill`, `StarFill`). `IconSpec` exposes `shape`/`el`/`shape_two_tone`/`el_two_tone` builders; `LucideIcon` exposes `spec`/`shape`/`el`/`path_data`. Lucide strokes are nominal width 2 on a 24x24 view box, `LineCap::Round` (rounds joints too).
 - `winui-controls` currently provides `icon_glyph`, `primary_button`, and `subtle_badge` as smoke-test-quality building blocks.
 - `winui-gallery` proves workspace compilation, Medeo font loading, variable-weight sans rendering, mono rendering, acrylic-like dark card styling, accent button rendering, and headless GPU snapshot output.
 - The first binary build takes longer because Rune/wgpu/naga compile from source; incremental checks afterwards are fast in this workspace.

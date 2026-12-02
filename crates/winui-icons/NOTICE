@@ -1,6 +1,14 @@
-winui-icons incorporates vector path data derived from Microsoft's
-Fluent UI System Icons (https://github.com/microsoft/fluentui-system-icons),
-used under the MIT License.
+winui-icons incorporates vector path data from two sources:
+
+1. Lucide Icons (https://lucide.dev), used under the ISC License. The full license
+   text, including attribution for icons derived from the Feather project, is in
+   LUCIDE-LICENSE.txt in this directory. `src/lucide.rs` embeds path data derived
+   from the `lucide-static` npm package (v1.79.0).
+
+2. Vector path data derived from Microsoft's Fluent UI System Icons
+   (https://github.com/microsoft/fluentui-system-icons), used under the MIT License,
+   for the small set of bespoke `FluentIcon` specs that Lucide does not cover
+   (filled carets, solid status badges, fill-only glyphs).
 
 MIT License
 
