@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-rune.workspace = true
-winui-icons.workspace = true
-winui-tokens.workspace = true
+winui-controls-core.workspace = true
+winui-controls-buttons.workspace = true
+winui-controls-selection.workspace = true
+winui-controls-sliders.workspace = true
+winui-controls-combo.workspace = true
+winui-controls-text.workspace = true
+winui-controls-rest.workspace = true

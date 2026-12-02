@@ -3,9 +3,21 @@ resolver = "3"
 members = [
     "crates/winui-tokens",
     "crates/winui-icons",
+    "crates/winui-controls-core",
+    "crates/winui-controls-buttons",
+    "crates/winui-controls-selection",
+    "crates/winui-controls-sliders",
+    "crates/winui-controls-combo",
+    "crates/winui-controls-text",
+    "crates/winui-controls-rest",
     "crates/winui-controls",
     "crates/winui-rune",
     "apps/winui-gallery",
+    "apps/ctl-buttons",
+    "apps/ctl-selection",
+    "apps/ctl-sliders",
+    "apps/ctl-combo",
+    "apps/ctl-text",
 ]
 
 [workspace.package]
@@ -16,6 +28,13 @@ license = "MIT"
 rune = { git = "https://github.com/anomalyco/rune", rev = "b21a08132521107137e3adfeb8d17886753c5d23" }
 winui-tokens = { path = "crates/winui-tokens" }
 winui-icons = { path = "crates/winui-icons" }
+winui-controls-core = { path = "crates/winui-controls-core" }
+winui-controls-buttons = { path = "crates/winui-controls-buttons" }
+winui-controls-selection = { path = "crates/winui-controls-selection" }
+winui-controls-sliders = { path = "crates/winui-controls-sliders" }
+winui-controls-combo = { path = "crates/winui-controls-combo" }
+winui-controls-text = { path = "crates/winui-controls-text" }
+winui-controls-rest = { path = "crates/winui-controls-rest" }
 winui-controls = { path = "crates/winui-controls" }
 winui-rune = { path = "crates/winui-rune" }
 
