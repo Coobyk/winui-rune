@@ -1,6 +1,9 @@
 //! WinUI 3 MenuFlyout and context-menu surface.
 
-use rune::{Align, Cursor, El, ScrollSpec, Shape, Side, canvas, col, el, row};
+use rune::{
+    Align, Cursor, Direction, El, Key, KeyEvent, Mods, ScrollSpec, Shape, Side, Tx, canvas, col,
+    el, row,
+};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiTheme};
 
@@ -9,9 +12,7 @@ use winui_controls_core::{
     ControlState, IconSource, OverlayLayer, apply_control_state, apply_focus_visual,
 };
 
-use super::{
-    Action, action, escape_dismiss, light_dismiss_layer, pad_insets, surface_flyout_column,
-};
+use super::{Action, action, light_dismiss_layer, pad_insets, surface_flyout_column};
 
 /// One interactive or structural entry in a [`MenuFlyout`].
 ///
@@ -48,6 +49,9 @@ pub enum MenuFlyoutEntry<S: 'static> {
         icon: Option<IconSource>,
         disabled: bool,
         on_hover_or_press: Action<S>,
+        /// Element key to focus when the cascade opens via keyboard (the cascade's
+        /// first item), set with [`MenuFlyoutEntry::submenu_focus`].
+        submenu_focus: Option<String>,
     },
     Separator,
 }
@@ -110,6 +114,7 @@ impl<S: 'static> MenuFlyoutEntry<S> {
             icon: None,
             disabled: false,
             on_hover_or_press: action(on_hover_or_press),
+            submenu_focus: None,
         }
     }
 
@@ -122,6 +127,16 @@ impl<S: 'static> MenuFlyoutEntry<S> {
         match &mut self {
             Self::Item { icon: slot, .. } | Self::SubItem { icon: slot, .. } => *slot = Some(icon),
             _ => {}
+        }
+        self
+    }
+
+    /// Element key that takes focus when this subitem's cascade opens from the
+    /// keyboard (Right in LTR, Left in RTL, Enter or Space). Typically the cascade
+    /// flyout's [`MenuFlyout::initial_focus_key`]; pointer opens never move focus.
+    pub fn submenu_focus(mut self, focus_key: impl Into<String>) -> Self {
+        if let Self::SubItem { submenu_focus, .. } = &mut self {
+            *submenu_focus = Some(focus_key.into());
         }
         self
     }
@@ -188,6 +203,7 @@ fn menu_item_element<S: 'static>(
     leading_lanes: usize,
     shortcut: Option<String>,
     trailing_chevron: bool,
+    submenu_focus: Option<String>,
     checked: Option<bool>,
     disabled: bool,
     invoke: Action<S>,
@@ -253,6 +269,30 @@ fn menu_item_element<S: 'static>(
                 }
             })
             .on_press(move |s: &mut S| press_invoke(s));
+    }
+
+    // Submenu rows open their cascade on the "forward" arrow (Right in LTR, Left in
+    // RTL), matching WinUI. Enter/Space keep the normal press path; `submenu_focus`
+    // names the cascade element that takes focus when it mounts.
+    if trailing_chevron && !disabled {
+        let open_invoke = invoke.clone();
+        item = item.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+            if ev.mods != Mods::default() {
+                return false;
+            }
+            let forward = match tx.key_direction() {
+                Direction::Rtl => Key::Left,
+                _ => Key::Right,
+            };
+            if ev.key != forward {
+                return false;
+            }
+            open_invoke(s);
+            if let Some(key) = &submenu_focus {
+                tx.focus_when_shown(key.clone(), true);
+            }
+            true
+        });
     }
 
     let mut leading = leading;
@@ -329,6 +369,10 @@ pub struct MenuFlyout<S: 'static> {
     compact: bool,
     light_dismiss: bool,
     close_on_invoke: bool,
+    /// Whether this flyout is a cascade opened from a parent menu's subitem. Cascade
+    /// surfaces treat the "back" arrow (Left in LTR, Right in RTL) as dismiss, returning
+    /// focus to the parent through [`El::focus_return`].
+    submenu: bool,
     on_dismiss: Option<Action<S>>,
 }
 
@@ -344,6 +388,7 @@ impl<S: 'static> MenuFlyout<S> {
             compact: false,
             light_dismiss: true,
             close_on_invoke: true,
+            submenu: false,
             on_dismiss: None,
         }
     }
@@ -434,9 +479,33 @@ impl<S: 'static> MenuFlyout<S> {
         self
     }
 
+    /// Marks this flyout as a submenu cascade: the back arrow (Left in LTR, Right in
+    /// RTL) dismisses it like Escape, and `mount` hands focus back to its anchor.
+    pub fn submenu(mut self, enabled: bool) -> Self {
+        self.submenu = enabled;
+        self
+    }
+
     pub fn on_dismiss(mut self, on_dismiss: impl Fn(&mut S) + 'static) -> Self {
         self.on_dismiss = Some(action(on_dismiss));
         self
+    }
+
+    /// Element key of the first enabled, focusable entry — the target for
+    /// `Tx::focus_when_shown` when the flyout opens from the keyboard. `None` when the
+    /// menu has no enabled entries.
+    pub fn initial_focus_key(&self) -> Option<String> {
+        self.entries.iter().find_map(|entry| match entry {
+            MenuFlyoutEntry::Item { key, disabled, .. }
+            | MenuFlyoutEntry::Toggle { key, disabled, .. }
+            | MenuFlyoutEntry::Radio { key, disabled, .. }
+            | MenuFlyoutEntry::SubItem { key, disabled, .. }
+                if !disabled =>
+            {
+                Some(key.clone())
+            }
+            _ => None,
+        })
     }
 
     /// Builds the unpositioned menu surface for inline gallery previews.
@@ -446,6 +515,7 @@ impl<S: 'static> MenuFlyout<S> {
         let key = self.key;
         let compact = self.compact;
         let close_on_invoke = self.close_on_invoke;
+        let submenu = self.submenu;
         let on_dismiss = self.on_dismiss;
 
         let leading_lanes = self
@@ -500,6 +570,7 @@ impl<S: 'static> MenuFlyout<S> {
                         shortcut,
                         false,
                         None,
+                        None,
                         disabled,
                         compose_invoke(on_press, on_dismiss.clone(), close_on_invoke),
                         &theme,
@@ -532,6 +603,7 @@ impl<S: 'static> MenuFlyout<S> {
                         leading_lanes,
                         shortcut,
                         false,
+                        None,
                         Some(checked),
                         disabled,
                         compose_invoke(on_toggle, on_dismiss.clone(), close_on_invoke),
@@ -568,6 +640,7 @@ impl<S: 'static> MenuFlyout<S> {
                         leading_lanes,
                         None,
                         false,
+                        None,
                         Some(selected),
                         disabled,
                         compose_invoke(on_select, on_dismiss.clone(), close_on_invoke),
@@ -581,6 +654,7 @@ impl<S: 'static> MenuFlyout<S> {
                     icon,
                     disabled,
                     on_hover_or_press,
+                    submenu_focus,
                 } => {
                     let ink = if disabled {
                         theme.colors.text_disabled
@@ -598,6 +672,7 @@ impl<S: 'static> MenuFlyout<S> {
                         leading_lanes,
                         None,
                         true,
+                        submenu_focus,
                         None,
                         disabled,
                         on_hover_or_press,
@@ -610,7 +685,31 @@ impl<S: 'static> MenuFlyout<S> {
             items.push_child(element);
         }
 
-        escape_dismiss(surface.child(items), on_dismiss)
+        // `role("menu")` + `focus_group` give WinUI's wrapping Up/Down/Home/End/typeahead
+        // item navigation for free; the surface stays a Tab stop only so unpadded chrome
+        // clicks give Escape a receiver (`tab_index(-1)`). Escape always dismisses; on a
+        // cascade (`submenu`) the back arrow dismisses too, returning focus to the parent
+        // through `focus_return` in `mount`.
+        let surface = surface.child(items).focus_group();
+        match on_dismiss {
+            Some(dismiss) => surface.focusable(true).tab_index(-1).on_key(
+                move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                    if ev.mods != Mods::default() || tx.key_repeat() {
+                        return false;
+                    }
+                    let back = match tx.key_direction() {
+                        Direction::Rtl => Key::Right,
+                        _ => Key::Left,
+                    };
+                    if ev.key == Key::Escape || (submenu && ev.key == back) {
+                        dismiss(s);
+                        return true;
+                    }
+                    false
+                },
+            ),
+            None => surface,
+        }
     }
 
     /// Mounts a transparent light-dismiss layer and the menu anchored to `anchor_key`.
@@ -623,7 +722,12 @@ impl<S: 'static> MenuFlyout<S> {
         let on_dismiss = self.on_dismiss.clone();
         let surface = self.build_surface();
 
-        let positioned = surface.anchored_fit(anchor_key.into(), side, align, gap);
+        // `focus_return` hands focus back to the trigger whenever the menu unmounts
+        // while focus is inside it (Escape, light dismiss, item invoke).
+        let anchor = anchor_key.into();
+        let positioned = surface
+            .anchored_fit(anchor.clone(), side, align, gap)
+            .focus_return(anchor);
         if light_dismiss {
             overlays
                 .push(light_dismiss_layer(format!("{key}-scrim"), on_dismiss).child(positioned));

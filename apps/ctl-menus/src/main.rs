@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use rune::{Align, El, Side, col, row, text};
+use rune::{Align, El, Side, Tx, col, row, text};
 use winui_controls_buttons::Button;
 use winui_controls_core::{IconSource, OverlayLayer, winui_root};
 use winui_controls_rest::dialogs::{
@@ -26,6 +26,7 @@ struct State {
     overflow_open: bool,
     dialog_open: bool,
     menu_flyout_open: bool,
+    menu_flyout_sub_open: bool,
     tip_open: bool,
     flyout_open: bool,
     cbf_open: bool,
@@ -44,6 +45,7 @@ fn initial_state() -> State {
         overflow_open: false,
         dialog_open: false,
         menu_flyout_open: false,
+        menu_flyout_sub_open: false,
         tip_open: false,
         flyout_open: false,
         cbf_open: false,
@@ -81,6 +83,7 @@ fn close_transients(s: &mut State) {
     s.open_menu = None;
     s.overflow_open = false;
     s.menu_flyout_open = false;
+    s.menu_flyout_sub_open = false;
     s.tip_open = false;
     s.flyout_open = false;
     s.cbf_open = false;
@@ -293,9 +296,14 @@ fn view(state: &State, _: &mut rune::Cx<State>) -> El {
         .child(
             Button::<State>::new("trigger-menu-flyout", "MenuFlyout")
                 .width(120.0)
-                .on_press(|s: &mut State| {
+                .on_press_tx(|s: &mut State, tx: &mut Tx| {
                     close_transients(s);
-                    s.menu_flyout_open = !s.menu_flyout_open;
+                    s.menu_flyout_open = true;
+                    // Keyboard opens (Enter/Space) land focus on the first item, like
+                    // WinUI; pointer opens leave focus on the trigger.
+                    if tx.by_keys() {
+                        tx.focus_when_shown("mf-copy", true);
+                    }
                 })
                 .build(&theme),
         )
@@ -402,12 +410,38 @@ fn view(state: &State, _: &mut rune::Cx<State>) -> El {
                 s.menu_flyout_open = false;
             })
             .separator()
-            .sub_item("mf-more", "More actions", |_: &mut State| {})
+            .entry(
+                MenuFlyoutEntry::sub_item("mf-more", "More actions", |s: &mut State| {
+                    s.menu_flyout_sub_open = true;
+                })
+                .submenu_focus("mf-sub-rename"),
+            )
             .entry(MenuFlyoutEntry::item("mf-disabled", "Disabled action", |_| {}).disabled(true))
             .on_dismiss(|s: &mut State| {
                 s.menu_flyout_open = false;
+                s.menu_flyout_sub_open = false;
             })
             .mount("trigger-menu-flyout", &mut overlays);
+
+        if state.menu_flyout_sub_open {
+            // Cascade submenu: Right (or Enter) on "More actions" opens this; Left or
+            // Escape closes it and `focus_return` lands back on the "mf-more" row.
+            MenuFlyout::<State>::new(theme)
+                .key("app-menu-flyout-sub")
+                .submenu(true)
+                .item("mf-sub-rename", "Rename", |s: &mut State| {
+                    s.menu_flyout_sub_open = false;
+                    s.menu_flyout_open = false;
+                })
+                .item("mf-sub-delete", "Delete", |s: &mut State| {
+                    s.menu_flyout_sub_open = false;
+                    s.menu_flyout_open = false;
+                })
+                .on_dismiss(|s: &mut State| {
+                    s.menu_flyout_sub_open = false;
+                })
+                .mount("mf-more", &mut overlays);
+        }
     }
 
     if state.tip_open {

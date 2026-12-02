@@ -2,11 +2,13 @@
 
 use std::rc::Rc;
 
-use rune::{Align, Color, El, Side, col, row, spacer};
+use rune::{Align, Color, El, Key, KeyEvent, Mods, Side, Tx, col, row, spacer};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiTheme};
 
 use winui_controls_core::{ControlState, IconSource, OverlayLayer, surface_flyout};
+
+use crate::dialogs::escape_dismiss;
 
 use super::app_bar::{AppBarButton, AppBarSeparator, AppBarToggleButton, LabelPosition};
 use super::{
@@ -218,6 +220,16 @@ fn command_leading_lanes<S: 'static>(item: &CommandBarItem<S>) -> usize {
     }
 }
 
+/// `(command key, disabled)` for overflow entries that render a focusable menu row.
+/// `Custom` content is excluded: its focusability is app-defined.
+fn command_focusable<S: 'static>(item: &CommandBarItem<S>) -> Option<(&str, bool)> {
+    match item {
+        CommandBarItem::Button { key, disabled, .. }
+        | CommandBarItem::Toggle { key, disabled, .. } => Some((key.as_str(), *disabled)),
+        _ => None,
+    }
+}
+
 fn overflow_entry<S: 'static>(
     item: CommandBarItem<S>,
     menu_key: &str,
@@ -329,7 +341,10 @@ fn overflow_menu_surface<S: 'static>(
 
     // CommandBarOverflowPresenterBorderBrush is SystemControlTransientBorderBrush
     // (#000000 at 36% opacity), not SurfaceStrokeColorFlyout like MenuFlyoutPresenter.
-    surface_flyout(theme)
+    // `role("menu")` + `focus_group` give WinUI's wrapping Up/Down/Home/End/typeahead
+    // item navigation; `escape_dismiss` adds Escape-to-close and lets surface chrome
+    // take focus so the keys still have a receiver.
+    let surface = surface_flyout(theme)
         .key(menu_key)
         .role("menu")
         .transition(flyout_transition(Side::Bottom))
@@ -339,7 +354,8 @@ fn overflow_menu_surface<S: 'static>(
         .max_w(metrics.flyout_max_width)
         .max_h(metrics.flyout_max_height)
         .py(2.0)
-        .child(entries)
+        .child(entries);
+    escape_dismiss(surface, dismiss).focus_group()
 }
 
 /// Horizontal WinUI 3 `CommandBar`.
@@ -466,6 +482,36 @@ impl<S: 'static> CommandBar<S> {
         let visible_primary = max_visible_primary.min(primary_commands.len());
         let overflowed_primary = primary_commands.split_off(visible_primary);
         let has_overflow = !overflowed_primary.is_empty() || !secondary_commands.is_empty();
+
+        // The overflow projection is assembled whether or not the menu is open so the
+        // ellipsis button's arrow keys can name its first/last enabled entries.
+        let mut overflow_commands = overflowed_primary;
+        if !overflow_commands.is_empty()
+            && !secondary_commands.is_empty()
+            && !matches!(overflow_commands.last(), Some(CommandBarItem::Separator))
+            && !matches!(secondary_commands.first(), Some(CommandBarItem::Separator))
+        {
+            overflow_commands.push(CommandBarItem::Separator);
+        }
+        overflow_commands.extend(secondary_commands);
+        let overflow_menu_key = format!("{key}-overflow-menu");
+        let overflow_edge = |last: bool| -> Option<String> {
+            let entry = if last {
+                overflow_commands
+                    .iter()
+                    .rev()
+                    .find(|c| command_focusable(c).is_some_and(|(_, disabled)| !disabled))
+            } else {
+                overflow_commands
+                    .iter()
+                    .find(|c| command_focusable(c).is_some_and(|(_, disabled)| !disabled))
+            }?;
+            let (entry_key, _) = command_focusable(entry)?;
+            Some(format!("{overflow_menu_key}-{entry_key}"))
+        };
+        let overflow_first = overflow_edge(false);
+        let overflow_last = overflow_edge(true);
+
         let mut bar = row()
             .key(key.clone())
             .role("toolbar")
@@ -500,16 +546,72 @@ impl<S: 'static> CommandBar<S> {
             if overflow_open {
                 button = button.state(ControlState::Hover);
             }
-            if let Some(callback) = on_overflow_toggle.clone() {
-                button = button.on_press(move |s: &mut S| callback(s));
-            }
-            bar.push_child(
-                button
-                    .build(&theme)
-                    .h(48.0)
-                    .expanded(overflow_open)
-                    .controls(format!("{key}-overflow-menu")),
-            );
+            // `on_press_tx` (not `on_press`) so a keyboard press can move focus into the
+            // freshly opened overflow menu; pointer presses keep focus on the button.
+            let was_open = overflow_open;
+            let first_press = overflow_first.clone();
+            let first_item = overflow_first;
+            let last_item = overflow_last;
+            let toggle_press = on_overflow_toggle.clone();
+            let toggle_key = on_overflow_toggle.clone();
+            let dismiss_key = on_overflow_dismiss
+                .clone()
+                .or_else(|| on_overflow_toggle.clone());
+            let button_el = button
+                .build(&theme)
+                .h(48.0)
+                .expanded(overflow_open)
+                .controls(format!("{key}-overflow-menu"))
+                .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                    if let Some(callback) = &toggle_press {
+                        callback(s);
+                    }
+                    if !was_open && tx.by_keys() {
+                        if let Some(item) = &first_press {
+                            tx.focus_when_shown(item.clone(), true);
+                        }
+                    }
+                })
+                .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                    match ev.key {
+                        // Down/Up open the overflow (or re-highlight its first/last item).
+                        Key::Down | Key::Up => {
+                            if ev.mods != Mods::default() {
+                                return false;
+                            }
+                            let item = if ev.key == Key::Down {
+                                &first_item
+                            } else {
+                                &last_item
+                            };
+                            if was_open {
+                                if let Some(key) = item {
+                                    tx.focus_when_shown(key.clone(), true);
+                                }
+                                return true;
+                            }
+                            if let Some(callback) = &toggle_key {
+                                callback(s);
+                                if let Some(key) = item {
+                                    tx.focus_when_shown(key.clone(), true);
+                                }
+                            }
+                            true
+                        }
+                        Key::Escape => {
+                            if was_open
+                                && super::escape_pressed(ev, tx)
+                                && let Some(dismiss) = &dismiss_key
+                            {
+                                dismiss(s);
+                                return true;
+                            }
+                            false
+                        }
+                        _ => false,
+                    }
+                });
+            bar.push_child(button_el);
         }
 
         if overflow_open && has_overflow {
@@ -520,18 +622,15 @@ impl<S: 'static> CommandBar<S> {
                 format!("{key}-overflow-light-dismiss"),
                 dismiss.clone(),
             ));
-            let mut overflow_commands = overflowed_primary;
-            if !overflow_commands.is_empty()
-                && !secondary_commands.is_empty()
-                && !matches!(overflow_commands.last(), Some(CommandBarItem::Separator))
-                && !matches!(secondary_commands.first(), Some(CommandBarItem::Separator))
-            {
-                overflow_commands.push(CommandBarItem::Separator);
-            }
-            overflow_commands.extend(secondary_commands);
             let surface =
                 overflow_menu_surface(&key, overflow_commands, &theme, dismiss, close_on_invoke);
-            overlays.push(surface.anchored_fit(overflow_key, Side::Bottom, Align::End, 4.0));
+            // `focus_return` hands focus back to the ellipsis button whenever the
+            // overflow menu unmounts while focus is inside it.
+            overlays.push(
+                surface
+                    .anchored_fit(overflow_key.clone(), Side::Bottom, Align::End, 4.0)
+                    .focus_return(overflow_key),
+            );
         }
 
         bar
@@ -718,6 +817,8 @@ impl<S: 'static> CommandBarFlyout<S> {
             let mut secondary_list = col()
                 .key(format!("{menu_key}-items"))
                 .w_full()
+                .role("menu")
+                .focus_group()
                 .transition(opacity_transition_83ms());
             for (index, command) in secondary_commands.into_iter().enumerate() {
                 secondary_list.push_child(overflow_entry(
@@ -733,13 +834,14 @@ impl<S: 'static> CommandBarFlyout<S> {
             content.push_child(secondary_list);
         }
 
-        surface_flyout(&theme)
+        let surface = surface_flyout(&theme)
             .key(key)
             .role("toolbar")
             .transition(flyout_transition(side))
             .hit()
             .py(2.0)
-            .child(content)
+            .child(content);
+        escape_dismiss(surface, dismiss)
     }
 
     /// Mounts transparent light-dismiss and the flyout anchored to `anchor_key`.

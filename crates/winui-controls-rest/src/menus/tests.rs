@@ -1,8 +1,10 @@
-use rune::{Color, Cx, El, Env, Runtime, col, el};
+use rune::{Color, Cx, El, Env, Key, KeyEvent, Mods, Runtime, Tx, col, el};
 use winui_icons::FluentIcon;
 use winui_tokens::{AccentPalette, HighContrastScheme, WinUiTheme};
 
 use winui_controls_core::{IconSource, OverlayLayer, winui_root};
+
+use crate::dialogs::{MenuFlyout, MenuFlyoutEntry};
 
 use super::*;
 
@@ -26,6 +28,25 @@ fn click<S>(rt: &mut Runtime<S>, key: &str) {
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
     rt.frame(1.0 / 60.0);
+}
+
+fn keypress<S>(rt: &mut Runtime<S>, key: Key) {
+    rt.key(KeyEvent {
+        key,
+        mods: Mods::default(),
+    });
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+}
+
+fn focus_key<S>(rt: &mut Runtime<S>, key: &str) {
+    rt.update(|_, tx| tx.focus(key, true));
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+}
+
+fn focused<S>(rt: &Runtime<S>) -> Option<String> {
+    rt.presented_focus_key().map(str::to_owned)
 }
 
 fn icon(icon: FluentIcon) -> IconSource {
@@ -891,4 +912,277 @@ fn command_flyout_menu_bar_and_swipe_mount_across_all_theme_schemes() {
                 .is_some()
         );
     }
+}
+
+#[test]
+fn menu_bar_dropdown_arrows_wrap_home_end_and_enter_invokes() {
+    let initial = MenuTestState {
+        menu_open: Some(0),
+        ..MenuTestState::default()
+    };
+    let mut rt = Runtime::new(initial, menu_bar_view, (520.0, 300.0), Env::new(false, 1.0));
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+
+    focus_key(&mut rt, "file-trigger");
+    assert_eq!(focused(&rt).as_deref(), Some("file-trigger"));
+
+    // Down on the trigger of an already-open menu highlights its first item.
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("mb-menu-0-save"));
+
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("mb-menu-0-autosave"));
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("mb-menu-0-sort-name"));
+    // Wraps past the separator and the disabled row back to the first item.
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("mb-menu-0-save"));
+    keypress(&mut rt, Key::Up);
+    assert_eq!(focused(&rt).as_deref(), Some("mb-menu-0-sort-name"));
+
+    keypress(&mut rt, Key::End);
+    assert_eq!(focused(&rt).as_deref(), Some("mb-menu-0-sort-name"));
+    keypress(&mut rt, Key::Home);
+    assert_eq!(focused(&rt).as_deref(), Some("mb-menu-0-save"));
+
+    keypress(&mut rt, Key::Enter);
+    assert_eq!(rt.state.menu_invocations, 1);
+    assert_eq!(rt.state.menu_open, None);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    assert!(rt.presented("mb-menu-0").is_none());
+    assert_eq!(focused(&rt).as_deref(), Some("file-trigger"));
+}
+
+#[test]
+fn menu_bar_arrows_switch_the_open_dropdown_and_escape_dismisses() {
+    let initial = MenuTestState {
+        menu_open: Some(0),
+        ..MenuTestState::default()
+    };
+    let mut rt = Runtime::new(initial, menu_bar_view, (520.0, 300.0), Env::new(false, 1.0));
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+
+    focus_key(&mut rt, "file-trigger");
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("mb-menu-0-save"));
+
+    // Right inside the open dropdown switches to the next top-level menu.
+    keypress(&mut rt, Key::Right);
+    assert_eq!(rt.state.menu_open, Some(1));
+    assert!(rt.presented("mb-menu-1").is_some());
+    assert_eq!(focused(&rt).as_deref(), Some("mb-menu-1-undo"));
+
+    // Left switches back to the previous menu's first item.
+    keypress(&mut rt, Key::Left);
+    assert_eq!(rt.state.menu_open, Some(0));
+    assert!(rt.presented("mb-menu-0").is_some());
+    assert_eq!(focused(&rt).as_deref(), Some("mb-menu-0-save"));
+
+    // Escape dismisses the dropdown and returns focus to the trigger.
+    keypress(&mut rt, Key::Escape);
+    assert_eq!(rt.state.menu_open, None);
+    assert_eq!(rt.state.dismisses, 1);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    assert!(rt.presented("mb-menu-0").is_none());
+    assert_eq!(focused(&rt).as_deref(), Some("file-trigger"));
+}
+
+#[test]
+fn command_bar_overflow_arrows_wrap_enter_invokes_and_escape_dismisses() {
+    let initial = MenuTestState {
+        open: true,
+        ..MenuTestState::default()
+    };
+    let mut rt = Runtime::new(
+        initial,
+        command_bar_view,
+        (560.0, 240.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+
+    focus_key(&mut rt, "cmd-overflow-button");
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("cmd-overflow-menu-settings"));
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("cmd-overflow-menu-pin"));
+    // Up/Down wrap through the overflow entries.
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("cmd-overflow-menu-settings"));
+    keypress(&mut rt, Key::Up);
+    assert_eq!(focused(&rt).as_deref(), Some("cmd-overflow-menu-pin"));
+    keypress(&mut rt, Key::Home);
+    assert_eq!(focused(&rt).as_deref(), Some("cmd-overflow-menu-settings"));
+
+    // Enter invokes the highlighted command and closes the overflow.
+    keypress(&mut rt, Key::Enter);
+    assert_eq!(rt.state.settings, 1);
+    assert!(!rt.state.open);
+    assert_eq!(rt.state.dismisses, 1);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    assert_eq!(focused(&rt).as_deref(), Some("cmd-overflow-button"));
+
+    // Reopen and Escape dismisses back to the ellipsis button.
+    click(&mut rt, "cmd-overflow-button");
+    assert!(rt.state.open);
+    rt.frame(1.0 / 60.0);
+    focus_key(&mut rt, "cmd-overflow-button");
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("cmd-overflow-menu-settings"));
+    keypress(&mut rt, Key::Escape);
+    assert!(!rt.state.open);
+    assert_eq!(rt.state.dismisses, 2);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    assert_eq!(focused(&rt).as_deref(), Some("cmd-overflow-button"));
+}
+
+#[derive(Default)]
+struct FlyoutNavState {
+    open: bool,
+    sub_open: bool,
+    invocations: usize,
+    dismisses: usize,
+}
+
+fn menu_flyout_nav_view(s: &FlyoutNavState, _: &mut Cx<FlyoutNavState>) -> El {
+    let theme = WinUiTheme::dark();
+    let mut overlays = OverlayLayer::new();
+    if s.open {
+        MenuFlyout::<FlyoutNavState>::new(theme)
+            .key("mf")
+            .item("copy", "Copy", |s: &mut FlyoutNavState| {
+                s.invocations += 1;
+                s.open = false;
+            })
+            .item("dup", "Duplicate", |s: &mut FlyoutNavState| {
+                s.invocations += 1;
+                s.open = false;
+            })
+            .separator()
+            .toggle("wrap", "Word wrap", false, |_: &mut FlyoutNavState| {})
+            .entry(
+                MenuFlyoutEntry::sub_item("more", "More", |s: &mut FlyoutNavState| {
+                    s.sub_open = true;
+                })
+                .submenu_focus("sub-rename"),
+            )
+            .entry(MenuFlyoutEntry::item("off", "Disabled", |_| {}).disabled(true))
+            .on_dismiss(|s: &mut FlyoutNavState| {
+                s.open = false;
+                s.sub_open = false;
+                s.dismisses += 1;
+            })
+            .mount("trigger", &mut overlays);
+        if s.sub_open {
+            MenuFlyout::<FlyoutNavState>::new(theme)
+                .key("mf-sub")
+                .submenu(true)
+                .item("sub-rename", "Rename", |s: &mut FlyoutNavState| {
+                    s.invocations += 1;
+                    s.sub_open = false;
+                    s.open = false;
+                })
+                .item("sub-delete", "Delete", |s: &mut FlyoutNavState| {
+                    s.invocations += 1;
+                    s.sub_open = false;
+                    s.open = false;
+                })
+                .on_dismiss(|s: &mut FlyoutNavState| {
+                    s.sub_open = false;
+                })
+                .mount("more", &mut overlays);
+        }
+    }
+    winui_root(
+        &theme,
+        col().child(
+            el().key("trigger")
+                .size(120.0, 32.0)
+                .role("button")
+                .focusable(true)
+                .press_on_return()
+                .hit()
+                .on_press_tx(|s: &mut FlyoutNavState, tx: &mut Tx| {
+                    if !s.open {
+                        s.open = true;
+                        if tx.by_keys() {
+                            tx.focus_when_shown("copy", true);
+                        }
+                    } else {
+                        s.open = false;
+                    }
+                }),
+        ),
+        overlays,
+    )
+}
+
+#[test]
+fn menu_flyout_keyboard_open_arrows_submenu_and_escape() {
+    let mut rt = Runtime::new(
+        FlyoutNavState::default(),
+        menu_flyout_nav_view,
+        (420.0, 300.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+
+    // Enter on the trigger opens the flyout and focuses its first item.
+    focus_key(&mut rt, "trigger");
+    keypress(&mut rt, Key::Enter);
+    assert!(rt.state.open);
+    assert_eq!(focused(&rt).as_deref(), Some("copy"));
+
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("dup"));
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("wrap"));
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("more"));
+    // Wraps past the disabled row back to the first item.
+    keypress(&mut rt, Key::Down);
+    assert_eq!(focused(&rt).as_deref(), Some("copy"));
+    keypress(&mut rt, Key::Up);
+    assert_eq!(focused(&rt).as_deref(), Some("more"));
+
+    // Right opens the cascade submenu and focuses its first item.
+    keypress(&mut rt, Key::Right);
+    assert!(rt.state.sub_open);
+    assert!(rt.presented("mf-sub").is_some());
+    assert_eq!(focused(&rt).as_deref(), Some("sub-rename"));
+
+    // Left closes the cascade back to the parent menu's subitem row.
+    keypress(&mut rt, Key::Left);
+    assert!(!rt.state.sub_open);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    assert!(rt.presented("mf-sub").is_none());
+    assert_eq!(focused(&rt).as_deref(), Some("more"));
+
+    // Reopen the cascade with Right, then Escape closes it the same way.
+    keypress(&mut rt, Key::Right);
+    assert!(rt.state.sub_open);
+    assert_eq!(focused(&rt).as_deref(), Some("sub-rename"));
+    keypress(&mut rt, Key::Escape);
+    assert!(!rt.state.sub_open);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    assert_eq!(focused(&rt).as_deref(), Some("more"));
+
+    // Escape on the parent flyout dismisses it and returns focus to the trigger.
+    keypress(&mut rt, Key::Escape);
+    assert!(!rt.state.open);
+    assert_eq!(rt.state.dismisses, 1);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    assert!(rt.presented("mf").is_none());
+    assert_eq!(focused(&rt).as_deref(), Some("trigger"));
 }

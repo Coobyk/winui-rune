@@ -11,8 +11,8 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Edge, Effect, El, Reveal, Shape, Side, Spring, SpringPair, Transition, Vec2,
-    canvas, el, row,
+    Color, Cursor, Edge, Effect, El, Key, KeyEvent, Mods, Reveal, Shape, Side, Spring, SpringPair,
+    Transition, Tx, Vec2, canvas, el, row,
 };
 use winui_icons::FluentIcon;
 use winui_tokens::{EdgeInsets, WinUiMetrics, WinUiTheme};
@@ -302,6 +302,12 @@ pub(crate) fn menu_row<S: 'static>(
         );
     }
     item
+}
+
+/// Whether `ev` is a plain, non-repeating Escape — the key every transient menu surface
+/// treats as its light-dismiss request.
+pub(crate) fn escape_pressed(ev: &KeyEvent, tx: &Tx) -> bool {
+    ev.key == Key::Escape && ev.mods == Mods::default() && !tx.key_repeat()
 }
 
 /// Shared one-pixel menu separator with WinUI's overflow separator spacing.
