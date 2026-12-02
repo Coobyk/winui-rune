@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+﻿use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -31,6 +31,10 @@ impl SliderDragLive {
     }
 
     fn press(&self) {
+        self.thumb.set(1.0);
+    }
+
+    fn drag(&self) {
         self.thumb.set(1.0);
         self.tooltip.set(1.0);
     }
@@ -713,7 +717,8 @@ impl<S: 'static> Slider<S> {
                     let live = drag_live_slot.borrow().clone();
                     if let Some(live) = live {
                         match d.phase {
-                            rune::Phase::Down | rune::Phase::Move => live.press(),
+                            rune::Phase::Down => live.press(),
+                            rune::Phase::Move => live.drag(),
                             rune::Phase::Up => live.release(),
                         }
                     }
@@ -800,3 +805,4 @@ impl<S: 'static> Slider<S> {
         root.disabled(disabled)
     }
 }
+

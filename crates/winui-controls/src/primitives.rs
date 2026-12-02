@@ -1,11 +1,13 @@
 //! Shared WinUI 3 visual primitives: focus visuals, elevation, surfaces, selection pills,
 //! text, separators, forced control states, and modal scrims.
 
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{
-    Anim, Color, El, FillRule, Path, Shape, Side, Spring, TextStyle, Transition, canvas_with, el,
-    text,
+    Anim, Color, Drag, El, FillRule, Path, Shape, Side, Spring, TextStyle, Transition, Tx,
+    canvas_with, el, text,
 };
 use winui_tokens::{
     ElevationBorder, ElevationLevel, WinUiElevation, WinUiMetrics, WinUiMotion, WinUiRadii,
@@ -13,6 +15,145 @@ use winui_tokens::{
 };
 
 use crate::ControlState;
+
+/// Shared live fill state for controls whose visible interaction surface is a child of the
+/// element that captures the press. Rune's declarative `hover_fill`/`press_fill` tracks activate
+/// on the capturing element itself, so putting them on an inset fill child leaves hover working
+/// but press inert. WinUI instead applies the control's visual state no matter where inside the
+/// control the pointer presses. This small latest-wins binding is driven by the capturing host's
+/// hover and drag phase events and repaints the child without rebuilding the view.
+pub(crate) struct InteractionFill {
+    value: rune::Live<Color>,
+    rest: Color,
+    hover: Color,
+    pressed: Color,
+    inside: Cell<bool>,
+    pressing: Cell<bool>,
+}
+
+impl InteractionFill {
+    fn new(rest: Color, hover: Color, pressed: Color) -> Self {
+        Self {
+            value: rune::Live::new(rest),
+            rest,
+            hover,
+            pressed,
+            inside: Cell::new(false),
+            pressing: Cell::new(false),
+        }
+    }
+
+    fn publish(&self) {
+        let inside = self.inside.get();
+        let color = if self.pressing.get() {
+            if inside { self.pressed } else { self.rest }
+        } else if inside {
+            self.hover
+        } else {
+            self.rest
+        };
+        self.value.set(color);
+    }
+
+    fn hover(&self, inside: bool) {
+        self.inside.set(inside);
+        self.publish();
+    }
+
+    fn drag(&self, d: &Drag) {
+        match d.phase {
+            rune::Phase::Down => {
+                self.pressing.set(true);
+                self.inside.set(true);
+            }
+            rune::Phase::Move => {
+                self.inside
+                    .set(d.x >= 0.0 && d.y >= 0.0 && d.x <= d.w && d.y <= d.h);
+            }
+            rune::Phase::Up => {
+                self.pressing.set(false);
+                self.inside
+                    .set(d.x >= 0.0 && d.y >= 0.0 && d.x <= d.w && d.y <= d.h);
+            }
+        }
+        self.publish();
+    }
+}
+
+fn interaction_fingerprint(rest: Color, hover: Color, pressed: Color) -> u128 {
+    let mut out = 0u128;
+    for (shift, color) in [(0u32, rest), (32, hover), (64, pressed)] {
+        let bits = color.r.to_bits() as u128
+            ^ ((color.g.to_bits() as u128) << 8)
+            ^ ((color.b.to_bits() as u128) << 16)
+            ^ ((color.a.to_bits() as u128) << 24);
+        out ^= bits.rotate_left(shift);
+    }
+    out
+}
+
+thread_local! {
+    static INTERACTION_FILLS: RefCell<HashMap<(u64, String), Rc<InteractionFill>>> =
+        RefCell::new(HashMap::new());
+}
+
+/// Returns the stable live interaction state for one control/state/color triple.
+pub(crate) fn interaction_fill(
+    key: &str,
+    rest: Color,
+    hover: Color,
+    pressed: Color,
+) -> Rc<InteractionFill> {
+    let fingerprint = interaction_fingerprint(rest, hover, pressed);
+    let id = (
+        rune::current_runtime_id(),
+        format!("{key}-interaction-{fingerprint:025x}"),
+    );
+    INTERACTION_FILLS.with(|controls| {
+        let mut controls = controls.borrow_mut();
+        if controls.len() >= 512 && !controls.contains_key(&id) {
+            controls.retain(|_, control| Rc::strong_count(control) > 1);
+            if controls.len() >= 512 {
+                controls.clear();
+            }
+        }
+        controls
+            .entry(id)
+            .or_insert_with(|| Rc::new(InteractionFill::new(rest, hover, pressed)))
+            .clone()
+    })
+}
+
+/// Binds the interaction fill to a child visual. Neutral WinUI brushes use the same 83 ms
+/// control micro-transition as `apply_control_state`; accent brushes pass `instant` because the
+/// native template re-tints one shared brush with no brush transition.
+pub(crate) fn bind_interaction_fill(
+    child: El,
+    interaction: &Rc<InteractionFill>,
+    instant: bool,
+) -> El {
+    if instant {
+        child.fill(interaction.rest).live_fill(&interaction.value)
+    } else {
+        let fast = Spring::new(WinUiMotion::ULTRA_FAST_SECS, 0.0);
+        child
+            .fill(interaction.rest)
+            .live_fill(interaction.value.smooth_with(fast).rest_with(fast))
+    }
+}
+
+/// Wires the host that actually captures pointer input to the child fill binding.
+pub(crate) fn wire_interaction_fill<S: 'static>(host: El, interaction: Rc<InteractionFill>) -> El {
+    let hover_interaction = interaction.clone();
+    host.on_hover_change(move |_: &mut S, inside, tx: &mut Tx| {
+        tx.live_only();
+        hover_interaction.hover(inside);
+    })
+    .on_drag(move |_: &mut S, d: &mut Drag, tx: &mut Tx| {
+        tx.live_only();
+        interaction.drag(d);
+    })
+}
 
 /// Chooses the effective fill for a control state without baking in a control-specific palette.
 pub fn control_state_fill(

@@ -11,16 +11,12 @@ use crate::primitives::{
 
 use super::shared::{body_text, effective_state, is_disabled, key_suffix, normal_text_color};
 
-/// ToggleSwitch's knob travel is a `RepositionThemeAnimation`, which WinUI runs as a timed
-/// `ControlFastAnimationDuration` (167 ms) tween on `ControlFastOutSlowInKeySpline`
-/// cubic-bezier(0,0,0,1) — a decelerating curve, not a spring. The 250 ms
-/// `ControlNormalAnimationDuration` token belongs to the thumb's grow/shrink, not the slide;
-/// the ~250 ms settle seen in frame captures includes the press grow that precedes it.
+/// ToggleSwitch's knob travel is a `RepositionThemeAnimation` on
+/// `ControlFastOutSlowInKeySpline` cubic-bezier(0,0,0,1) — a decelerating curve, not a spring.
+/// Frame measurements of the native template show the visible center reaching its final position
+/// over roughly 200 ms after pointer release, slower than the nominal 167 ms FastInvoke token.
 fn toggle_reposition_motion() -> Curve {
-    Curve::tween(
-        WinUiMotion::FAST_INVOKE_SECS,
-        Easing::cubic(0.0, 0.0, 0.0, 1.0),
-    )
+    Curve::tween(0.2, Easing::cubic(0.0, 0.0, 0.0, 1.0))
 }
 
 /// WinUI `ToggleSwitch` with the exact 40 x 20 pill track and spring-positioned circular knob.

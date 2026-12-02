@@ -1,16 +1,17 @@
-use std::rc::Rc;
+﻿use std::rc::Rc;
 use std::time::Duration;
 
 use rune::{Color, Cursor, Drag, El, Tx, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{
-    WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme, accent_control_elevation_border,
+    WinUiMetrics, WinUiRadii, WinUiTheme, accent_control_elevation_border,
     control_elevation_border,
 };
 
 use crate::primitives::{
     ELEVATION_FILL_INSET, apply_control_state, apply_control_state_instant, apply_elevation_border,
-    apply_elevation_ring, apply_focus_visual, elevation_inset_fill,
+    apply_elevation_ring, apply_focus_visual, bind_interaction_fill, elevation_inset_fill,
+    interaction_fill, wire_interaction_fill,
 };
 use crate::{ControlState, IconSource};
 
@@ -196,7 +197,7 @@ fn button_content(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn button_visual(
+fn button_visual<S: 'static>(
     key: String,
     label: String,
     theme: &WinUiTheme,
@@ -221,7 +222,7 @@ fn button_visual(
     // content row itself, keeping layout identical while leaving the host unpadded so the
     // pinned ring and fill align with the host's outer box.
     let mut element = el()
-        .key(key)
+        .key(key.clone())
         .role("button")
         .label(label.clone())
         .min_h(metrics.button_min_height)
@@ -238,15 +239,22 @@ fn button_visual(
     }
     // Frame-verified against native WinUI 3: accent fills re-tint one shared brush's
     // opacity and snap instantly, while neutral fills swap brush resources over 83 ms.
+    // The visible fill is inset inside the elevation ring, so it cannot be the press-capturing
+    // element. Bind it to the host's live interaction state instead of relying on per-child
+    // press tracks, which never activate for a press captured by the parent button.
+    let fill_interaction = (state == ControlState::Rest)
+        .then(|| interaction_fill(&key, rest, hover, pressed));
     let mut fill_child = el().a11y_hidden();
-    if variant == ButtonVariant::Accent {
+    if let Some(interaction) = &fill_interaction {
+        fill_child = bind_interaction_fill(
+            fill_child,
+            interaction,
+            variant == ButtonVariant::Accent,
+        );
+    } else if variant == ButtonVariant::Accent {
         fill_child = apply_control_state_instant(fill_child, state, rest, hover, pressed, disabled);
     } else {
         fill_child = apply_control_state(fill_child, state, rest, hover, pressed, disabled);
-    }
-    if state == ControlState::Rest && variant != ButtonVariant::Accent {
-        let fast = WinUiMotion::fast_invoke();
-        fill_child = fill_child.hover_motion(fast, fast).press_motion(fast, fast);
     }
     // Frame-measured against native WinUI 3: the accent button's fill reaches under its
     // elevation ring, so the translucent on-accent stroke composites over the accent fill
@@ -290,10 +298,14 @@ fn button_visual(
         trailing_icon_color,
         content_grows,
     );
-    element.child(super::shared::winui_padding(
+    element = element.child(super::shared::winui_padding(
         content,
         metrics.button_padding,
-    ))
+    ));
+    if let Some(interaction) = fill_interaction {
+        element = wire_interaction_fill::<S>(element, interaction);
+    }
+    element
 }
 
 /// Standard WinUI `Button` builder.
@@ -394,7 +406,7 @@ impl<S: 'static> Button<S> {
     pub fn build(self, theme: &WinUiTheme) -> El {
         let state = effective_state(self.state, self.disabled);
         let disabled = is_disabled(state);
-        let mut element = button_visual(
+        let mut element = button_visual::<S>(
             self.key,
             self.label,
             theme,
@@ -766,7 +778,7 @@ fn split_segment<S: 'static>(
         [0.0, radii.control, radii.control, 0.0]
     };
     let mut segment = el()
-        .key(key)
+        .key(key.clone())
         .role("button")
         .label(label)
         .h_full()
@@ -1035,3 +1047,5 @@ impl<S: 'static> ToggleSplitButton<S> {
         self.split.build(theme).checked(self.checked)
     }
 }
+
+

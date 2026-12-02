@@ -1,11 +1,14 @@
-use std::rc::Rc;
+﻿use std::rc::Rc;
 
 use rune::{Color, Cursor, El, col, el, row};
 use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme};
 
 use crate::ControlState;
-use crate::primitives::{apply_focus_visual, centered_rounded_stroke_overlay};
+use crate::primitives::{
+    apply_focus_visual, bind_interaction_fill, centered_rounded_stroke_overlay, interaction_fill,
+    wire_interaction_fill,
+};
 
 use super::shared::{body_text, effective_state, is_disabled, key_suffix, normal_text_color};
 
@@ -168,21 +171,7 @@ impl<S: 'static> CheckBox<S> {
             (fill, stroke)
         };
 
-        let mut box_el = el()
-            .key(key_suffix(&self.key, "box"))
-            .size(metrics.checkbox_size, metrics.checkbox_size)
-            .radius(radii.control)
-            .fill(fill)
-            .center()
-            .a11y_hidden();
-        if stroke.a > 0.0 {
-            box_el = box_el.child(centered_rounded_stroke_overlay(
-                metrics.checkbox_border_thickness,
-                radii.control,
-                stroke,
-            ));
-        }
-        if state == ControlState::Rest {
+        let box_interaction = if state == ControlState::Rest {
             let hover_fill = if checked {
                 checked_fill(theme, ControlState::Hover)
             } else {
@@ -193,20 +182,31 @@ impl<S: 'static> CheckBox<S> {
             } else {
                 unchecked_box_colors(theme, ControlState::Pressed).0
             };
-            box_el = box_el.hover_fill(hover_fill).press_fill(press_fill);
-            // Frame-verified against native WinUI 3: the checked accent fill snaps
-            // instantly (one shared brush's opacity), while the unchecked neutral fill
-            // transitions over 83 ms. Rune's unset-motion fallback is a 100 ms spring,
-            // so the snap must override it with the zero-time curve explicitly.
-            if checked {
-                box_el = box_el
-                    .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
-                    .press_motion(rune::Anim::INSTANT, rune::Anim::INSTANT);
-            } else {
-                box_el = box_el
-                    .hover_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke())
-                    .press_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke());
-            }
+            Some((
+                interaction_fill(&key_suffix(&self.key, "box"), fill, hover_fill, press_fill),
+                checked,
+            ))
+        } else {
+            None
+        };
+
+        let mut box_el = el()
+            .key(key_suffix(&self.key, "box"))
+            .size(metrics.checkbox_size, metrics.checkbox_size)
+            .radius(radii.control)
+            .center()
+            .a11y_hidden();
+        if let Some((interaction, checked)) = &box_interaction {
+            box_el = bind_interaction_fill(box_el, interaction, *checked);
+        } else {
+            box_el = box_el.fill(fill);
+        }
+        if stroke.a > 0.0 {
+            box_el = box_el.child(centered_rounded_stroke_overlay(
+                metrics.checkbox_border_thickness,
+                radii.control,
+                stroke,
+            ));
         }
         if checked {
             let icon = if self.state_value == CheckState::Indeterminate {
@@ -242,6 +242,9 @@ impl<S: 'static> CheckBox<S> {
                 root.child(body_text(theme, label, normal_text_color(theme, state)).a11y_hidden());
         }
         root = apply_focus_visual(root, theme, radii.control);
+        if let Some((interaction, _)) = box_interaction {
+            root = wire_interaction_fill::<S>(root, interaction);
+        }
         if !disabled {
             if let Some(change) = self.on_change {
                 let next = self.state_value.toggled();
@@ -325,20 +328,7 @@ impl<S: 'static> RadioButton<S> {
             (fill, stroke)
         };
 
-        let mut circle = el()
-            .key(key_suffix(&self.key, "circle"))
-            .size(metrics.radio_size, metrics.radio_size)
-            .radius(metrics.radio_size * 0.5)
-            .fill(fill)
-            .a11y_hidden();
-        if stroke.a > 0.0 {
-            circle = circle.child(centered_rounded_stroke_overlay(
-                metrics.radio_border_thickness,
-                metrics.radio_size * 0.5,
-                stroke,
-            ));
-        }
-        if state == ControlState::Rest {
+        let circle_interaction = if state == ControlState::Rest {
             let hover_fill = if self.checked {
                 checked_fill(theme, ControlState::Hover)
             } else {
@@ -349,18 +339,30 @@ impl<S: 'static> RadioButton<S> {
             } else {
                 unchecked_box_colors(theme, ControlState::Pressed).0
             };
-            circle = circle.hover_fill(hover_fill).press_fill(press_fill);
-            // Frame-verified against native WinUI 3: the checked accent fill snaps
-            // instantly, while the unchecked neutral fill transitions over 83 ms.
-            if self.checked {
-                circle = circle
-                    .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
-                    .press_motion(rune::Anim::INSTANT, rune::Anim::INSTANT);
-            } else {
-                circle = circle
-                    .hover_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke())
-                    .press_motion(WinUiMotion::fast_invoke(), WinUiMotion::fast_invoke());
-            }
+            Some((
+                interaction_fill(&key_suffix(&self.key, "circle"), fill, hover_fill, press_fill),
+                self.checked,
+            ))
+        } else {
+            None
+        };
+
+        let mut circle = el()
+            .key(key_suffix(&self.key, "circle"))
+            .size(metrics.radio_size, metrics.radio_size)
+            .radius(metrics.radio_size * 0.5)
+            .a11y_hidden();
+        if let Some((interaction, checked)) = &circle_interaction {
+            circle = bind_interaction_fill(circle, interaction, *checked);
+        } else {
+            circle = circle.fill(fill);
+        }
+        if stroke.a > 0.0 {
+            circle = circle.child(centered_rounded_stroke_overlay(
+                metrics.radio_border_thickness,
+                metrics.radio_size * 0.5,
+                stroke,
+            ));
         }
         if self.checked {
             let fast = WinUiMotion::fast_invoke();
@@ -420,6 +422,9 @@ impl<S: 'static> RadioButton<S> {
                 root.child(body_text(theme, label, normal_text_color(theme, state)).a11y_hidden());
         }
         root = apply_focus_visual(root, theme, metrics.radio_size * 0.5);
+        if let Some((interaction, _)) = circle_interaction {
+            root = wire_interaction_fill::<S>(root, interaction);
+        }
         if !disabled {
             if let Some(change) = self.on_change {
                 root = root.on_press(move |s: &mut S| change(s, true));
@@ -511,3 +516,6 @@ impl<S: 'static> RadioButtons<S> {
         root.child(rows)
     }
 }
+
+
+
