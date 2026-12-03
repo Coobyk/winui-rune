@@ -462,8 +462,7 @@ impl<S: 'static> NumberBox<S> {
                     "Increase number",
                     up,
                 )
-                .ml(4.0)
-                .mr(4.0),
+                .ml(4.0),
             )
             .child(
                 inline_spin_button(
@@ -543,9 +542,26 @@ impl<S: 'static> NumberBox<S> {
             "Decrease number",
             self.action_callback(NumberAction::Decrement),
         ));
+        // Native template geometry (`UpDownPopup`): the popup sits at the
+        // compact spin indicator with `NumberBoxPopupHorizonalOffset=-21` and
+        // `NumberBoxPopupVerticalOffset=-27`. The horizontal token is measured
+        // in XAML from the indicator cell's left edge; Rune measures the gap
+        // of a `Side::Right` overlay from the anchor's right edge, so the
+        // equivalent gap is `-21` minus the 30 px indicator width — `-51`.
+        // The vertical token is the numeric centering of the native 86 px
+        // popup on the 32 px input (`-(86 - 32) / 2`); because Rune's
+        // `Align::Center` centers on the cross axis and the compact indicator
+        // is itself vertically centered in the input, center alignment
+        // reproduces that relationship exactly and stays correct if the
+        // popup height changes. The result overlaps the input interior: the
+        // popup's right edge lands a few pixels inside the indicator's right
+        // edge, as in the native control.
+        let spin_key = format!("{base}-compact-spin");
+        let popup_gap = -21.0 - 30.0;
         let mut popup = surface_flyout(theme)
             .key(format!("{base}-spin-popup"))
-            .anchored_fit(&base, rune::Side::Bottom, rune::Align::End, 4.0)
+            .anchored_fit(spin_key, rune::Side::Right, rune::Align::Center, popup_gap)
+            .anchored_round()
             .role("menu")
             .label("Number spinner");
         popup.push_child(items);
@@ -582,14 +598,22 @@ fn inline_spin_button<S: 'static>(
     } else {
         theme.colors.text_disabled
     };
+    // `NumberBoxSpinButtonStyle`: `MinWidth` 32, vertically stretched, with
+    // `NumberBoxSpinButtonBorderThickness` `0,1,1,1` (XAML left,top,right,bottom)
+    // in the text-control border brush. The missing left edge keeps the seam
+    // between the two flush buttons a single pixel: it is the increase
+    // button's right border. In Rune's `[top, right, bottom, left]` order that
+    // is `[1, 1, 1, 0]`.
     let mut button = el()
         .key(key)
         .role("button")
         .label(label)
-        .size(32.0, 24.0)
+        .w(32.0)
+        .self_stretch()
         .center()
         .radius(3.0)
         .fill(Color::TRANSPARENT)
+        .border_sides([1.0, 1.0, 1.0, 0.0], theme.colors.control_stroke_default)
         .focus_ring(2.0, 1.0, theme.colors.focus_stroke_outer)
         .focus_ring_radius(5.0)
         .child(icon.el(14.0, ink));

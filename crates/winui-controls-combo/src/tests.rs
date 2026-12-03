@@ -153,6 +153,31 @@ fn combobox_mounts_anchored_overlay_and_select_close_light_dismiss() {
 }
 
 #[test]
+fn combobox_header_uses_four_dip_bottom_margin() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let theme = WinUiTheme::dark();
+        let mut overlays = OverlayLayer::new();
+        let control = ComboBox::<()>::new("combo")
+            .header("Font")
+            .items([ComboBoxItem::new("One")])
+            .width(180.0)
+            .build(&theme, &mut overlays);
+        col().padding(10.0).child(control)
+    }
+    let mut rt = Runtime::new((), view, (240.0, 90.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    // `ComboBoxHeaderThemeMargin` is `0,0,0,4`: the header's own bottom
+    // margin, so the trigger starts exactly 4 dips below the header text.
+    let header = rect(&rt, "combo-header");
+    let trigger = rect(&rt, "combo-trigger");
+    let gap = trigger[1] - (header[1] + header[3]);
+    assert!(
+        (gap - 4.0).abs() < 0.01,
+        "header bottom margin is exactly 4 dips, got {gap}"
+    );
+}
+
+#[test]
 fn combobox_chevron_stays_inset_and_label_truncates_across_themes_and_disabled() {
     #[derive(Clone, Copy)]
     struct Case {

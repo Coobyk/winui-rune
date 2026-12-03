@@ -8,9 +8,9 @@ use winui_tokens::{
 };
 
 use winui_controls_core::primitives::{
-    ELEVATION_FILL_INSET, apply_control_state, apply_control_state_instant, apply_elevation_border,
-    apply_elevation_ring, apply_focus_visual, bind_interaction_fill, elevation_inset_fill,
-    interaction_fill, wire_interaction_fill,
+    ELEVATION_FILL_INSET, ELEVATION_RING_WIDTH, apply_control_state, apply_control_state_instant,
+    apply_elevation_border, apply_elevation_ring, apply_focus_visual, bind_interaction_fill,
+    elevation_inset_fill, interaction_fill, wire_interaction_fill,
 };
 use winui_controls_core::{ControlState, IconSource};
 
@@ -101,7 +101,7 @@ fn apply_button_border(
             element,
             theme.colors.control_stroke_default,
             theme.colors.control_stroke_default,
-            4.0 / 3.0,
+            ELEVATION_RING_WIDTH,
             WinUiRadii::default().control,
             !theme.mode.is_dark(),
             None,
@@ -119,13 +119,13 @@ fn apply_button_border(
             // XAML pixel-rounds the one-dip border: two device px at 150% scale. Rune's
             // CSS-like border width floors to whole device px, so a plain 1.0 loses the
             // second row/column there. Four-thirds dips rasterizes as the same one or two
-            // device px as XAML at the common 100-200% scales. The fill uses the same
-            // rasterized inset so the translucent stroke never composites over it.
+            // device px as XAML at the common 100-200% scales. The fill inset lands on the
+            // same device-pixel inner edge so the translucent stroke never composites over it.
             apply_elevation_ring(
                 element,
                 rim,
                 body,
-                4.0 / 3.0,
+                ELEVATION_RING_WIDTH,
                 WinUiRadii::default().control,
                 inverted,
                 press,
@@ -979,13 +979,19 @@ impl<S: 'static> SplitButton<S> {
             self.variant,
             state,
         );
+        // No `clip_rounded` here: clipping the root would cut off the segments' keyboard
+        // focus visuals, which WinUI draws in the FocusVisualMargin band outside each
+        // segment's border box. The clip is redundant for the background — each segment
+        // rounds its own fill with per-corner radii (outer corners only), the divider sits
+        // inside the row, and the elevation overlay pins itself with its own radius. Hit
+        // testing is unaffected either way: Rune hit-tests the rectangular clip bounds,
+        // corner areas included, matching XAML's rectangular hit testing.
         let mut root = row()
             .key(self.key)
             .role("group")
             .label(self.label)
             .h(metrics.button_min_height)
             .radius(radii.control)
-            .clip_rounded(radii.control)
             .child(primary)
             .child(divider)
             .child(dropdown)

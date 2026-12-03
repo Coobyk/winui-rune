@@ -7,8 +7,8 @@ use winui_tokens::{WinUiRadii, WinUiTheme, circle_elevation_border};
 
 use winui_controls_core::ControlState;
 use winui_controls_core::primitives::{
-    ELEVATION_FILL_INSET, apply_elevation_border, apply_elevation_ring, apply_focus_visual,
-    elevation_inset_fill,
+    ELEVATION_FILL_INSET, ELEVATION_RING_WIDTH, apply_elevation_border, apply_elevation_ring,
+    apply_focus_visual, elevation_inset_fill,
 };
 
 use winui_controls_core::shared::{
@@ -228,7 +228,7 @@ fn slider_thumb(
             outer,
             theme.colors.control_stroke_secondary,
             theme.colors.control_stroke_default,
-            ELEVATION_FILL_INSET,
+            ELEVATION_RING_WIDTH,
             10.0,
             !theme.mode.is_dark(),
             None,

@@ -518,3 +518,145 @@ fn webview_can_hide_navigation_chrome() {
     assert!(rt.presented("bare-webview-navigation-bar").is_none());
     assert!(rt.presented("bare-webview-content").is_some());
 }
+
+fn rect_ops(shape: &rune::Shape) -> Vec<([f32; 4], [f32; 4], Color)> {
+    shape
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            rune::shape::Op::Rect { rect, radii, color } => Some((*rect, *radii, *color)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn assert_near(actual: f32, expected: f32, what: &str) {
+    assert!(
+        (actual - expected).abs() < 0.001,
+        "{what}: {actual} != {expected}"
+    );
+}
+
+/// Asserts the exact vector composition of one media thumb inside `ops`: a radius-11 stroke
+/// ring circle, the solid fill as a true concentric circle inset exactly one dip inside it,
+/// and the accent inner disc. Regression coverage for the fill covering the ring's own outer
+/// bounds (hiding the cardinal stroke edges and leaving corner crescents).
+fn assert_thumb(
+    ops: &[([f32; 4], [f32; 4], Color)],
+    center_x: f32,
+    center_y: f32,
+    stroke: Color,
+    fill: Color,
+    accent: Color,
+) {
+    let ring = ops
+        .iter()
+        .find(|(rect, radii, color)| {
+            rect[2] == 22.0 && rect[3] == 22.0 && radii[0] == 11.0 && *color == stroke
+        })
+        .unwrap_or_else(|| panic!("missing 22x22 radius-11 stroke ring in {ops:?}"));
+    assert_near(ring.0[0], center_x - 11.0, "ring x");
+    assert_near(ring.0[1], center_y - 11.0, "ring y");
+    assert!(ring.1.iter().all(|r| *r == 11.0), "ring radii {:?}", ring.1);
+
+    let disc = ops
+        .iter()
+        .find(|(rect, _, color)| rect[2] == 20.0 && rect[3] == 20.0 && *color == fill)
+        .unwrap_or_else(|| panic!("missing inset 20x20 fill disc in {ops:?}"));
+    // The fill must sit exactly one stroke width inside the ring on every side, forming a
+    // true concentric circle: radius exactly half its size, never the ring's own 22x22 box.
+    assert_near(disc.0[0] - ring.0[0], 1.0, "fill x inset");
+    assert_near(disc.0[1] - ring.0[1], 1.0, "fill y inset");
+    assert_near(ring.0[2] - disc.0[2], 2.0, "fill width inset");
+    assert_near(ring.0[3] - disc.0[3], 2.0, "fill height inset");
+    assert!(
+        disc.1.iter().all(|r| *r == 10.0),
+        "fill disc radii {:?} must be a true radius-10 circle",
+        disc.1
+    );
+
+    let inner = ops
+        .iter()
+        .find(|(rect, _, color)| rect[2] > 10.0 && rect[2] < 10.6 && *color == accent)
+        .unwrap_or_else(|| panic!("missing accent inner disc in {ops:?}"));
+    assert_near(inner.0[0], center_x - 5.15, "inner x");
+    assert_near(inner.0[1], center_y - 5.15, "inner y");
+    assert_near(inner.0[2], 10.3, "inner w");
+    assert!(
+        inner.1.iter().all(|r| (*r - 5.15).abs() < 0.001),
+        "inner disc radii {:?}",
+        inner.1
+    );
+}
+
+#[test]
+fn seek_and_volume_thumbs_paint_concentric_inset_rings_with_exact_colors() {
+    let theme = WinUiTheme::dark();
+    let thumb_width = winui_tokens::WinUiMetrics::default().slider_thumb_width;
+
+    // Seek at 50% of a 200x32 canvas: center x = 9 + 0.5 * (200 - 18) = 100, y = 16.
+    let seek = super::media_transport::seek_shape([200.0, 32.0], &theme, 0.5, 0.8, true);
+    let center_x = thumb_width * 0.5 + 0.5 * (200.0 - thumb_width);
+    assert_thumb(
+        &rect_ops(&seek),
+        center_x,
+        16.0,
+        theme.colors.control_stroke_default,
+        theme.colors.control_solid_fill_default,
+        theme.colors.accent_fill_default,
+    );
+
+    // Volume at 60% of the default 100x32 box, disabled: GrayText-like disabled tokens.
+    let volume = super::media_transport::volume_shape([100.0, 32.0], &theme, 0.6, false);
+    let volume_x = thumb_width * 0.5 + 0.6 * (100.0 - thumb_width);
+    assert_thumb(
+        &rect_ops(&volume),
+        volume_x,
+        16.0,
+        theme.colors.control_stroke_default,
+        theme.colors.control_fill_disabled,
+        theme.colors.accent_fill_disabled,
+    );
+}
+
+#[test]
+fn enabled_volume_thumb_uses_solid_fill_and_accent_disc() {
+    let theme = WinUiTheme::dark();
+    let shape = super::media_transport::volume_shape([100.0, 32.0], &theme, 1.0, true);
+    let ops = rect_ops(&shape);
+    // At volume 1.0 the thumb center is exactly at the right end of the travel.
+    let center_x = 100.0 - winui_tokens::WinUiMetrics::default().slider_thumb_width * 0.5;
+    assert_thumb(
+        &ops,
+        center_x,
+        16.0,
+        theme.colors.control_stroke_default,
+        theme.colors.control_solid_fill_default,
+        theme.colors.accent_fill_default,
+    );
+}
+
+#[test]
+fn seek_shape_track_geometry_matches_slider_metrics_at_fractional_positions() {
+    let theme = WinUiTheme::dark();
+    let metrics = winui_tokens::WinUiMetrics::default();
+    let shape = super::media_transport::seek_shape([200.0, 32.0], &theme, 0.333, 0.666, true);
+    let ops = rect_ops(&shape);
+    let track_y = (32.0 - metrics.slider_track_height) * 0.5;
+    let travel = 200.0 - metrics.slider_thumb_width;
+    let played_x = metrics.slider_thumb_width * 0.5 + 0.333 * travel;
+    let buffered_x = metrics.slider_thumb_width * 0.5 + 0.666 * travel;
+    // The played accent rect ends exactly at the fractional thumb center; nothing rounds it.
+    let played = ops
+        .iter()
+        .find(|(rect, _, color)| *color == theme.colors.accent_fill_default && rect[1] == track_y)
+        .unwrap_or_else(|| panic!("missing played rect in {ops:?}"));
+    assert_near(played.0[2], played_x, "played width");
+    let buffered = ops
+        .iter()
+        .find(|(rect, _, color)| {
+            *color == theme.colors.control_strong_fill_default.alpha(0.55) && rect[1] == track_y
+        })
+        .unwrap_or_else(|| panic!("missing buffered rect in {ops:?}"));
+    assert_near(buffered.0[2], buffered_x, "buffered width");
+}

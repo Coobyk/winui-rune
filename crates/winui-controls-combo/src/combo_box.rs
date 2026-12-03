@@ -8,8 +8,8 @@ use winui_icons::FluentIcon;
 use winui_tokens::{WinUiMetrics, WinUiRadii, WinUiTheme, control_elevation_border};
 
 use winui_controls_core::primitives::{
-    ELEVATION_FILL_INSET, apply_control_state_instant, apply_elevation_border,
-    apply_elevation_ring, apply_focus_visual, elevation_inset_fill,
+    ELEVATION_FILL_INSET, ELEVATION_RING_WIDTH, apply_control_state_instant,
+    apply_elevation_border, apply_elevation_ring, apply_focus_visual, elevation_inset_fill,
     selection_pill_vertical_with_radius, surface_flyout,
 };
 use winui_controls_core::{ControlState, OverlayLayer};
@@ -314,7 +314,7 @@ impl<S: 'static> ComboBox<S> {
                 trigger,
                 rim,
                 body,
-                4.0 / 3.0,
+                ELEVATION_RING_WIDTH,
                 radii.control,
                 !theme.mode.is_dark(),
                 Some(theme.colors.control_stroke_default),
@@ -445,6 +445,13 @@ impl<S: 'static> ComboBox<S> {
                 COMBO_POPUP_CHROME_TOP + selected_index * COMBO_ITEM_PITCH + COMBO_ITEM_PITCH * 0.5;
             let gap = -metrics.combo_min_height * 0.5 - selected_center;
 
+            // Width coupling: WinUI sizes the dropdown to the ComboBox's
+            // laid-out width. Rune's anchored overlays at this revision lay
+            // out in a separate window-level subtree and expose no API to
+            // read or match the anchor's laid-out width, so exact coupling is
+            // only possible when the app passes an explicit `.width(..)`;
+            // otherwise the popup falls back to the trigger/popup minimum
+            // width floor and grows with its longest item.
             let mut popup = surface_flyout(theme)
                 .key(key_suffix(&self.key, "popup"))
                 .role("listbox")
@@ -465,9 +472,18 @@ impl<S: 'static> ComboBox<S> {
             overlays.push(popup);
         }
 
-        let mut root = col().key(self.key).gap(8.0);
+        // `ComboBoxHeaderThemeMargin` is `0,0,0,4`: a four-dip bottom margin on
+        // the header itself, not column spacing, so any future sibling below
+        // the trigger is unaffected.
+        let header_key = key_suffix(&self.key, "header");
+        let mut root = col().key(self.key);
         if let Some(header) = self.header {
-            root = root.child(body_text(theme, header, theme.colors.text_primary).a11y_hidden());
+            root = root.child(
+                body_text(theme, header, theme.colors.text_primary)
+                    .key(header_key)
+                    .mb(4.0)
+                    .a11y_hidden(),
+            );
         }
         root.child(trigger).disabled(disabled)
     }

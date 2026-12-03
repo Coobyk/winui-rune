@@ -200,10 +200,14 @@ fn navigation_view_left_expanded_layout_items_footer_and_callbacks() {
     assert_rect(rect(&rt, "nav-pane-header"), [0.0, 5.5, 320.0, 40.0]);
     assert_rect(rect(&rt, "nav-search-area"), [0.0, 45.5, 320.0, 40.0]);
     assert_rect(rect(&rt, "nav-search-box"), [16.0, 49.5, 288.0, 32.0]);
-    assert_size(rect(&rt, "nav-item-home"), 310.0, 36.0);
+    // Item buttons span the 320 pane minus the symmetric 4 px `NavigationViewItemButtonMargin`
+    // horizontal edges; the content presenter inside is inset a further 4 px left / 8 px right.
+    assert_size(rect(&rt, "nav-item-home"), 312.0, 36.0);
     assert_size(rect(&rt, "nav-selection-pill"), 3.0, 16.0);
     assert!(rt.presented("nav-item-favorite-recent").is_some());
     assert!(rect(&rt, "nav-item-help")[1] > 440.0);
+    // Separators use the native 0,3,0,4 margin around the 1 px line: 8 px tall slot.
+    assert_size(rect(&rt, "nav-separator-main-0-3"), 320.0, 8.0);
 
     click(&mut rt, "nav-item-library");
     assert_eq!(rt.state.selected, "library");
@@ -425,16 +429,37 @@ fn tab_view_geometry_select_close_and_add_callbacks() {
     assert_eq!(selected[1], 8.0);
     assert_size(selected, selected[2], 32.0);
     assert!(selected[2] >= 100.0 && selected[2] <= 240.01);
-    assert!(rt.presented("tabs-tab-tokens-close").is_none());
+    // Every closable tab keeps its close button in the layout, whether selected or not;
+    // the non-closable "overview" tab never gets one.
+    assert_size(rect(&rt, "tabs-tab-tokens-close"), 32.0, 24.0);
+    assert_size(rect(&rt, "tabs-tab-tokens-close-inner"), 16.0, 16.0);
+    assert_size(rect(&rt, "tabs-tab-controls-close"), 32.0, 24.0);
+    assert!(rt.presented("tabs-tab-overview-close").is_none());
     assert_size(rect(&rt, "tabs-add"), 32.0, 24.0);
     assert_rect(rect(&rt, "tabs-content-panel"), [0.0, 40.0, 640.0, 200.0]);
+    // The content surface shares the selected tab fill so header and page are continuous.
+    assert_color_close(
+        element(&rt, "tabs-content-panel").fill,
+        element(&rt, "tabs-tab-overview").fill,
+    );
     assert!(rt.presented("tab-page").is_some());
     assert!(rt.presented("tabs-divider-1").is_some());
+    // The selected tab carries the 1,1,1,0 selected border in the surface stroke brush;
+    // unselected tabs keep the uniform 1 px inset with a transparent brush.
+    let selected_chrome = element(&rt, "tabs-tab-overview");
+    assert_eq!(
+        selected_chrome.border_color,
+        Some(WinUiTheme::dark().colors.surface_stroke_default)
+    );
+    assert_color_close(
+        element(&rt, "tabs-tab-controls").border_color.unwrap(),
+        Color::TRANSPARENT,
+    );
 
     click(&mut rt, "tabs-tab-controls");
     assert_eq!(rt.state.selected, "controls");
     assert!(rt.presented("tabs-tab-controls-close").is_some());
-    assert!(rt.presented("tabs-tab-tokens-close").is_none());
+    assert!(rt.presented("tabs-tab-tokens-close").is_some());
 
     click(&mut rt, "tabs-tab-tokens");
     assert_eq!(rt.state.selected, "tokens");
@@ -891,6 +916,25 @@ fn dynamic_accent_view(s: &ThemeCase, _: &mut Cx<ThemeCase>) -> El {
                 .build(),
         )
         .child(text("dynamic accent"))
+}
+
+#[test]
+fn tab_view_geometry_is_scale_independent_at_fractional_scales() {
+    // Layout is expressed in logical points: fractional device scales must not change
+    // effective geometry, only rasterization.
+    for scale in [1.0, 1.25, 1.5, 1.75] {
+        let mut rt = Runtime::new(
+            TabsState::new(),
+            tabs_view,
+            (640.0, 240.0),
+            Env::new(true, scale),
+        );
+        rt.frame(0.0);
+        assert_rect(rect(&rt, "tabs-strip"), [0.0, 0.0, 640.0, 40.0]);
+        assert_size(rect(&rt, "tabs-tab-tokens-close"), 32.0, 24.0);
+        assert_size(rect(&rt, "tabs-tab-tokens-close-inner"), 16.0, 16.0);
+        assert_rect(rect(&rt, "tabs-content-panel"), [0.0, 40.0, 640.0, 200.0]);
+    }
 }
 
 #[test]

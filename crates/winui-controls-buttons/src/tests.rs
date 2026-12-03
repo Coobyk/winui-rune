@@ -1,4 +1,4 @@
-use rune::{Color, Cx, El, Env, Runtime, col};
+use rune::{Color, Cx, El, Env, Key, KeyEvent, Mods, Runtime, col};
 use winui_controls_core::{ControlState, IconSource};
 use winui_icons::FluentIcon;
 use winui_tokens::{AccentPalette, HighContrastScheme, WinUiTheme};
@@ -226,4 +226,75 @@ fn disabled_and_forced_button_variants_construct_without_interaction() {
     assert_size(rect(&rt, "pressed-subtle"), 140.0, 32.0);
     click(&mut rt, "disabled-button");
     assert_eq!(rt.state.presses, 0);
+}
+
+fn keypress<S>(rt: &mut Runtime<S>, key: Key) {
+    rt.key(KeyEvent {
+        key,
+        mods: Mods::default(),
+    });
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+}
+
+#[test]
+fn split_button_segments_are_keyboard_focusable_in_order() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let theme = WinUiTheme::dark();
+        col().padding(10.0).child(
+            SplitButton::<()>::new("split", "Split")
+                .width(160.0)
+                .build(&theme),
+        )
+    }
+    let mut rt = Runtime::new((), view, (220.0, 80.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    // Keyboard focus is what paints the focus visual the unclipped root must not cut off:
+    // Tab reaches the primary segment first, then the dropdown segment.
+    keypress(&mut rt, Key::Tab);
+    assert_eq!(rt.presented_focus_key(), Some("split-primary"));
+    keypress(&mut rt, Key::Tab);
+    assert_eq!(rt.presented_focus_key(), Some("split-dropdown"));
+}
+
+#[test]
+fn split_button_segment_geometry_is_exact_at_fractional_scale() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let theme = WinUiTheme::dark();
+        col().padding(10.0).child(
+            SplitButton::<()>::new("split", "Split")
+                .width(180.0)
+                .build(&theme),
+        )
+    }
+    // Point geometry is scale-independent: at 150% the 35 px dropdown segment, the 1 px
+    // divider and the growing primary segment must keep their exact dip boxes.
+    let mut rt = Runtime::new((), view, (240.0, 80.0), Env::new(true, 1.5));
+    rt.frame(0.0);
+    let root = rect(&rt, "split");
+    let primary = rect(&rt, "split-primary");
+    let divider = rect(&rt, "split-divider");
+    let dropdown = rect(&rt, "split-dropdown");
+    assert_size(root, 180.0, 32.0);
+    assert_size(dropdown, 35.0, 32.0);
+    assert_size(divider, 1.0, 32.0);
+    assert!(
+        (primary[0] - root[0]).abs() < 0.01,
+        "primary starts at the root origin"
+    );
+    assert!(
+        (divider[0] - (primary[0] + primary[2])).abs() < 0.01,
+        "divider abuts the primary segment: {} + {} != {}",
+        primary[0],
+        primary[2],
+        divider[0]
+    );
+    assert!(
+        (dropdown[0] - (divider[0] + 1.0)).abs() < 0.01,
+        "dropdown abuts the divider"
+    );
+    assert!(
+        (dropdown[0] + dropdown[2] - (root[0] + root[2])).abs() < 0.01,
+        "dropdown ends at the root's trailing edge"
+    );
 }

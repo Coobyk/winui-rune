@@ -84,7 +84,7 @@ fn timeline_accent(theme: &WinUiTheme) -> Color {
 /// layout box is 18 px wide — a 22 px solid circle carrying a ~10 px accent inner disc
 /// (the Slider's 12 px ellipse at its 0.86 rest scale). The thumb's hover/pressed inner
 /// scale animation is a documented gap: the canvas cannot observe interaction state.
-fn seek_shape(
+pub(crate) fn seek_shape(
     size: [f32; 2],
     theme: &WinUiTheme,
     played: f32,
@@ -120,7 +120,7 @@ fn seek_shape(
     };
     let center_y = height * 0.5;
 
-    let mut shape = Shape::new()
+    let shape = Shape::new()
         .rounded_rect([0.0, track_y, width, track_height], track_radius, base)
         .rounded_rect(
             [0.0, track_y, buffered_x, track_height],
@@ -134,22 +134,49 @@ fn seek_shape(
     } else {
         theme.colors.control_fill_disabled
     };
-    shape = shape
-        .rounded_rect(
-            [played_x - 11.0, center_y - 11.0, 22.0, 22.0],
-            11.0,
-            theme.colors.control_stroke_default,
-        )
-        .rounded_rect(
-            [played_x - 11.0, center_y - 11.0, 22.0, 22.0],
-            10.0,
-            thumb_fill,
-        )
-        .rounded_rect([played_x - 5.15, center_y - 5.15, 10.3, 10.3], 5.15, accent);
-    shape
+    thumb_shape(
+        shape,
+        played_x,
+        center_y,
+        theme.colors.control_stroke_default,
+        thumb_fill,
+        accent,
+    )
 }
 
-fn volume_shape(size: [f32; 2], theme: &WinUiTheme, volume: f32, enabled: bool) -> Shape {
+/// Paints the shared media-slider thumb onto `shape`: a 22 x 22 solid circle carrying a
+/// one-dip control-stroke ring and the ~10 px accent inner disc (the Slider's 12 px ellipse
+/// at its 0.86 rest scale).
+///
+/// The ring is a full circle of radius 11 in the stroke color with the solid fill inset as a
+/// true concentric circle of radius 10 — one dip inside the ring's outer edge, exactly where
+/// a XAML `BorderThickness="1"` stroke ends. Both are rounded-rect primitives with radius
+/// equal to half their size, so each edge rasterizes through Rune's analytic coverage and the
+/// shared contour at radius 10 antialiases as one continuous boundary: the ring keeps a
+/// uniform one-dip width at every angle and every device scale. The previous composition
+/// painted the fill over the ring's own 22 x 22 bounds with a corner radius of 10, which is
+/// not a concentric circle: it covered the ring at the cardinal points and left crescents of
+/// stroke showing only near the corner diagonals.
+fn thumb_shape(
+    shape: Shape,
+    center_x: f32,
+    center_y: f32,
+    stroke: Color,
+    fill: Color,
+    accent: Color,
+) -> Shape {
+    shape
+        .rounded_rect([center_x - 11.0, center_y - 11.0, 22.0, 22.0], 11.0, stroke)
+        .rounded_rect([center_x - 10.0, center_y - 10.0, 20.0, 20.0], 10.0, fill)
+        .rounded_rect([center_x - 5.15, center_y - 5.15, 10.3, 10.3], 5.15, accent)
+}
+
+pub(crate) fn volume_shape(
+    size: [f32; 2],
+    theme: &WinUiTheme,
+    volume: f32,
+    enabled: bool,
+) -> Shape {
     let metrics = WinUiMetrics::default();
     let width = size[0].max(0.0);
     let height = size[1].max(0.0);
@@ -174,20 +201,17 @@ fn volume_shape(size: [f32; 2], theme: &WinUiTheme, volume: f32, enabled: bool) 
     } else {
         theme.colors.control_fill_disabled
     };
-    Shape::new()
+    let shape = Shape::new()
         .rounded_rect([0.0, y, width, track_height], track_height * 0.5, track)
-        .rounded_rect([0.0, y, center_x, track_height], track_height * 0.5, accent)
-        .rounded_rect(
-            [center_x - 11.0, center_y - 11.0, 22.0, 22.0],
-            11.0,
-            theme.colors.control_stroke_default,
-        )
-        .rounded_rect(
-            [center_x - 11.0, center_y - 11.0, 22.0, 22.0],
-            10.0,
-            thumb_fill,
-        )
-        .rounded_rect([center_x - 5.15, center_y - 5.15, 10.3, 10.3], 5.15, accent)
+        .rounded_rect([0.0, y, center_x, track_height], track_height * 0.5, accent);
+    thumb_shape(
+        shape,
+        center_x,
+        center_y,
+        theme.colors.control_stroke_default,
+        thumb_fill,
+        accent,
+    )
 }
 
 fn transport_button<S: 'static>(

@@ -4,13 +4,15 @@ use rune::{Color, Cursor, El, col, el, row};
 use winui_tokens::{WinUiMetrics, WinUiMotion, WinUiRadii, WinUiTheme};
 
 use winui_controls_core::ControlState;
-use winui_controls_core::primitives::apply_focus_visual;
+use winui_controls_core::primitives::{
+    FOCUS_VISUAL_PRIMARY_THICKNESS, FOCUS_VISUAL_SECONDARY_THICKNESS, apply_focus_visual,
+};
 
 use winui_controls_core::shared::{
     body_text, effective_state, is_disabled, key_suffix, normal_text_color,
 };
 
-use crate::paint::{centered_stroke, check_glyph, indeterminate_glyph};
+use crate::paint::{centered_stroke, check_glyph, circle_fill, indeterminate_glyph};
 use crate::sel_fill::{SelFillMode, bind_sel_fill, selection_fill, wire_sel_fill};
 
 /// The three-state value of a WinUI `CheckBox`.
@@ -36,7 +38,10 @@ impl CheckState {
     }
 }
 
-fn unchecked_box_colors(theme: &WinUiTheme, state: ControlState) -> (Color, Color, Color, Color) {
+pub(crate) fn unchecked_box_colors(
+    theme: &WinUiTheme,
+    state: ControlState,
+) -> (Color, Color, Color, Color) {
     let c = &theme.colors;
     match state {
         ControlState::Rest => (
@@ -53,9 +58,13 @@ fn unchecked_box_colors(theme: &WinUiTheme, state: ControlState) -> (Color, Colo
         ),
         ControlState::Pressed => (
             c.control_alt_fill_quarternary,
-            c.control_strong_stroke_default,
+            // WinUI's unchecked pressed CheckBox/RadioButton stroke drops to the
+            // quiet disabled-strength strong stroke rather than keeping full emphasis.
+            // (ToggleSwitch is intentionally different: its pressed off stroke remains
+            // ControlStrongStrokeColorDefault in the native theme resources.)
+            c.control_strong_stroke_disabled,
             c.control_alt_fill_quarternary,
-            c.control_strong_stroke_default,
+            c.control_strong_stroke_disabled,
         ),
         ControlState::Disabled => (
             c.control_alt_fill_disabled,
@@ -81,6 +90,44 @@ fn on_accent_glyph(theme: &WinUiTheme, state: ControlState) -> Color {
         ControlState::Pressed => theme.colors.text_on_accent_secondary,
         ControlState::Disabled => theme.colors.text_on_accent_disabled,
     }
+}
+
+fn focus_overlay(key: String, margins: [f32; 4], width: f32, radius: f32, color: Color) -> El {
+    el().key(key)
+        .pin(
+            Some(-margins[0]),
+            Some(-margins[1]),
+            Some(-margins[2]),
+            Some(-margins[3]),
+        )
+        .radius(radius)
+        .border(width, Color::TRANSPARENT)
+        .focus_border(color)
+        .a11y_hidden()
+}
+
+/// CheckBox's native `FocusVisualMargin="-7,-3,-7,-3"`. Rune's shared helper only
+/// accepts a uniform margin, so compose the two keyboard-gated strokes locally with
+/// per-side pinned overlays. Margins are positive outward magnitudes here.
+fn apply_checkbox_focus_visual(host: El, theme: &WinUiTheme, radius: f32, key: &str) -> El {
+    const OUTER: [f32; 4] = [7.0, 3.0, 7.0, 3.0];
+    let inner = OUTER.map(|v| (v - FOCUS_VISUAL_PRIMARY_THICKNESS).max(0.0));
+    let mut host = host;
+    host.push_child(focus_overlay(
+        key_suffix(key, "focus-primary"),
+        OUTER,
+        FOCUS_VISUAL_PRIMARY_THICKNESS,
+        radius + OUTER[1],
+        theme.colors.focus_stroke_outer,
+    ));
+    host.push_child(focus_overlay(
+        key_suffix(key, "focus-secondary"),
+        inner,
+        FOCUS_VISUAL_SECONDARY_THICKNESS,
+        radius + inner[1],
+        theme.colors.focus_stroke_inner,
+    ));
+    host
 }
 
 /// WinUI `CheckBox`: a 20 x 20 rounded box in a 32 px hit row with an optional body label.
@@ -229,7 +276,7 @@ impl<S: 'static> CheckBox<S> {
         }
 
         let mut root = row()
-            .key(self.key)
+            .key(self.key.clone())
             .role("checkbox")
             .min_w(metrics.checkbox_min_width)
             .min_h(metrics.checkbox_height)
@@ -251,7 +298,7 @@ impl<S: 'static> CheckBox<S> {
             root =
                 root.child(body_text(theme, label, normal_text_color(theme, state)).a11y_hidden());
         }
-        root = apply_focus_visual(root, theme, radii.control);
+        root = apply_checkbox_focus_visual(root, theme, radii.control, &self.key);
         if let Some(interaction) = sel_fill {
             root = wire_sel_fill::<S>(root, interaction);
         }
@@ -386,28 +433,25 @@ impl<S: 'static> RadioButton<S> {
         if self.checked {
             let fast = WinUiMotion::fast_invoke();
             let dot_fill = on_accent_glyph(theme, state);
-            // Native's inner dot measures ~10.5 dip across; `radio_glyph_size` is the
-            // 12 dip token the hover/press variants scale from.
-            let dot_size = metrics.radio_glyph_size * 0.875;
-            let hover_dot_size = dot_size + 2.0;
+            // WinUI's RadioButtonCheckGlyphSize tokens are the actual ellipse extents:
+            // 12 dip rest, 14 dip pointer-over and 10 dip pressed. The darker core of
+            // the anti-aliased native raster is smaller than those vector extents.
+            let dot_size = metrics.radio_glyph_size;
+            let hover_dot_size = metrics.radio_glyph_pointer_over_size;
             let inset = (metrics.radio_size - dot_size) * 0.5;
-            let rest_dot = el()
+            let rest_dot = circle_fill(dot_fill)
                 .key(key_suffix(&self.key, "dot-rest"))
                 .size(dot_size, dot_size)
-                .radius(dot_size * 0.5)
-                .fill(dot_fill)
                 .group_opacity(1.0, 0.0)
                 .group_motion(fast, fast)
                 .a11y_hidden();
-            let hover_dot = el()
+            let hover_dot = circle_fill(dot_fill)
                 .key(key_suffix(&self.key, "dot-hover"))
                 .size(hover_dot_size, hover_dot_size)
                 .absolute(-1.0, -1.0)
-                .radius(hover_dot_size * 0.5)
-                .fill(dot_fill)
                 .group_opacity(0.0, 1.0)
                 .group_motion(fast, fast)
-                .press_scale(dot_size / hover_dot_size)
+                .press_scale(metrics.radio_glyph_pressed_size / hover_dot_size)
                 .press_motion(fast, fast)
                 .a11y_hidden();
             circle = circle.child(

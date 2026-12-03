@@ -1,11 +1,11 @@
 //! Vector paint helpers measured against native WinUI 3 selection controls.
 //!
-//! Rune's element borders are inset CSS-like borders, while XAML `Rectangle.Stroke`
-//! and `Border.BorderBrush` are centred on the geometry edge. `inset_rounded_stroke`
-//! reproduces that centred ring directly: half the stroke composites over the
-//! control's fill, half over whatever is behind it.
+//! Vector paint helpers measured against native WinUI 3 selection controls.
+//!
+//! Small strokes and glyphs are painted as vector contours so fractional device-pixel
+//! coverage stays smooth at scales such as 150%.
 
-use rune::{Color, El, FillRule, Path, Shape, canvas_with};
+use rune::{Color, El, Path, Shape, canvas_with};
 
 const BEZIER_KAPPA: f32 = 0.552_284_7;
 
@@ -29,12 +29,9 @@ fn rounded_rect(path: Path, x: f32, y: f32, w: f32, h: f32, r: f32) -> Path {
         .close()
 }
 
-/// A stroke ring centred on a `box`-sized rounded rectangle, matching XAML
+/// A stroke centred on a `box`-sized rounded rectangle, matching XAML
 /// `Rectangle.Stroke` / `Border.BorderBrush`: half the `thickness` dips paint inside
 /// the box over its fill, half paint outside over whatever is behind the control.
-/// Frame captures show the outer half compositing over the card (e.g. `#8a8a8a` on
-/// `#fbfbfb` for the unchecked box, `#b0b0b0` on `#fbfbfb` for the disabled checked
-/// box), which a fully inset ring cannot reproduce.
 ///
 /// The returned element must be sized `box + thickness` and offset by `-thickness/2`
 /// so its surface covers the stroke's outer half — Rune clips each element's paint
@@ -43,22 +40,24 @@ pub(crate) fn centered_stroke(thickness: f32, radius: f32, color: Color) -> El {
     canvas_with(move |size, _scale| {
         let half = thickness * 0.5;
         // The host box edge sits `half` inside this element's surface on every side.
-        let outer = rounded_rect(Path::new(), 0.0, 0.0, size[0], size[1], radius + half);
-        let inner_w = size[0] - thickness;
-        let inner_h = size[1] - thickness;
-        let path = if inner_w > 0.0 && inner_h > 0.0 {
-            rounded_rect(
-                outer,
-                thickness,
-                thickness,
-                inner_w,
-                inner_h,
-                (radius - half).max(0.0),
-            )
-        } else {
-            outer
-        };
-        Shape::new().fill_path_with(&path, FillRule::EvenOdd, color)
+        // Stroke that contour directly: the stroker centres the linewidth on it, which
+        // keeps opposite edges phase-aligned instead of rasterizing two independent
+        // inner/outer fills with different fractional coverage.
+        let w = size[0] - thickness;
+        let h = size[1] - thickness;
+        let path = rounded_rect(Path::new(), half, half, w, h, radius);
+        Shape::new().stroke_path(&path, thickness, rune::LineCap::Butt, color)
+    })
+    .a11y_hidden()
+}
+
+/// A circle/ellipse fill for small selection glyphs. The rounded-rectangle primitive uses
+/// Rune's analytic edge coverage rather than triangulated contour filling, avoiding the
+/// hard stepped edges that make the small radio dot read as flattened.
+pub(crate) fn circle_fill(color: Color) -> El {
+    canvas_with(move |size, _scale| {
+        let radius = size[0].min(size[1]) * 0.5;
+        Shape::new().rounded_rect([0.0, 0.0, size[0], size[1]], radius, color)
     })
     .a11y_hidden()
 }

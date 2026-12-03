@@ -140,10 +140,13 @@ impl<S: 'static> TextControl<S> {
         } else {
             theme.colors.text_secondary
         };
-        let selection_color = theme
-            .colors
-            .accent_fill_selected_text_background
-            .alpha(0.45);
+        // `AccentFillColorSelectedTextBackgroundBrush` is the opaque
+        // `SystemAccentColor` in both normal themes: WinUI paints the selection
+        // highlight as a solid accent band, not a translucent wash. Rune
+        // alpha-blends whatever color is passed to `.caret`, so the brush is
+        // used verbatim; attenuating it (the earlier 45% alpha) only
+        // approximated the native look on light themes.
+        let selection_color = theme.colors.accent_fill_selected_text_background;
 
         let mut trailing = Vec::new();
         let show_clear = self.clear_button
@@ -296,10 +299,6 @@ impl<S: 'static> TextControl<S> {
                 .clip_rounded(radii.control)
                 .hover_group(),
         );
-        if high_contrast && !disabled {
-            frame = frame.focus_within_ring(2.0, -2.0, theme.colors.control_aa_stroke_default);
-        }
-
         // XAML's `BackgroundSizing=InnerBorderEdge` keeps the translucent input
         // fill out from under the border ring. That makes the ring composite
         // directly over the card/page behind the control, which is visible in
@@ -371,18 +370,36 @@ impl<S: 'static> TextControl<S> {
             );
         } else {
             if !disabled {
+                // The bottom bands are per-side borders on a pinned full-frame
+                // element, not rectangular strips: the strip geometry was
+                // clipped by the frame's rounded corners, while WinUI's
+                // `TextControlBorderThemeThickness` (rest `1,1,1,1`, focused
+                // `1,1,1,2`) bends the bottom stroke around the control radius.
+                // Zero-width sides paint nothing, so only the bottom edge of
+                // the rounded border ring is visible.
                 frame.push_child(
                     el().key(format!("{key}-elevation-bottom"))
-                        .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                        .h(4.0 / 3.0)
-                        .fill(theme.colors.control_strong_stroke_default)
+                        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                        .radius(radii.control)
+                        .border_sides(
+                            [0.0, 0.0, 4.0 / 3.0, 0.0],
+                            theme.colors.control_strong_stroke_default,
+                        )
                         .a11y_hidden(),
                 );
                 frame.push_child(
                     el().key(format!("{key}-focus-bar"))
-                        .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                        .h(metrics.text_control_focused_bottom_border_thickness)
-                        .fill(theme.colors.accent_fill_default)
+                        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                        .radius(radii.control)
+                        .border_sides(
+                            [
+                                0.0,
+                                0.0,
+                                metrics.text_control_focused_bottom_border_thickness,
+                                0.0,
+                            ],
+                            theme.colors.accent_fill_default,
+                        )
                         .group_focus_within(key.clone())
                         .group_opacity(focus_opacity, 1.0)
                         .opacity_motion(Anim::INSTANT)
@@ -415,14 +432,18 @@ impl<S: 'static> TextControl<S> {
         // rather than on focus-within, and they live on an unclipped wrapper
         // because `frame`'s `clip_rounded` would cut the out-of-bounds band.
         // Pointer focus shows no band, matching WinUI's Reveal focus visuals; the
-        // accent bottom bar below still appears on any focus.
+        // accent bottom bar below still appears on any focus. High contrast uses
+        // the same two-stroke focus visual as the normal themes (its brushes
+        // resolve to system window-text/window colors), so the band is not
+        // suppressed there; the uniform 2 px focused control border above is
+        // the high-contrast-specific part.
         let mut chrome = el()
             .key(format!("{key}-chrome"))
             .role("none")
             .w_full()
             .min_w(self.min_width)
             .child(frame);
-        if !disabled && !high_contrast {
+        if !disabled {
             let input_key = format!("{key}-input");
             let inset = FOCUS_VISUAL_MARGIN - FOCUS_VISUAL_PRIMARY_THICKNESS;
             chrome = chrome

@@ -40,6 +40,13 @@ pub(crate) struct SelFill {
     hover: RefCell<Color>,
     pressed: RefCell<Color>,
     mode: Cell<SelFillMode>,
+    /// Optional rectangle driven by the same interaction state. ToggleSwitch uses this
+    /// for its knob because the native pressed shape is a positioned 17 x 14 capsule,
+    /// which a uniform scale transform cannot reproduce.
+    rect: RefCell<Option<Live<[f32; 4]>>>,
+    rect_rest: RefCell<[f32; 4]>,
+    rect_hover: RefCell<[f32; 4]>,
+    rect_pressed: RefCell<[f32; 4]>,
     inside: Cell<bool>,
     pressing: Cell<bool>,
 }
@@ -52,6 +59,10 @@ impl SelFill {
             hover: RefCell::new(hover),
             pressed: RefCell::new(pressed),
             mode: Cell::new(mode),
+            rect: RefCell::new(None),
+            rect_rest: RefCell::new([0.0; 4]),
+            rect_hover: RefCell::new([0.0; 4]),
+            rect_pressed: RefCell::new([0.0; 4]),
             inside: Cell::new(false),
             pressing: Cell::new(false),
         }
@@ -68,6 +79,20 @@ impl SelFill {
             *self.hover.borrow()
         } else {
             *self.rest.borrow()
+        }
+    }
+
+    fn rect_target(&self) -> [f32; 4] {
+        if self.pressing.get() {
+            if self.inside.get() {
+                *self.rect_pressed.borrow()
+            } else {
+                *self.rect_rest.borrow()
+            }
+        } else if self.inside.get() {
+            *self.rect_hover.borrow()
+        } else {
+            *self.rect_rest.borrow()
         }
     }
 
@@ -92,6 +117,28 @@ impl SelFill {
                 }
             }
         }
+        if let Some(rect) = self.rect.borrow().as_ref() {
+            rect.set(self.rect_target());
+        }
+    }
+
+    /// Attaches or updates the optional interaction rectangle and returns its stable handle.
+    pub(crate) fn configure_rect(
+        &self,
+        rest: [f32; 4],
+        hover: [f32; 4],
+        pressed: [f32; 4],
+    ) -> Live<[f32; 4]> {
+        *self.rect_rest.borrow_mut() = rest;
+        *self.rect_hover.borrow_mut() = hover;
+        *self.rect_pressed.borrow_mut() = pressed;
+        let rect = self
+            .rect
+            .borrow_mut()
+            .get_or_insert_with(|| Live::new(rest))
+            .clone();
+        rect.set(self.rect_target());
+        rect
     }
 
     /// Updates the palette after a rebuild (state flip, theme change). Publishes once so

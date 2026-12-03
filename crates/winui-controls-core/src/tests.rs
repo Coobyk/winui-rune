@@ -9,6 +9,7 @@ use winui_tokens::{
     accent_control_elevation_border, control_elevation_border, rgb8,
 };
 
+use crate::primitives::{ELEVATION_FILL_INSET, ELEVATION_RING_WIDTH};
 use crate::*;
 
 fn rect<S>(rt: &Runtime<S>, key: &str) -> [f32; 4] {
@@ -916,4 +917,20 @@ fn backwards_compatible_wave1_controls_still_construct_and_invoke() {
     assert_eq!(rt.state.presses, 2);
     assert!(rt.presented("badge").is_some());
     assert!(rt.presented("glyph").is_some());
+}
+
+#[test]
+fn elevation_fill_inset_matches_ring_device_widths_at_common_scales() {
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        // Rune floors border widths in device pixels (with its 1/64 px tolerance)
+        // and independently rounds pinned box edges. At these scales the semantic
+        // one-dip fill inset lands on the same device-pixel inner edge as the
+        // four-thirds input width used to force XAML-like 150% rasterization.
+        let ring_device_width = (ELEVATION_RING_WIDTH * scale + 1.0 / 64.0).floor().max(1.0);
+        let fill_device_inset = (ELEVATION_FILL_INSET * scale).round().max(1.0);
+        assert_eq!(
+            fill_device_inset, ring_device_width,
+            "scale {scale}: fill inset and ring inner edge diverge"
+        );
+    }
 }

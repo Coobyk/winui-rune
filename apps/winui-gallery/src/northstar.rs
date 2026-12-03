@@ -32,10 +32,6 @@ fn flex_sheet_card(
     flex(sheet_card(theme, key, height, content), weight)
 }
 
-fn full_sheet_card(theme: &WinUiTheme, key: &'static str, height: f32, content: El) -> El {
-    sheet_card(theme, key, height, content).w_full()
-}
-
 fn caption(state: &State, theme: &WinUiTheme, value: impl Into<String>) -> El {
     text(value)
         .font(state.typeface().caption)
@@ -1156,8 +1152,9 @@ fn collections_layout(state: &State) -> El {
                 s.northstar_state.collections_layout.calendar_month = month;
             })
             .build(&theme);
+    // Native ColorPicker spectra clamp to 256..=336 px; the default 256 px is what the
+    // North Star sheet recreates (250 px is impossible and clamps up to the same value).
     let color = bi::ColorPicker::<State>::new("ns-color", ns.color)
-        .spectrum_size(250.0)
         .alpha_slider(false)
         .on_change(|s: &mut State, color| {
             s.northstar_state.collections_layout.color = color;
@@ -1271,13 +1268,26 @@ fn collections_layout(state: &State) -> El {
                     })
                     .build(&theme, &mut overlays),
             ),
+        // North Star sheet: caption beside the pickers in CaptionTextBlockStyle with
+        // the secondary text brush at the native 10,26,0,0 margin.
+        caption(state, &theme, "Native date and time field geometry")
+            .ml(10.0)
+            .mt(26.0),
     ]);
 
+    // Native ContentDialog simple-string bodies correctly render in the primary text brush,
+    // but the North Star preview composition styles its body copy with the secondary brush —
+    // so the recreation passes custom secondary-styled content instead of `.body(...)`.
     let dialog_preview = if ns.dialog_visible {
         dg::ContentDialog::<State>::new(theme)
             .key("ns-dialog")
             .title("Save your work?")
-            .body("ContentDialog preview with native surface, text, and button composition.")
+            .content(
+                text("ContentDialog preview with native surface, text, and button composition.")
+                    .font(state.typeface().body)
+                    .color(theme.colors.text_secondary)
+                    .wrap(),
+            )
             .secondary_button("Cancel", |s: &mut State| {
                 s.northstar_state.collections_layout.dialog_visible = false;
             })

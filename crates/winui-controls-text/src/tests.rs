@@ -220,12 +220,20 @@ fn textbox_anatomy_geometry_and_clear_button() {
         "unfocused chrome leaves the bottom edge to the single strong-stroke bar"
     );
 
-    // Unfocused elevation bottom bar uses the XAML pixel-rounded one-dip width; header uses 8 px margin.
-    let bottom = rect(&rt, "tb-elevation-bottom");
-    assert!(
-        (bottom[3] - 4.0 / 3.0).abs() < 0.01,
-        "unfocused elevation bottom bar width"
+    // Unfocused elevation bottom bar uses the XAML pixel-rounded one-dip width. It is
+    // painted as the bottom side of a pinned full-frame rounded border so the stroke
+    // follows the control corners rather than stopping at a rectangular strip.
+    let bottom = rt
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some("tb-elevation-bottom"))
+        .expect("missing tb-elevation-bottom");
+    assert_eq!(
+        bottom.border_color,
+        Some(WinUiTheme::dark().colors.control_strong_stroke_default),
+        "unfocused elevation bottom border brush"
     );
+    assert_eq!(rect(&rt, "tb-elevation-bottom"), frame);
     assert!(rt.presented("tb-header").is_some());
     assert!(rt.presented("tb-description").is_some());
 
@@ -270,8 +278,20 @@ fn textbox_focused_state_has_two_px_accent_bar() {
     }
     let mut rt = Runtime::new((), view, (240.0, 60.0), Env::new(true, 1.0));
     rt.frame(0.0);
-    let bottom = rect(&rt, "focus-tb-focus-bar");
-    assert_eq!(bottom[3], 2.0, "focused accent bar is 2 px");
+    // The accent band is the 2 px bottom side of a pinned full-frame rounded
+    // border, so its layout box hugs the frame while only the bottom stroke
+    // of `text_control_focused_bottom_border_thickness` is visible.
+    let bar = rect(&rt, "focus-tb-focus-bar");
+    let frame = rect(&rt, "focus-tb");
+    assert_eq!(
+        bar, frame,
+        "the focus border element is pinned over the whole frame"
+    );
+    assert_eq!(
+        winui_tokens::WinUiMetrics::default().text_control_focused_bottom_border_thickness,
+        2.0,
+        "focused accent border thickness is 2 px"
+    );
     assert_eq!(
         opacity(&rt, "focus-tb-focus-bar"),
         1.0,
@@ -306,7 +326,11 @@ fn textbox_focus_chrome_is_intrinsic_and_hover_alone_does_not_reveal_it() {
     rt.frame(0.0);
     assert_eq!(opacity(&rt, "intrinsic-focus-bar"), 0.0);
     assert_eq!(opacity(&rt, "intrinsic-focus-fill"), 0.0);
-    assert_eq!(rect(&rt, "intrinsic-focus-bar")[3], 2.0);
+    assert_eq!(
+        rect(&rt, "intrinsic-focus-bar"),
+        rect(&rt, "intrinsic"),
+        "the rounded focus border hugs the frame"
+    );
 
     let input = rect(&rt, "intrinsic-input");
     let (ix, iy) = (input[0] + input[2] * 0.5, input[1] + input[3] * 0.5);
@@ -1027,6 +1051,92 @@ fn numberbox_compact_popup_uses_winui_geometry() {
     assert_eq!(rect(&rt, "nbgeom-popup-decrement")[2], 36.0);
     assert_eq!(rect(&rt, "nbgeom-popup-decrement")[3], 36.0);
     assert_eq!(rect(&rt, "nbgeom-spin-popup")[3], 88.0);
+}
+
+#[test]
+fn numberbox_compact_popup_placement_matches_native_offsets() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let theme = WinUiTheme::dark();
+        let state = NumberBoxState::new(1.0);
+        let mut overlay = OverlayLayer::new();
+        let input = NumberBox::<()>::new("nbpos", &state)
+            .spin_button_placement(SpinButtonPlacementMode::Compact)
+            .spin_popup_open(true)
+            .width(220.0)
+            .build_with_overlay(&theme, &mut overlay);
+        winui_root(&theme, col().padding(40.0).child(input), overlay)
+    }
+
+    let mut rt = Runtime::new((), view, (340.0, 260.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+
+    let spin = rect(&rt, "nbpos-compact-spin");
+    let popup = rect(&rt, "nbpos-spin-popup");
+    // `NumberBoxPopupHorizonalOffset=-21` measured from the indicator cell's
+    // left edge: the popup's left edge sits 21 px left of the indicator's.
+    assert!(
+        (popup[0] - (spin[0] - 21.0)).abs() < 0.75,
+        "popup left {} vs indicator left {} - 21",
+        popup[0],
+        spin[0]
+    );
+    // `NumberBoxPopupVerticalOffset=-27` is the centering of the native popup
+    // on the input; the popup is vertically centered on the indicator, which
+    // is itself centered in the input.
+    let spin_center = spin[1] + spin[3] * 0.5;
+    let popup_center = popup[1] + popup[3] * 0.5;
+    assert!(
+        (popup_center - spin_center).abs() < 1.0,
+        "popup center {popup_center} vs indicator center {spin_center}"
+    );
+    // The popup overlaps the input interior: its right edge lands inside the
+    // indicator's right edge rather than hanging outside the control.
+    assert!(
+        popup[0] + popup[2] < spin[0] + spin[2],
+        "popup right edge {} inside indicator right edge {}",
+        popup[0] + popup[2],
+        spin[0] + spin[2]
+    );
+    // Horizontally the popup overlaps the indicator band.
+    assert!(popup[0] < spin[0], "popup starts left of the indicator");
+}
+
+#[test]
+fn numberbox_geometry_holds_at_fractional_scale() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let theme = WinUiTheme::dark();
+        let state = NumberBoxState::new(1.0);
+        col().child(
+            NumberBox::<()>::new("nbfrac", &state)
+                .spin_button_placement(SpinButtonPlacementMode::Inline)
+                .width(220.0)
+                .build(&theme),
+        )
+    }
+
+    for scale in [1.25, 1.5, 1.75] {
+        let mut rt = Runtime::new((), view, (300.0, 100.0), Env::new(true, scale));
+        rt.frame(0.0);
+        let up = rect(&rt, "nbfrac-increment");
+        let down = rect(&rt, "nbfrac-decrement");
+        assert!(
+            (up[2] - 32.0).abs() < 0.01,
+            "scale {scale}: spin button width {} stays 32 dips",
+            up[2]
+        );
+        assert!(
+            (down[0] - (up[0] + up[2])).abs() < 0.01,
+            "scale {scale}: inline buttons are flush so the 0,1,1,1 borders form 1 px seams"
+        );
+        let frame = rect(&rt, "nbfrac");
+        assert!(
+            up[3] > 24.0 && (up[1] - frame[1]).abs() < 2.0,
+            "scale {scale}: spin buttons stretch the input interior height"
+        );
+    }
 }
 
 // ---------- AutoSuggestBox ----------

@@ -8,8 +8,8 @@ use rune::{
 use winui_tokens::{ThemeMode, WinUiMetrics, WinUiRadii, WinUiTheme, circle_elevation_border};
 
 use winui_controls_core::primitives::{
-    ELEVATION_FILL_INSET, apply_control_state_instant, apply_elevation_border,
-    apply_elevation_ring, apply_focus_visual, elevation_inset_fill,
+    ELEVATION_FILL_INSET, ELEVATION_RING_WIDTH, apply_control_state_instant,
+    apply_elevation_border, apply_elevation_ring, apply_focus_visual, elevation_inset_fill,
 };
 use winui_controls_core::{ControlState, Orientation};
 
@@ -293,6 +293,34 @@ pub(crate) fn slider_track_active_colors(
     (track, active)
 }
 
+/// The `(rest, hover, pressed, disabled)` state colors of the slider's accent-painted parts:
+/// the value fill and the thumb's inner disc.
+///
+/// WinUI's CommonStates group swaps `AccentFillColorDefault` -> Secondary (pointer over) ->
+/// Tertiary (pressed) for both. In high contrast the generic accent tokens all resolve to the
+/// window color in this crate's palette, which would erase the value fill and thumb disc
+/// against the track; the native high-contrast theme resources instead collapse every enabled
+/// accent step to the system Highlight color and the disabled step to GrayText — the same
+/// resolution [`slider_track_active_colors`] applies to the decrease rect. Drive the paint
+/// from those system colors so the value fill and thumb stay visible in every scheme.
+pub(crate) fn slider_value_state_colors(theme: &WinUiTheme) -> (Color, Color, Color, Color) {
+    if let ThemeMode::HighContrast(scheme) = theme.mode {
+        let colors = scheme.colors();
+        return (
+            colors.highlight,
+            colors.highlight,
+            colors.highlight,
+            colors.gray_text,
+        );
+    }
+    (
+        theme.colors.accent_fill_default,
+        theme.colors.accent_fill_secondary,
+        theme.colors.accent_fill_tertiary,
+        theme.colors.accent_fill_disabled,
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn slider_shape(
     size: [f32; 2],
@@ -418,7 +446,7 @@ fn slider_thumb(
             outer,
             theme.colors.control_stroke_secondary,
             theme.colors.control_stroke_default,
-            4.0 / 3.0,
+            ELEVATION_RING_WIDTH,
             10.0,
             !theme.mode.is_dark(),
             None,
@@ -661,18 +689,14 @@ impl<S: 'static> Slider<S> {
         // the thumb disc, with a discrete (unanimated) color change. The same
         // live object is shared by the fill, the thumb discs and the drag/hover
         // handlers so every rebuild sees the current state.
-        let (c_rest, c_hover, c_pressed) = if is_disabled(state) {
-            (
-                theme.colors.accent_fill_disabled,
-                theme.colors.accent_fill_secondary,
-                theme.colors.accent_fill_tertiary,
-            )
+        // The painted state colors come from `slider_value_state_colors`: in high contrast
+        // they are the system Highlight/GrayText colors, not the generic accent tokens,
+        // which resolve to the window color there and would erase the fill and thumb disc.
+        let (c_rest, c_hover, c_pressed, c_disabled) = slider_value_state_colors(theme);
+        let c_rest = if is_disabled(state) {
+            c_disabled
         } else {
-            (
-                theme.colors.accent_fill_default,
-                theme.colors.accent_fill_secondary,
-                theme.colors.accent_fill_tertiary,
-            )
+            c_rest
         };
         let drag_live = kept_slider_drag_live(
             &format!("{}::drag-live", self.key),
@@ -694,10 +718,10 @@ impl<S: 'static> Slider<S> {
                 "value-fill",
             )),
             state,
-            theme.colors.accent_fill_default,
-            theme.colors.accent_fill_secondary,
-            theme.colors.accent_fill_tertiary,
-            theme.colors.accent_fill_disabled,
+            c_rest,
+            c_hover,
+            c_pressed,
+            c_disabled,
         )
         .absolute(value_x, value_y)
         .size(value_w, value_h)

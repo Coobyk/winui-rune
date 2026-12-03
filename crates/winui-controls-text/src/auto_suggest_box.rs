@@ -376,9 +376,12 @@ impl<S: 'static> AutoSuggestBox<S> {
             items.push_child(self.suggestion_row(theme, index, suggestion));
         }
 
-        // WinUI sizes the suggestion popup exactly to the input. Without an
-        // explicit control width the intrinsic row width applies, floored to
-        // the text-control minimum.
+        // WinUI sizes the suggestion popup exactly to the input's laid-out
+        // width. Rune's anchored overlays at this revision cannot read the
+        // anchor's laid-out width (they lay out in a separate window-level
+        // subtree), so exact coupling is only possible when the app passes an
+        // explicit `.width(..)`; without one the intrinsic row width applies,
+        // floored to the text-control minimum.
         let width = self.control.width;
         let mut popup = surface_flyout(theme)
             .key(format!("{base}-suggestions"))

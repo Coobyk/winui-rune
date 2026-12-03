@@ -42,11 +42,14 @@ pub(super) fn push_item_rows<S: 'static>(
                 }
             }
             NavItem::Separator => {
+                // `NavigationViewItemSeparatorMargin`/`...CompactItemSeparatorMargin` are both
+                // 0,3,0,4: 3 px above the line, 4 px below it.
                 output.push(
                     el().key(format!("{control_key}-separator-{path}"))
                         .w_full()
                         .px(4.0)
-                        .py(4.0)
+                        .pt(3.0)
+                        .pb(4.0)
                         .child(divider_h(theme)),
                 );
             }
@@ -125,7 +128,17 @@ fn left_item_row<S: 'static>(
     };
     let indent = if compact { 0.0 } else { depth as f32 * 28.0 };
 
-    let mut content = row().w_full().h(metrics.nav_item_min_height).center_y();
+    // `NavigationViewItemContentPresenterMargin` is 4,-1,8,-1 in the expanded left pane and
+    // `NavigationViewCompactItemContentPresenterMargin` is 0,0,0,0 in the compact rail. Rune
+    // margins cannot be negative, so the -1 px vertical outset is not modeled; the horizontal
+    // insets are exact.
+    let (content_ml, content_mr) = if compact { (0.0, 0.0) } else { (4.0, 8.0) };
+    let mut content = row()
+        .w_full()
+        .h(metrics.nav_item_min_height)
+        .center_y()
+        .ml(content_ml)
+        .mr(content_mr);
     content.push_child(
         el().size(metrics.nav_icon_box_width, metrics.nav_item_min_height)
             .center()
@@ -220,9 +233,12 @@ fn left_item_row<S: 'static>(
         button
     };
 
+    // `NavigationViewItemButtonMargin` is the symmetric 4,2 around every item button; the
+    // expanded/compact asymmetry native shows comes from the content-presenter margins
+    // inside the button, not from any extra left shift on the button itself.
     el().key(format!("{control_key}-item-slot-{path}-{id}"))
         .w_full()
-        .pl(metrics.nav_item_button_margin_horizontal + if compact { 0.0 } else { 2.0 })
+        .pl(metrics.nav_item_button_margin_horizontal)
         .pr(metrics.nav_item_button_margin_horizontal)
         .py(metrics.nav_item_button_margin_vertical)
         .child(button)

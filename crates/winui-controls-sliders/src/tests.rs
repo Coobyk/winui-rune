@@ -292,3 +292,78 @@ fn disabled_slider_variant_constructs_without_interaction() {
     rt.frame(0.0);
     assert_size(rect(&rt, "disabled-slider-visual"), 160.0, 32.0);
 }
+
+#[test]
+fn slider_value_state_colors_drive_paint_from_system_colors_in_high_contrast() {
+    for scheme in [
+        HighContrastScheme::Aquatic,
+        HighContrastScheme::Desert,
+        HighContrastScheme::Dusk,
+        HighContrastScheme::NightSky,
+    ] {
+        let theme = WinUiTheme::high_contrast(scheme);
+        let colors = scheme.colors();
+        assert_eq!(
+            crate::slider::slider_value_state_colors(&theme),
+            (
+                colors.highlight,
+                colors.highlight,
+                colors.highlight,
+                colors.gray_text
+            ),
+            "{scheme:?}: value fill and thumb disc must paint in system Highlight, \
+             falling back to GrayText only when disabled"
+        );
+    }
+
+    for theme in [WinUiTheme::dark(), WinUiTheme::light()] {
+        assert_eq!(
+            crate::slider::slider_value_state_colors(&theme),
+            (
+                theme.colors.accent_fill_default,
+                theme.colors.accent_fill_secondary,
+                theme.colors.accent_fill_tertiary,
+                theme.colors.accent_fill_disabled,
+            ),
+            "neutral themes keep the generic accent ramp"
+        );
+    }
+}
+
+#[test]
+fn slider_value_fill_and_thumb_geometry_is_exact_at_fractional_values_and_scales() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let theme = WinUiTheme::dark();
+        col()
+            .padding(10.0)
+            .child(Slider::<()>::new("slider", 33.3).width(200.0).build(&theme))
+    }
+    // The layout is scale-independent point math: at 100% and 150% the value fill must end
+    // exactly at the fractional thumb center dips from the track origin, and the 18x18 thumb
+    // layout box must center there. 33.3 snaps to step 1.0, so the effective value is 33.0
+    // and the fraction exactly 0.33.
+    for scale in [1.0, 1.5] {
+        let mut rt = Runtime::new((), view, (260.0, 100.0), Env::new(true, scale));
+        rt.frame(0.0);
+        let visual = rect(&rt, "slider-visual");
+        let value_fill = rect(&rt, "slider-value-fill");
+        let thumb = rect(&rt, "slider-thumb");
+        let center = 9.0 + 0.33 * (200.0 - 18.0);
+        assert!(
+            (value_fill[2] - center).abs() < 0.01,
+            "scale {scale}: value fill width {} != {center}",
+            value_fill[2]
+        );
+        assert!(
+            (value_fill[0] - visual[0]).abs() < 0.01,
+            "scale {scale}: value fill starts at the track origin"
+        );
+        assert!(
+            (thumb[0] + thumb[2] * 0.5 - (visual[0] + center)).abs() < 0.01,
+            "scale {scale}: thumb center {} != {}",
+            thumb[0] + thumb[2] * 0.5 - visual[0],
+            center
+        );
+        assert_size(thumb, 18.0, 18.0);
+    }
+}

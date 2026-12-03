@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{
-    Anim, Color, Drag, El, FillRule, Path, Shape, Side, Spring, TextStyle, Transition, Tx,
-    canvas_with, el, text,
+    Anim, Color, Drag, El, Path, Shape, Side, Spring, TextStyle, Transition, Tx, canvas_with, el,
+    text,
 };
 use winui_tokens::{
     ElevationBorder, ElevationLevel, WinUiElevation, WinUiMetrics, WinUiMotion, WinUiRadii,
@@ -417,29 +417,25 @@ fn rounded_rect_subpath(path: Path, x: f32, y: f32, w: f32, h: f32, radius: f32)
 /// Rune's element borders are CSS-like inset borders whose widths snap to whole device pixels.
 /// That is right for XAML `BorderThickness`, but not for the vector `Rectangle` primitives used
 /// by CheckBox, RadioButton, and ToggleSwitch: those strokes are centred on the geometry edge
-/// and keep fractional device-pixel coverage at scales such as 150%. This overlay instead fills
-/// the even-odd ring between the outer and inner stroke boundaries. It is pinned half a stroke
-/// outside its host, so the host's own fill can end exactly at the geometry edge while the
-/// stroke composites half over the outside surface and half over that fill.
+/// and keep fractional device-pixel coverage at scales such as 150%. This overlay strokes the
+/// host-edge contour directly. It is pinned half a stroke outside its host, so the host's own
+/// fill can end exactly at the geometry edge while the stroke composites half over the outside
+/// surface and half over that fill.
 pub fn centered_rounded_stroke_overlay(thickness: f32, radius: f32, color: Color) -> El {
     let half = thickness * 0.5;
     canvas_with(move |size, _scale| {
-        let outer = rounded_rect_subpath(Path::new(), 0.0, 0.0, size[0], size[1], radius + half);
-        let inner_w = size[0] - thickness * 2.0;
-        let inner_h = size[1] - thickness * 2.0;
-        let path = if inner_w > 0.0 && inner_h > 0.0 {
-            rounded_rect_subpath(
-                outer,
-                thickness,
-                thickness,
-                inner_w,
-                inner_h,
-                (radius - half).max(0.0),
-            )
-        } else {
-            outer
-        };
-        Shape::new().fill_path_with(&path, FillRule::EvenOdd, color)
+        // Stroke the host-edge contour directly. The stroker centres the linewidth on
+        // that contour, keeping opposite edges phase-aligned at fractional scales;
+        // filling separate inner/outer subpaths can rasterize them asymmetrically.
+        let path = rounded_rect_subpath(
+            Path::new(),
+            half,
+            half,
+            size[0] - thickness,
+            size[1] - thickness,
+            radius,
+        );
+        Shape::new().stroke_path(&path, thickness, rune::LineCap::Butt, color)
     })
     .pin(Some(-half), Some(-half), Some(-half), Some(-half))
     .a11y_hidden()
@@ -683,15 +679,24 @@ pub fn apply_elevation_ring(
     }
 }
 
-/// Fill inset matching the rasterized elevation-ring stroke width.
+/// Logical width supplied to Rune's device-pixel-snapping border rasterizer for a
+/// one-dip XAML elevation stroke.
 ///
-/// The elevation ring uses `4/3` dip so XAML's one-dip stroke rasterizes as two device pixels
-/// at 150% scale instead of one. The inset fill must use that same raster width, not the
-/// semantic one-dip stroke: at 150% a one-dip inset ends on a half-device-pixel boundary and
-/// the bottom/right edges retain enough coverage for the translucent stroke to composite over
-/// the fill (a visibly lighter inner rim). Four-thirds dip lands exactly on device pixels at
-/// 150% and rounds with the ring at the other common integer scales.
-pub const ELEVATION_FILL_INSET: f32 = 4.0 / 3.0;
+/// Rune floors border widths to whole device pixels. Four-thirds dip makes the one-dip
+/// stroke rasterize as two device pixels at 150% scale; at the common 100-200% scales the
+/// resulting device widths are the same as rounding the semantic one-dip stroke to the
+/// nearest device pixel.
+pub const ELEVATION_RING_WIDTH: f32 = 4.0 / 3.0;
+
+/// Logical inset for a fill inside [`ELEVATION_RING_WIDTH`].
+///
+/// This intentionally remains the semantic one-dip inset rather than the four-thirds input
+/// width. Rune independently rounds box edges to the nearest device pixel while flooring the
+/// ring width. At 100%, 125%, 150% and 200% a one-dip inset and the floored four-thirds ring
+/// both land on the same whole-device-pixel inner edge (1, 1, 2 and 2 px respectively).
+/// Using four-thirds here instead made the fill edge round beyond the ring at 125% and 200%,
+/// leaving a one-device-pixel background seam.
+pub const ELEVATION_FILL_INSET: f32 = 1.0;
 
 /// The inset fill child pairing for [`apply_elevation_ring`]: pinned inside the ring by the
 /// border width with the ring's inner corner radius, so the fill never runs under the ring.

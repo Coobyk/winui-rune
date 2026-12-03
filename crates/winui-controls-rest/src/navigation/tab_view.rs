@@ -224,12 +224,14 @@ impl<S: 'static> TabView<S> {
             strip.push_child(el().h(item_h).center_y().child(trailing));
         }
 
+        // The content surface uses the same fill as the selected tab header, so the
+        // selected tab — which has no bottom border — visually becomes the page below it.
         let content_panel = el()
             .key(format!("{}-content-panel", self.key))
             .w_full()
             .grow(1.0)
             .min_h(0.0)
-            .fill(Color::TRANSPARENT)
+            .fill(selected_tab_fill(&theme))
             .child(
                 el().key(format!("{}-content", self.key))
                     .w_full()
@@ -259,17 +261,26 @@ impl<S: 'static> TabView<S> {
         let ink = theme.colors.text_primary;
         let secondary = theme.colors.text_secondary;
 
+        // Native template paddings (left,top,right,bottom): unselected tabs use
+        // `TabViewItemHeaderPaddingWithCloseButton` 8,3,4,3 or `...WithoutCloseButton` 8,3,8,3;
+        // selected closable tabs use `TabViewSelectedItemHeaderPadding` 9,3,5,4. The +1 shifts
+        // compensate the selected tab's 1,1,1,0 border, which is laid out inside the header.
+        let (pad_left, pad_top, pad_right, pad_bottom) = if selected && tab.closable {
+            (9.0, 3.0, 5.0, 4.0)
+        } else if tab.closable {
+            (8.0, 3.0, 4.0, 3.0)
+        } else {
+            (8.0, 3.0, 8.0, 3.0)
+        };
         let mut content = row()
             .w_full()
             .h(item_h)
             .center_y()
             .gap(4.0)
-            .pl(metrics.tab_header_padding.left)
-            .pr(if tab.closable && selected {
-                metrics.tab_header_padding.right
-            } else {
-                8.0
-            });
+            .pl(pad_left)
+            .pt(pad_top)
+            .pr(pad_right)
+            .pb(pad_bottom);
 
         let mut header_style = typography.caption;
         header_style.weight = if selected { 600.0 } else { 400.0 };
@@ -288,20 +299,41 @@ impl<S: 'static> TabView<S> {
                 .shrink(),
         );
 
-        // WinUI's `CloseButtonOverlayMode.Auto` reveals the close glyph on unselected tabs
-        // only while hovered; selected tabs always show it. Rune builds the tree from app
-        // state, so unselected tabs omit the button until hover state is plumbed through.
-        if tab.closable && selected {
-            let close = small_subtle_button(
-                format!("{}-tab-{}-close", self.key, tab.id),
-                format!("Close {}", tab.header),
-                metrics.tab_close_target_width,
-                metrics.tab_close_target_height,
+        // Every closable tab keeps its close button in the layout, selected or not: native
+        // tab width does not depend on close-button visibility, and the native captures show
+        // the glyph on unselected tabs as well. The target is the native 32x24 hit area with
+        // the 16x16 inner hover box and the 12 px dismiss glyph
+        // (`TabViewItemHeaderCloseButtonWidth/Height/Size` + `TabViewItemHeaderCloseFontSize`).
+        if tab.closable {
+            let close_key = format!("{}-tab-{}-close", self.key, tab.id);
+            let inner = interactive_fill(
+                el().key(format!("{close_key}-inner"))
+                    .size(16.0, 16.0)
+                    .center()
+                    .radius(4.0)
+                    .a11y_hidden()
+                    .child(FluentIcon::Dismiss.el(12.0, secondary)),
                 &theme,
                 true,
-            )
-            .hover_alone()
-            .child(FluentIcon::Dismiss.el(12.0, secondary));
+                Color::TRANSPARENT,
+            );
+            let close = el()
+                .key(close_key)
+                .role("button")
+                .label(format!("Close {}", tab.header))
+                .focusable(true)
+                .press_on_return()
+                .hit()
+                .cursor(Cursor::Pointer)
+                .size(
+                    metrics.tab_close_target_width,
+                    metrics.tab_close_target_height,
+                )
+                .center()
+                .hover_group()
+                .hover_alone()
+                .child(inner);
+            let close = winui_controls_core::apply_focus_visual(close, &theme, 4.0);
             let close = if let Some(callback) = &self.on_close {
                 let callback = callback.clone();
                 let id = tab.id.clone();
@@ -312,6 +344,11 @@ impl<S: 'static> TabView<S> {
             content.push_child(close);
         }
 
+        // Native `TabViewItemBorderThickness` is a uniform 1 px in every state; the selected
+        // state switches to `TabViewSelectedItemBorderThickness` 1,1,1,0 — no bottom edge — so
+        // the header merges seamlessly into the content surface sharing its fill. Unselected
+        // tabs keep the same 1 px layout inset with a transparent brush. The selected stroke
+        // is `SurfaceStrokeColorDefault`, the standard stroke for surfaces above the base layer.
         let chrome = row()
             .key(format!("{}-tab-{}", self.key, tab.id))
             .role("tab")
@@ -331,6 +368,15 @@ impl<S: 'static> TabView<S> {
             } else {
                 [4.0, 4.0, 0.0, 0.0]
             })
+            .border_layout()
+            .border_sides(
+                [1.0, 1.0, if selected { 0.0 } else { 1.0 }, 1.0],
+                if selected {
+                    theme.colors.surface_stroke_default
+                } else {
+                    Color::TRANSPARENT
+                },
+            )
             .child(content);
 
         let chrome = interactive_fill(

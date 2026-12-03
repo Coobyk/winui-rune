@@ -209,7 +209,7 @@ pub fn page(state: &State, theme: &WinUiTheme, overlays: &mut OverlayLayer) -> E
         .child(
             bi::ColorPicker::<State>::new("bi-color-picker", b.color)
                 .header("ColorPicker")
-                .spectrum_size(220.0)
+                // Native spectra clamp to 256..=336 px; the 256 px default already applies.
                 .alpha_slider(true)
                 .on_change(|s: &mut State, color| {
                     if s.basic_input.color != color {
