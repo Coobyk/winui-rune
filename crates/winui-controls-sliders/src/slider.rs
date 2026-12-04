@@ -8,8 +8,8 @@ use rune::{
 use winui_tokens::{ThemeMode, WinUiMetrics, WinUiRadii, WinUiTheme, circle_elevation_border};
 
 use winui_controls_core::primitives::{
-    ELEVATION_FILL_INSET, ELEVATION_RING_WIDTH, apply_control_state_instant,
-    apply_elevation_border, apply_elevation_ring, apply_focus_visual, elevation_inset_fill,
+    ELEVATION_FILL_INSET, apply_control_state_instant, apply_elevation_border,
+    apply_focus_visual, elevation_inset_fill,
 };
 use winui_controls_core::{ControlState, Orientation};
 
@@ -438,19 +438,6 @@ fn slider_thumb(
         .child(outer_fill);
     if theme.mode.is_high_contrast() {
         outer = apply_elevation_border(outer, border, 1.0);
-    } else {
-        // SliderThumbBorderBrush is the ordinary ControlElevationBorderBrush,
-        // not CircleElevationBorderBrush. As on Button, XAML pixel-rounds its
-        // one-dip stroke to two device px at 150%.
-        outer = apply_elevation_ring(
-            outer,
-            theme.colors.control_stroke_secondary,
-            theme.colors.control_stroke_default,
-            ELEVATION_RING_WIDTH,
-            10.0,
-            !theme.mode.is_dark(),
-            None,
-        );
     }
     el().key(key)
         .size(18.0, 18.0)
