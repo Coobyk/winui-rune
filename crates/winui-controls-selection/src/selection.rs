@@ -423,12 +423,7 @@ impl<S: 'static> RadioButton<S> {
             circle = circle.fill(fill);
         }
         if stroke.a > 0.0 {
-            let t = metrics.radio_border_thickness;
-            circle = circle.child(
-                centered_stroke(t, metrics.radio_size * 0.5, stroke)
-                    .size(metrics.radio_size + t, metrics.radio_size + t)
-                    .absolute(-t * 0.5, -t * 0.5),
-            );
+            circle = circle.border(metrics.radio_border_thickness, stroke);
         }
         if self.checked {
             let fast = WinUiMotion::fast_invoke();
